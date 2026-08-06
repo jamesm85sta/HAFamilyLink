@@ -425,24 +425,8 @@ ring_device:
   fields:
     entity_id:
       name: Device Entity
-      description: Select a Family Link device entity (recommended - automatically extracts device_id and child_id)
-      required: false
+      description: Select a Family Link device entity
+      required: true
       selector:
-        entity:
+        device:
           integration: familylink
-          domain: button
-    device_id:
-      name: Device ID (manual)
-      description: Device ID (device token) - only needed if not using entity selector
-      required: false
-      example: "ABCD1234567890"
-      selector:
-        text:
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
