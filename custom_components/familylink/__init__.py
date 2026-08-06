@@ -92,26 +92,22 @@ SCHEMA_SET_APP_DAILY_LIMIT = vol.Schema(
 # Note: entity_id is optional - if provided, device_id/child_id are extracted from entity attributes
 SCHEMA_ADD_TIME_BONUS = vol.Schema(
     {
-        vol.Optional("entity_id"): cv.entity_id,
-        vol.Optional("device_id"): cv.string,
+        vol.Required("entity_id"): cv.string,
         vol.Required("bonus_minutes"): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=1440)
         ),
-        vol.Optional("child_id"): cv.string,
     }
 )
 
 SCHEMA_ENABLE_BEDTIME = vol.Schema(
     {
-        vol.Optional("entity_id"): cv.entity_id,
-        vol.Optional("child_id"): cv.string,
+        vol.Optional("entity_id"): cv.string,
     }
 )
 
 SCHEMA_DISABLE_BEDTIME = vol.Schema(
     {
-        vol.Optional("entity_id"): cv.entity_id,
-        vol.Optional("child_id"): cv.string,
+        vol.Optional("entity_id"): cv.string,
     }
 )
 
@@ -219,7 +215,9 @@ async def async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-def extract_ids_from_device(hass: HomeAssistant, ha_device_id: str):
+def extract_ids_from_device(
+    hass: HomeAssistant, ha_device_id: str, require_device_id: bool = True
+):
 
     if not ha_device_id:
         raise ServiceValidationError("Please select a device to ring.")
@@ -227,7 +225,6 @@ def extract_ids_from_device(hass: HomeAssistant, ha_device_id: str):
     # 2. Look up the device in the Home Assistant Device Registry
     dev_reg = dr.async_get(hass)
     device_entry = dev_reg.async_get(ha_device_id)
-    _LOGGER.info(device_entry)
     if not device_entry:
         raise ServiceValidationError("Selected device not found in the registry.")
 
@@ -236,15 +233,23 @@ def extract_ids_from_device(hass: HomeAssistant, ha_device_id: str):
     child_id = None
     for identifier in device_entry.identifiers:
         if identifier[0] == DOMAIN:
-            # _LOGGER.info(identifier)
+            _LOGGER.info(identifier)
             parts = identifier[1].split("_", 1)
             if len(parts) == 2:
                 child_id, google_device_id = parts
+            elif len(parts) == 1:
+                child_id = parts[0]
             break
-
-    if not google_device_id or not child_id:
+    if not child_id:
         raise ServiceValidationError(
-            "Could not extract Google IDs from this device. Is it a valid Family Link device?"
+            f"Could not extract a Family Link Child ID from device '{device_entry.name}'. "
+            "Is it a valid Family Link device?"
+        )
+
+    if require_device_id and not google_device_id:
+        raise ServiceValidationError(
+            f"The selected device '{device_entry.name}' is an account-level device. "
+            "This specific service requires you to select a physical device (e.g., a phone or tablet)."
         )
     return child_id, google_device_id
 
@@ -612,22 +617,12 @@ async def async_setup_services(
         bonus_minutes = call.data["bonus_minutes"]
 
         # Get device_id and child_id from entity or direct parameters
-        entity_id = call.data.get("entity_id")
-        device_id = call.data.get("device_id")
-        child_id = call.data.get("child_id")
-
-        # If entity_id provided, extract IDs from entity attributes
-        if entity_id:
-            extracted_device_id, extracted_child_id = extract_ids_from_entity(
-                hass, entity_id, require_device_id=True, coordinator=coordinator
-            )
-            device_id = device_id or extracted_device_id
-            child_id = child_id or extracted_child_id
-
+        device_id = call.data.get("entity_id")
         if not device_id:
             raise ValueError(
                 "device_id is required. Either select an entity or provide device_id manually."
             )
+        child_id, g_device_id = extract_ids_from_device(hass, device_id)
 
         _LOGGER.info(
             f"Service called: add_time_bonus ({bonus_minutes} minutes) for device {device_id}"
@@ -635,7 +630,7 @@ async def async_setup_services(
 
         try:
             success = await coordinator.client.async_add_time_bonus(
-                bonus_minutes=bonus_minutes, device_id=device_id, account_id=child_id
+                bonus_minutes=bonus_minutes, device_id=g_device_id, account_id=child_id
             )
             if success:
                 _LOGGER.info(
@@ -651,15 +646,14 @@ async def async_setup_services(
     async def handle_enable_bedtime(call: ServiceCall) -> None:
         """Handle enable_bedtime service call."""
         _require_client()
-        entity_id = call.data.get("entity_id")
-        child_id = call.data.get("child_id")
+        device_id = call.data.get("entity_id")
 
-        # If entity_id provided, extract child_id from entity attributes
-        if entity_id and not child_id:
-            _, extracted_child_id = extract_ids_from_entity(
-                hass, entity_id, coordinator=coordinator
+        if not device_id:
+            raise ValueError(
+                "device_id is required. Either select an entity or provide device_id manually."
             )
-            child_id = extracted_child_id
+
+        child_id, _ = extract_ids_from_device(hass, device_id, False)
 
         _LOGGER.info(f"Service called: enable_bedtime")
 
@@ -677,17 +671,14 @@ async def async_setup_services(
     async def handle_disable_bedtime(call: ServiceCall) -> None:
         """Handle disable_bedtime service call."""
         _require_client()
-        entity_id = call.data.get("entity_id")
-        child_id = call.data.get("child_id")
+        device_id = call.data.get("entity_id")
 
-        # If entity_id provided, extract child_id from entity attributes
-        if entity_id and not child_id:
-            _, extracted_child_id = extract_ids_from_entity(
-                hass, entity_id, coordinator=coordinator
+        if not device_id:
+            raise ValueError(
+                "device_id is required. Either select an entity or provide device_id manually."
             )
-            child_id = extracted_child_id
 
-        _LOGGER.info(f"Service called: disable_bedtime")
+        child_id, _ = extract_ids_from_device(hass, device_id, False)
 
         try:
             success = await coordinator.client.async_disable_bedtime(

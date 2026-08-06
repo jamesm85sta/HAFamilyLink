@@ -66,6 +66,12 @@ class FamilyLinkClient:
     # change is picked up on the next write.
     _WEEKLY_SLOT_CACHE_TTL = 60  # seconds
 
+    # Day-of-week → day_code used by Google's batchCreate payloads (bedtime
+    # overrides, daily limit overrides). ISO weekday: 1=Monday … 7=Sunday.
+    # Defined in schedules.py; aliased here so the existing self._DAY_CODES
+    # call sites keep working without a second copy of the table.
+    _DAY_CODES = DAY_CODES
+
     def __init__(self, hass: HomeAssistant, config: dict[str, Any]) -> None:
         """Initialize the Family Link client."""
         self.hass = hass
@@ -1920,12 +1926,6 @@ class FamilyLinkClient:
             _LOGGER.error(f"Unexpected error cancelling time bonus: {err}")
             return False
 
-    # Day-of-week → day_code used by Google's batchCreate payloads (bedtime
-    # overrides, daily limit overrides). ISO weekday: 1=Monday … 7=Sunday.
-    # Defined in schedules.py; aliased here so the existing self._DAY_CODES
-    # call sites keep working without a second copy of the table.
-    _DAY_CODES = DAY_CODES
-
     async def async_enable_bedtime(
         self, account_id: str | None = None, rule_id: str | None = None
     ) -> bool:
@@ -1993,12 +1993,20 @@ class FamilyLinkClient:
                 _LOGGER.error("Could not find bedtime rule ID for this account")
                 return False
 
+        session = await self._get_session()
+        cookie_header = self._get_cookie_header()
+
         # Pick the weekly bedtime slot matching today; fall back to a sane
         # default (21:30 → 07:00) if the user has no slot configured for
         # today — that way the override at least covers a reasonable window.
         now_local = dt_util.now()
         weekday = now_local.isoweekday()
-        day_code = self._DAY_CODES.get(weekday)
+        day_code = await self._async_get_weekly_bedtime_slot_id(
+            account_id,
+            weekday,
+            session,
+            cookie_header,
+        )
         if not day_code:
             _LOGGER.error(
                 "Unexpected weekday %s — cannot build bedtime override", weekday
@@ -2057,6 +2065,8 @@ class FamilyLinkClient:
                     [1],
                 ]
             )
+            _LOGGER.info("Override payload: %s", weekly_payload)
+
             weekly_url = self._people_url(account_id, "timeLimit:update")
             async with session.put(
                 weekly_url,
@@ -2104,6 +2114,7 @@ class FamilyLinkClient:
                     [1],
                 ]
             )
+            _LOGGER.info("Override payload: %s", override_payload)
             override_url = self._people_url(
                 account_id, "timeLimitOverrides:batchCreate"
             )
@@ -2656,55 +2667,16 @@ class FamilyLinkClient:
 
         return _is_hm(row[3]) and _is_hm(row[4])
 
-    @classmethod
-    def _find_weekly_bedtime_slot_id(cls, data: Any, day: int) -> str | None:
-        """Find the live weekly bedtime slot id for `day`.
-
-        Ids are account-specific, so the static _DAY_CODES 400 on accounts whose
-        bedtime slots don't happen to match them (issue #135). Resolving the id
-        from the live schedule covers every account.
-
-        Both id families coexist in one account's response (bedtime and school
-        time share a list), so a plain "first CA* id for this day" match is
-        order-dependent and can hand a school-time id to a bedtime write. We walk
-        the tree but accept only rows that decode to the bedtime rule type AND
-        carry a time window — immune to row ordering and to the nesting shifting
-        between API versions. Returns None when nothing matches so the caller
-        falls back to the static codes.
-        """
-        if isinstance(data, list):
-            if cls._is_bedtime_slot_row(data, day):
-                return data[0]
-            for item in data:
-                found = cls._find_weekly_bedtime_slot_id(item, day)
-                if found:
-                    return found
-        elif isinstance(data, dict):
-            for item in data.values():
-                found = cls._find_weekly_bedtime_slot_id(item, day)
-                if found:
-                    return found
-        return None
-
-    async def _async_get_weekly_bedtime_slot_id(
+    async def _get_weekly_slot_cache(
         self,
         account_id: str,
-        day: int,
         session: aiohttp.ClientSession,
         cookie_header: str,
-    ) -> str | None:
-        """Fetch the live weekly schedule and resolve the slot id for `day`.
-
-        The parsed schedule is cached briefly because writing a full week issues
-        one call per day; without the cache that would be seven extra fetches
-        per sync. Best-effort: returns None on any failure so the caller can
-        fall back to the static day codes.
-        """
+    ):
         now = time.time()
         cached = self._weekly_slot_cache.get(account_id)
         if cached and now - cached[0] < self._WEEKLY_SLOT_CACHE_TTL:
-            return self._find_weekly_bedtime_slot_id(cached[1], day)
-
+            return cached[1]
         try:
             get_url = self._people_url(account_id, "timeLimit")
             params = [
@@ -2734,10 +2706,37 @@ class FamilyLinkClient:
                 err,
             )
             return None
-        _LOGGER.info("weekly_slot_data: %s", data)
-        _LOGGER.info("day : %s", day)
         self._weekly_slot_cache[account_id] = (now, data)
-        return self._find_weekly_bedtime_slot_id(data, day)
+        return data
+
+    async def _async_get_weekly_bedtime_slot_id(
+        self,
+        account_id: str,
+        day: int,
+        session: aiohttp.ClientSession,
+        cookie_header: str,
+    ) -> str | None:
+        """Fetch the live weekly schedule and resolve the slot id for `day`."""
+        data = await self._get_weekly_slot_cache(account_id, session, cookie_header)
+        if not data:
+            return None
+
+        def _search(node: Any) -> str | None:
+            if isinstance(node, list):
+                if self._is_bedtime_slot_row(node, day):
+                    return node[0]
+                for item in node:
+                    found = _search(item)
+                    if found:
+                        return found
+            elif isinstance(node, dict):
+                for item in node.values():
+                    found = _search(item)
+                    if found:
+                        return found
+            return None
+
+        return _search(data)
 
     async def async_set_bedtime(
         self,
@@ -2806,19 +2805,19 @@ class FamilyLinkClient:
                 raise ValueError(f"Invalid day: {day}. Must be 1-7 (Monday-Sunday)")
 
             day_code = self._DAY_CODES[day]
+            session = await self._get_session()
+            cookie_header = self._get_cookie_header()
 
             if scope == "weekly":
                 # Slot ids are account-specific (CAEQ* vs CAM* families); prefer
                 # the id resolved from the live schedule and fall back to the
                 # static code only when the lookup fails (issue #135).
-                slot_id = await self._async_get_weekly_bedtime_slot_id(
+                day_code = await self._async_get_weekly_bedtime_slot_id(
                     account_id,
                     day,
                     session,
                     cookie_header,
                 )
-                if slot_id:
-                    day_code = slot_id
                 # Edit the recurring weekly schedule slot for this day. Sending a
                 # single day merges into the existing schedule server-side (other
                 # days keep their hours). This is the payload the web app sends
@@ -2849,7 +2848,6 @@ class FamilyLinkClient:
                         [1],
                     ]
                 )
-                _LOGGER.info(payload)
                 url = self._people_url(account_id, "timeLimit:update")
                 _LOGGER.debug(
                     "Setting WEEKLY bedtime %s-%s for day=%s (code=%s)",
