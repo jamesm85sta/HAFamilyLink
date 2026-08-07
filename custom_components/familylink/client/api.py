@@ -86,6 +86,8 @@ class FamilyLinkClient:
         self._account_id: str | None = None  # Cached supervised child ID
         # account_id -> (fetched_at, raw timeLimit response) for weekly slot ids
         self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
+        self._cookie_dict: dict[str, str] | None = None
+        self._cookie_header: str | None = None
 
     @staticmethod
     def _validate_id(value: str, name: str = "ID") -> str:
@@ -119,7 +121,7 @@ class FamilyLinkClient:
                 "No cookies found. Please use the Family Link Auth add-on to authenticate first."
             )
 
-        _LOGGER.info(f"Successfully loaded {len(self._cookies)} cookies from add-on")
+        _LOGGER.info("Successfully loaded %d cookies from add-on", len(self._cookies))
 
     async def async_refresh_session(self) -> None:
         """Refresh the authentication session."""
@@ -128,10 +130,8 @@ class FamilyLinkClient:
 
         # CRITICAL: Also clear cached cookie dict and header to force rebuild
         # Without this, the retry mechanism would reuse stale cached cookies
-        if hasattr(self, "_cookie_dict"):
-            del self._cookie_dict
-        if hasattr(self, "_cookie_header"):
-            del self._cookie_header
+        self._cookie_dict = None
+        self._cookie_header = None
 
         if self._session:
             await self._session.close()
@@ -158,7 +158,9 @@ class FamilyLinkClient:
         sha1_hash = hashlib.sha1(to_hash.encode("utf-8")).hexdigest()
         sapisidhash = f"{timestamp}_{sha1_hash}"
         _LOGGER.debug(
-            f"Generated SAPISIDHASH with timestamp={timestamp}, hash={sha1_hash[:16]}..."
+            "Generated SAPISIDHASH with timestamp=%s, hash=%s...",
+            timestamp,
+            sha1_hash[:16],
         )
         return sapisidhash
 
@@ -171,7 +173,7 @@ class FamilyLinkClient:
         When multiple cookies have the same name from different domains,
         we prioritize .google.com over regional TLDs like .google.com.au
         """
-        if not hasattr(self, "_cookie_dict"):
+        if self._cookie_dict is None:
             self._cookie_dict = {}
             cookie_domains = {}  # Track which domain each cookie came from
 
@@ -205,20 +207,28 @@ class FamilyLinkClient:
                                 existing_domain
                             ):
                                 _LOGGER.debug(
-                                    f"Cookie '{cookie_name}': replacing {existing_domain} with {cookie_domain} (higher priority)"
+                                    "Cookie '%s': replacing %s with %s (higher priority)",
+                                    cookie_name,
+                                    existing_domain,
+                                    cookie_domain,
                                 )
                                 self._cookie_dict[cookie_name] = cookie_value
                                 cookie_domains[cookie_name] = cookie_domain
                             else:
                                 _LOGGER.debug(
-                                    f"Cookie '{cookie_name}': keeping {existing_domain} over {cookie_domain}"
+                                    "Cookie '%s': keeping %s over %s",
+                                    cookie_name,
+                                    existing_domain,
+                                    cookie_domain,
                                 )
                         else:
                             self._cookie_dict[cookie_name] = cookie_value
                             cookie_domains[cookie_name] = cookie_domain
 
                 _LOGGER.debug(
-                    f"Built cookie dict with {len(self._cookie_dict)} cookies: {list(self._cookie_dict.keys())}"
+                    "Built cookie dict with %d cookies: %s",
+                    len(self._cookie_dict),
+                    list(self._cookie_dict.keys()),
                 )
         return self._cookie_dict
 
@@ -228,14 +238,16 @@ class FamilyLinkClient:
         aiohttp automatically adds quotes around cookie values containing special chars like /,
         but Google/Playwright don't use this - they send raw values without quotes.
         """
-        if not hasattr(self, "_cookie_header"):
+        if self._cookie_header is None:
             cookies_dict = self._get_cookies_dict()
             # Build cookie header as: "name1=value1; name2=value2; ..."
             # No quotes around values, even if they contain /
             cookie_parts = [f"{name}={value}" for name, value in cookies_dict.items()]
             self._cookie_header = "; ".join(cookie_parts)
             _LOGGER.debug(
-                f"Built Cookie header with {len(cookies_dict)} cookies (length: {len(self._cookie_header)} chars)"
+                "Built Cookie header with %d cookies (length: %d chars)",
+                len(cookies_dict),
+                len(self._cookie_header),
             )
         return self._cookie_header
 
@@ -270,7 +282,7 @@ class FamilyLinkClient:
 
                 if self._cookies:
                     _LOGGER.debug(
-                        f"Processing {len(self._cookies)} cookies for SAPISID"
+                        "Processing %d cookies for SAPISID", len(self._cookies)
                     )
 
                     # Collect all SAPISID cookies and prioritize .google.com over regional domains
@@ -295,11 +307,13 @@ class FamilyLinkClient:
                                     }
                                 )
                                 _LOGGER.debug(
-                                    f"✓ Found SAPISID cookie with domain: {cookie_domain}"
+                                    "✓ Found SAPISID cookie with domain: %s",
+                                    cookie_domain,
                                 )
                             else:
                                 _LOGGER.warning(
-                                    f"Found SAPISID but wrong domain: {cookie_domain} (expected google.* domain)"
+                                    "Found SAPISID but wrong domain: %s (expected google.* domain)",
+                                    cookie_domain,
                                 )
 
                     if sapisid_candidates:
@@ -322,10 +336,14 @@ class FamilyLinkClient:
 
                         if len(sapisid_candidates) > 1:
                             _LOGGER.info(
-                                f"Found {len(sapisid_candidates)} SAPISID cookies, "
-                                f"using {sapisid_domain} (prioritized over regional domains)"
+                                "Found %d SAPISID cookies, using %s (prioritized over regional domains)",
+                                len(sapisid_candidates),
+                                sapisid_domain,
                             )
-                        _LOGGER.debug(f"Selected SAPISID from domain: {sapisid_domain}")
+                        _LOGGER.debug(
+                            "Selected SAPISID from domain: %s",
+                            sapisid_domain,
+                        )
                         _LOGGER.debug("SAPISID cookie found")
 
                 if not sapisid:
@@ -349,7 +367,7 @@ class FamilyLinkClient:
                     "Authorization": f"SAPISIDHASH {sapisidhash}",
                 }
 
-                _LOGGER.debug(f"Session headers: Origin={self.ORIGIN}")
+                _LOGGER.debug("Session headers: Origin=%s", self.ORIGIN)
 
                 self._session = aiohttp.ClientSession(
                     headers=headers,
@@ -450,7 +468,10 @@ class FamilyLinkClient:
         url = f"{self.BASE_URL}/families/mine/members"
         data = await self._async_request("GET", url, content_type="application/json")
 
-        _LOGGER.debug(f"✓ Fetched {len(data.get('members', []))} family members")
+        _LOGGER.debug(
+            "✓ Fetched %s family members",
+            len(data.get("members", [])),
+        )
         return data
 
     async def async_get_supervised_child_id(self) -> str:
@@ -472,7 +493,9 @@ class FamilyLinkClient:
             if supervision_info and supervision_info.get("isSupervisedMember"):
                 self._account_id = member["userId"]
                 _LOGGER.info(
-                    f"Found supervised child: {member['profile']['displayName']} (ID: {self._account_id})"
+                    "Found supervised child: %s (ID: %s)",
+                    member["profile"]["displayName"],
+                    self._account_id,
                 )
                 return self._account_id
 
@@ -496,12 +519,14 @@ class FamilyLinkClient:
                 child_id = member["userId"]
                 child_name = member.get("profile", {}).get("displayName", "Unknown")
                 children.append({"id": child_id, "name": child_name})
-                _LOGGER.debug(f"Found supervised child: {child_name} (ID: {child_id})")
+                _LOGGER.debug(
+                    "Found supervised child: %s (ID: %s)", child_name, child_id
+                )
 
         if not children:
             raise ValueError("No supervised children found in family")
 
-        _LOGGER.info(f"Found {len(children)} supervised children")
+        _LOGGER.info("Found %d supervised children", len(children))
         return children
 
     async def async_get_apps_and_usage(
@@ -535,9 +560,10 @@ class FamilyLinkClient:
         )
 
         _LOGGER.debug(
-            f"✓ Fetched usage data: {len(data.get('apps', []))} apps, "
-            f"{len(data.get('deviceInfo', []))} devices, "
-            f"{len(data.get('appUsageSessions', []))} usage sessions"
+            "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
+            len(data.get("apps", [])),
+            len(data.get("deviceInfo", [])),
+            len(data.get("appUsageSessions", [])),
         )
         return data
 
@@ -574,9 +600,9 @@ class FamilyLinkClient:
             app_breakdown = {}
 
             all_sessions = data.get("appUsageSessions", [])
-            _LOGGER.debug(f"Found {len(all_sessions)} total app usage sessions")
+            _LOGGER.debug("Found %d total app usage sessions", len(all_sessions))
             if all_sessions:
-                _LOGGER.debug(f"First session example: {all_sessions[0]}")
+                _LOGGER.debug("First session example: %s", all_sessions[0])
 
             for session in all_sessions:
                 session_date = session.get("date", {})
@@ -610,13 +636,18 @@ class FamilyLinkClient:
             seconds = int(total_seconds % 60)
 
             _LOGGER.debug(
-                f"Daily screen time for {target_date.date()}: {hours:02d}:{minutes:02d}:{seconds:02d} "
-                f"({len(app_breakdown)} apps, {total_seconds} total seconds)"
+                "Daily screen time for %s: %02d:%02d:%02d (%d apps, %s total seconds)",
+                target_date.date(),
+                hours,
+                minutes,
+                seconds,
+                len(app_breakdown),
+                total_seconds,
             )
             if not app_breakdown:
-                _LOGGER.debug(f"No app usage data found for {target_date.date()}")
+                _LOGGER.debug("No app usage data found for %s", target_date.date())
             else:
-                _LOGGER.debug(f"App breakdown: {app_breakdown}")
+                _LOGGER.debug("App breakdown: %s", app_breakdown)
 
             return {
                 "total_seconds": total_seconds,
@@ -672,31 +703,33 @@ class FamilyLinkClient:
             ),
             ("supportedConsents", "SUPERVISED_LOCATION_SHARING"),
         ]
-        _LOGGER.debug(f"Fetching location for child {account_id} (refresh={refresh})")
+        _LOGGER.debug(
+            "Fetching location for child %s (refresh=%s)", account_id, refresh
+        )
         data = await self._async_request("GET", url, params=params, allow_404=True)
 
-        _LOGGER.debug(f"Location response: {str(data)[:500]}")
+        _LOGGER.debug("Location response: %s", str(data)[:500])
 
         # Parse the protobuf-like JSON response
         # Structure: [[null, timestamp], [child_id, status, [location_data], ...]]
         if not isinstance(data, list) or len(data) < 2:
-            _LOGGER.warning(f"Unexpected location response structure: {data}")
+            _LOGGER.warning("Unexpected location response structure: %s", data)
             return None
 
         child_data = data[1] if len(data) > 1 else None
         if not isinstance(child_data, list) or len(child_data) < 3:
-            _LOGGER.warning(f"No location data in response for child {account_id}")
+            _LOGGER.warning("No location data in response for child %s", account_id)
             return None
 
         location_array = child_data[2] if len(child_data) > 2 else None
         if not isinstance(location_array, list) or len(location_array) < 2:
-            _LOGGER.warning(f"Invalid location array for child {account_id}")
+            _LOGGER.warning("Invalid location array for child %s", account_id)
             return None
 
         # Extract coordinates [lat, lng]
         coords = location_array[0] if len(location_array) > 0 else None
         if not isinstance(coords, list) or len(coords) < 2:
-            _LOGGER.warning(f"Invalid coordinates for child {account_id}")
+            _LOGGER.warning("Invalid coordinates for child %s", account_id)
             return None
 
         latitude = coords[0]
@@ -757,10 +790,14 @@ class FamilyLinkClient:
         }
 
         _LOGGER.debug(
-            f"Location for child {account_id}: "
-            f"({latitude}, {longitude}) accuracy={accuracy}m, "
-            f"place={place_name or 'unknown'}, device={source_device_id}, "
-            f"battery={battery_level}%"
+            "Location for child %s: (%s, %s) accuracy=%sm, place=%s, device=%s, battery=%s%%",
+            account_id,
+            latitude,
+            longitude,
+            accuracy,
+            place_name or "unknown",
+            source_device_id,
+            battery_level,
         )
         return result
 
@@ -785,7 +822,7 @@ class FamilyLinkClient:
         url = self._people_url(account_id, "apps:updateRestrictions")
         try:
             await self._async_request("POST", url, data=payload)
-            _LOGGER.info(f"Successfully blocked app: {package_name}")
+            _LOGGER.info("Successfully blocked app: %s", package_name)
             return True
         except NetworkError:
             return False
@@ -811,7 +848,7 @@ class FamilyLinkClient:
         url = self._people_url(account_id, "apps:updateRestrictions")
         try:
             await self._async_request("POST", url, data=payload)
-            _LOGGER.info(f"Successfully blocked app: {package_name}")
+            _LOGGER.info("Successfully blocked app: %s", package_name)
             return True
         except NetworkError:
             return False
@@ -836,30 +873,34 @@ class FamilyLinkClient:
             # Unlimited time: [account_id, [[[package_name], null, null, [1]]]]
             # App ignores device daily limits entirely
             payload = json.dumps([account_id, [[[package_name], None, None, [1]]]])
-            _LOGGER.debug(f"Setting app to unlimited time: {package_name}")
+            _LOGGER.debug("Setting app to unlimited time: %s", package_name)
         elif minutes >= 0:
             # Set limit: [account_id, [[[package_name], null, [minutes, 1]]]]
             # Note: minutes=0 means 0 minutes allowed (app completely blocked for today)
             payload = json.dumps([account_id, [[[package_name], None, [minutes, 1]]]])
             _LOGGER.debug(
-                f"Setting app daily limit: {package_name} = {minutes} minutes"
+                "Setting app daily limit: %s = %s minutes",
+                package_name,
+                minutes,
             )
         else:
             # Remove limit entirely (minutes == -1): [account_id, [[[package_name]]]]
             # This disables the per-app limit (app follows device limits)
             payload = json.dumps([account_id, [[[package_name]]]])
-            _LOGGER.debug(f"Removing app daily limit: {package_name}")
+            _LOGGER.debug("Removing app daily limit: %s", package_name)
 
         try:
             await self._async_request("POST", url, data=payload)
             if minutes == -2:
-                _LOGGER.info(f"Successfully set app to unlimited time: {package_name}")
+                _LOGGER.info("Successfully set app to unlimited time: %s", package_name)
             elif minutes >= 0:
                 _LOGGER.info(
-                    f"Successfully set app daily limit: {package_name} = {minutes} minutes"
+                    "Successfully set app daily limit: %s = %s minutes",
+                    package_name,
+                    minutes,
                 )
             else:
-                _LOGGER.info(f"Successfully removed app daily limit: {package_name}")
+                _LOGGER.info("Successfully removed app daily limit: %s", package_name)
             return True
         except NetworkError:
             return False
@@ -898,7 +939,8 @@ class FamilyLinkClient:
             whitelist = default_whitelist
 
         _LOGGER.info(
-            f"Blocking device for school mode. Whitelist: {len(whitelist)} apps"
+            "Blocking device for school mode. Whitelist: %d apps",
+            len(whitelist),
         )
 
         # Get all installed apps
@@ -919,7 +961,7 @@ class FamilyLinkClient:
             if package_name in whitelist_set:
                 # Unblock whitelisted apps that are currently blocked
                 if is_blocked:
-                    _LOGGER.debug(f"Unblocking whitelisted app: {package_name}")
+                    _LOGGER.debug("Unblocking whitelisted app: %s", package_name)
                     success = await self.async_unblock_app(package_name, account_id)
                     if success:
                         unblocked.append(
@@ -933,13 +975,14 @@ class FamilyLinkClient:
                     await asyncio.sleep(0.1)
                 else:
                     _LOGGER.debug(
-                        f"Skipping whitelisted app (already allowed): {package_name}"
+                        "Skipping whitelisted app (already allowed): %s",
+                        package_name,
                     )
                 continue
 
             # Skip if already blocked
             if is_blocked:
-                _LOGGER.debug(f"App already blocked: {package_name}")
+                _LOGGER.debug("App already blocked: %s", package_name)
                 continue
 
             # Block the app
@@ -955,8 +998,11 @@ class FamilyLinkClient:
             await asyncio.sleep(0.1)
 
         _LOGGER.info(
-            f"School mode activated: {len(blocked)} apps blocked, {len(unblocked)} unblocked, "
-            f"{len(failed)} failed, {len(whitelist)} apps whitelisted"
+            "School mode activated: %d apps blocked, %d unblocked, %d failed, %d apps whitelisted",
+            len(blocked),
+            len(unblocked),
+            len(failed),
+            len(whitelist),
         )
 
         return {
@@ -1006,7 +1052,9 @@ class FamilyLinkClient:
                 await asyncio.sleep(0.1)
 
         _LOGGER.info(
-            f"All apps unblocked: {len(unblocked)} apps unblocked, {len(failed)} failed"
+            "All apps unblocked: %d apps unblocked, %d failed",
+            len(unblocked),
+            len(failed),
         )
 
         return {
@@ -1050,13 +1098,13 @@ class FamilyLinkClient:
             [None, account_id, [[None, None, action_code, device_id]], [1]]
         )
 
-        _LOGGER.debug(f"Requesting device {action}: POST {url}")
-        _LOGGER.debug(f"Payload: {payload}")
+        _LOGGER.debug("Requesting device %s: POST %s", action, url)
+        _LOGGER.debug("Payload: %s", payload)
 
         try:
             data = await self._async_request("POST", url, data=payload)
-            _LOGGER.debug(f"Device control response: {data}")
-            _LOGGER.info(f"Successfully {action}ed device {device_id}")
+            _LOGGER.debug("Device control response: %s", data)
+            _LOGGER.info("Successfully %sed device %s", action, device_id)
             return True
         except NetworkError:
             return False
@@ -1097,13 +1145,13 @@ class FamilyLinkClient:
         )
 
         url = self._people_url(account_id, f"devices/{device_id}:executeRemoteAction")
-        _LOGGER.debug(f"Requesting device ring: POST {url}")
-        _LOGGER.debug(f"Payload: {payload}")
+        _LOGGER.debug("Requesting device ring: POST %s", url)
+        _LOGGER.debug("Payload: %s", payload)
 
         try:
             data = await self._async_request("POST", url, data=payload)
-            _LOGGER.debug(f"Device ring response: {data}")
-            _LOGGER.info(f"Successfully rang device {device_id}")
+            _LOGGER.debug("Device ring response: %s", data)
+            _LOGGER.info("Successfully rang device %s", device_id)
             return True
         except NetworkError:
             return False
@@ -1140,11 +1188,12 @@ class FamilyLinkClient:
         url = self._people_url(account_id, "appliedTimeLimits")
         params = [("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")]
 
-        _LOGGER.debug(f"Fetching applied time limits from {url}")
+        _LOGGER.debug("Fetching applied time limits from %s", url)
         data = await self._async_request("GET", url, params=params)
 
         _LOGGER.debug(
-            f"Applied time limits response (first 500 chars): {str(data)[:500]}"
+            "Applied time limits response (first 500 chars): %s",
+            str(data)[:500],
         )
 
         device_lock_states = {}
@@ -1195,12 +1244,14 @@ class FamilyLinkClient:
                     schooltime_enabled_today = True
                 # Log final daily_limit values for this device
                 _LOGGER.debug(
-                    f"Device {device_id}: daily_limit_enabled={device_info.get('daily_limit_enabled', False)}, "
-                    f"daily_limit_minutes={device_info.get('daily_limit_minutes', 0)}"
+                    "Device %s: daily_limit_enabled=%s, daily_limit_minutes=%s",
+                    device_id,
+                    device_info.get("daily_limit_enabled", False),
+                    device_info.get("daily_limit_minutes", 0),
                 )
 
                 devices[device_id] = device_info
-                _LOGGER.debug(f"Device {device_id} parsed: {device_info}")
+                _LOGGER.debug("Device %s parsed: %s", device_id, device_info)
 
         return {
             "device_lock_states": device_lock_states,
@@ -1261,12 +1312,16 @@ class FamilyLinkClient:
         )
         url = self._people_url(account_id, "timeLimitOverrides:batchCreate")
         _LOGGER.debug(
-            f"Adding {bonus_minutes} minutes time bonus to device {device_id}"
+            "Adding %s minutes time bonus to device %s",
+            bonus_minutes,
+            device_id,
         )
         try:
             await self._async_request("POST", url, data=payload)
             _LOGGER.info(
-                f"Successfully added {bonus_minutes} minutes time bonus to device {device_id}"
+                "Successfully added %s minutes time bonus to device %s",
+                bonus_minutes,
+                device_id,
             )
             return True
         except NetworkError:
@@ -1294,11 +1349,13 @@ class FamilyLinkClient:
             + "?$httpMethod=DELETE"
         )
         _LOGGER.debug(
-            f"Cancelling time bonus override {override_id} for account {account_id}"
+            "Cancelling time bonus override %s for account %s",
+            override_id,
+            account_id,
         )
         try:
             await self._async_request("POST", url)
-            _LOGGER.info(f"Successfully cancelled time bonus override {override_id}")
+            _LOGGER.info("Successfully cancelled time bonus override %s", override_id)
             return True
         except NetworkError:
             return False
@@ -1708,7 +1765,7 @@ class FamilyLinkClient:
             payload = json.dumps(
                 [None, account_id, [None, [[2, None, None, None]]], None, [1]]
             )
-            _LOGGER.debug(f"Enabling daily limit for account {account_id}")
+            _LOGGER.debug("Enabling daily limit for account %s", account_id)
             await self._async_request(
                 "PUT", url, data=payload, params={"$httpMethod": "PUT"}
             )
@@ -1716,7 +1773,7 @@ class FamilyLinkClient:
             return True
 
         except Exception as err:
-            _LOGGER.error(f"Unexpected error enabling daily limit: {err}")
+            _LOGGER.error("Unexpected error enabling daily limit: %s", err)
             return False
 
     async def async_disable_daily_limit(self, account_id: str | None = None) -> bool:
@@ -1738,16 +1795,16 @@ class FamilyLinkClient:
                 [None, account_id, [None, [[1, None, None, None]]], None, [1]]
             )
 
-            _LOGGER.debug(f"Disabling daily limit for account {account_id}")
+            _LOGGER.debug("Disabling daily limit for account %s", account_id)
 
             await self._async_request(
                 "PUT", url, data=payload, params={"$httpMethod": "PUT"}
             )
-            _LOGGER.info(f"Successfully disabled daily limit for account {account_id}")
+            _LOGGER.info("Successfully disabled daily limit for account %s", account_id)
             return True
 
         except Exception as err:
-            _LOGGER.error(f"Unexpected error disabling daily limit: {err}")
+            _LOGGER.error("Unexpected error disabling daily limit: %s", err)
             return False
 
     async def async_set_daily_limit(
@@ -1796,16 +1853,22 @@ class FamilyLinkClient:
                 ]
             )
             _LOGGER.debug(
-                f"Setting daily limit to {daily_minutes} minutes for device {device_id} (day={current_day}, code={day_code})"
+                "Setting daily limit to %s minutes for device %s (day=%s, code=%s)",
+                daily_minutes,
+                device_id,
+                current_day,
+                day_code,
             )
             await self._async_request("POST", url, data=payload)
             _LOGGER.info(
-                f"Successfully set daily limit to {daily_minutes} minutes for device {device_id}"
+                "Successfully set daily limit to %s minutes for device %s",
+                daily_minutes,
+                device_id,
             )
             return True
 
         except Exception as err:
-            _LOGGER.error(f"Unexpected error setting daily limit: {err}")
+            _LOGGER.error("Unexpected error setting daily limit: %s", err)
             return False
 
     # Slot-id protobuf field 1 ("rule type"): 1 = bedtime, 3 = school time.
@@ -1973,11 +2036,12 @@ class FamilyLinkClient:
                 day = dt_util.now().isoweekday()
 
             if day not in range(1, 8):
-                raise ValueError(f"Invalid day: {day}. Must be 1-7 (Monday-Sunday)")
+                raise ValueError("Invalid day: %s. Must be 1-7 (Monday-Sunday)" % day)
             day_code = await self._async_get_weekly_bedtime_slot_id(account_id, day)
             if not day_code:
                 _LOGGER.error(
-                    f"Cannot set bedtime: No dynamic slot ID found for day {day}"
+                    "Cannot set bedtime: No dynamic slot ID found for day %s",
+                    day,
                 )
                 return False
 
@@ -2053,19 +2117,26 @@ class FamilyLinkClient:
             )
             url = self._people_url(account_id, "timeLimitOverrides:batchCreate")
             _LOGGER.debug(
-                f"Setting TODAY-only bedtime {start_time}-{end_time} for day={day} (code={day_code})"
+                "Setting TODAY-only bedtime %s-%s for day=%s (code=%s)",
+                start_time,
+                end_time,
+                day,
+                day_code,
             )
             await self._async_request("POST", url, data=payload)
             _LOGGER.info(
-                f"Successfully set today-only bedtime {start_time}-{end_time} for day {day}"
+                "Successfully set today-only bedtime %s-%s for day %s",
+                start_time,
+                end_time,
+                day,
             )
             return True
 
         except ValueError as err:
-            _LOGGER.error(f"Invalid time format: {err}")
+            _LOGGER.error("Invalid time format: %s", err)
             return False
         except Exception as err:
-            _LOGGER.error(f"Unexpected error setting bedtime: {err}")
+            _LOGGER.error("Unexpected error setting bedtime: %s", err)
             return False
 
     async def async_get_time_limit(
@@ -2093,7 +2164,7 @@ class FamilyLinkClient:
                 ("timeLimitKey.type", "SUPERVISED_DEVICES"),
             ]
 
-            _LOGGER.debug(f"Fetching time limit rules from {url}")
+            _LOGGER.debug("Fetching time limit rules from %s", url)
             data = await self._async_request("GET", url, params=params)
         except NetworkError:
             return {
@@ -2106,11 +2177,11 @@ class FamilyLinkClient:
                 "schooltime_rule_id": None,
             }
 
-        _LOGGER.debug(f"Time limit rules response: {data}")
+        _LOGGER.debug("Time limit rules response: %s", data)
 
         # Unwrap the response: [[metadata], [real_data]] -> [real_data]
         if not isinstance(data, list) or len(data) < 2:
-            _LOGGER.error(f"Unexpected response structure: {data}")
+            _LOGGER.error("Unexpected response structure: %s", data)
             return {
                 "bedtime_enabled": False,
                 "school_time_enabled": False,
@@ -2123,7 +2194,9 @@ class FamilyLinkClient:
 
         data = data[1]  # Extract the real data array (index 1)
         _LOGGER.debug(
-            f"Unwrapped data from response_data[1], type: {type(data)}, len: {len(data) if isinstance(data, list) else 'N/A'}"
+            "Unwrapped data from response_data[1], type: %s, len: %s",
+            type(data),
+            len(data) if isinstance(data, list) else "N/A",
         )
 
         today_day_code = self._DAY_CODES.get(dt_util.now().isoweekday())
@@ -2136,13 +2209,11 @@ class FamilyLinkClient:
             try:
                 await self._session.close()
             except Exception as e:
-                _LOGGER.debug(f"Error closing session during cleanup: {e}")
+                _LOGGER.debug("Error closing session during cleanup: %s", e)
             self._session = None
         # Clear cached cookie data
-        if hasattr(self, "_cookie_dict"):
-            del self._cookie_dict
-        if hasattr(self, "_cookie_header"):
-            del self._cookie_header
+        self._cookie_dict = None
+        self._cookie_header = None
 
     @staticmethod
     def _parse_schedules(data: list, today_day_code: str):
@@ -2200,18 +2271,23 @@ class FamilyLinkClient:
         # Look for revisions in the last element of data
         revisions_found = False
         if isinstance(data, list) and len(data) > 0:
-            _LOGGER.debug(f"[REVISION DEBUG] Data array has {len(data)} elements")
+            _LOGGER.debug("[REVISION DEBUG] Data array has %d elements", len(data))
             # Search backwards from the end to find revision list
             for idx in range(len(data) - 1, -1, -1):
                 element = data[idx]
                 _LOGGER.debug(
-                    f"[REVISION DEBUG] Checking data[{idx}], type={type(element)}, is_list={isinstance(element, list)}"
+                    "[REVISION DEBUG] Checking data[%s], type=%s, is_list=%s",
+                    idx,
+                    type(element),
+                    isinstance(element, list),
                 )
                 if not isinstance(element, list):
                     continue
 
                 _LOGGER.debug(
-                    f"[REVISION DEBUG] data[{idx}] is a list with {len(element)} items"
+                    "[REVISION DEBUG] data[%s] is a list with %d items",
+                    idx,
+                    len(element),
                 )
 
                 # Filter to only revision items (exactly 4 elements with timestamp list at end)
@@ -2225,10 +2301,14 @@ class FamilyLinkClient:
                 ]
 
                 _LOGGER.debug(
-                    f"[REVISION DEBUG] Found {len(revision_candidates)} candidates at index {idx}"
+                    "[REVISION DEBUG] Found %d candidates at index %s",
+                    len(revision_candidates),
+                    idx,
                 )
                 if len(revision_candidates) > 0:
-                    _LOGGER.debug(f"[REVISION DEBUG] Candidates: {revision_candidates}")
+                    _LOGGER.debug(
+                        "[REVISION DEBUG] Candidates: %s", revision_candidates
+                    )
 
                 # Check if these look like valid revisions
                 if len(revision_candidates) > 0:
@@ -2246,11 +2326,14 @@ class FamilyLinkClient:
                     ]
 
                     _LOGGER.debug(
-                        f"[REVISION DEBUG] {len(valid_revisions)} valid revisions after validation"
+                        "[REVISION DEBUG] %d valid revisions after validation",
+                        len(valid_revisions),
                     )
                     if len(valid_revisions) > 0:
                         _LOGGER.debug(
-                            f"Found {len(valid_revisions)} revision entries at index {idx}"
+                            "Found %d revision entries at index %s",
+                            len(valid_revisions),
+                            idx,
                         )
                         for revision in valid_revisions:
                             rule_id = revision[0]
@@ -2261,14 +2344,22 @@ class FamilyLinkClient:
                                 bedtime_enabled = state_flag == 2
                                 bedtime_rule_id = rule_id
                                 _LOGGER.debug(
-                                    f"Found bedtime revision: rule_id={rule_id}, type={type_flag}, state={state_flag}, enabled={bedtime_enabled}"
+                                    "Found bedtime revision: rule_id=%s, type=%s, state=%s, enabled=%s",
+                                    rule_id,
+                                    type_flag,
+                                    state_flag,
+                                    bedtime_enabled,
                                 )
                                 revisions_found = True
                             elif type_flag == 2:  # schooltime
                                 school_time_enabled = state_flag == 2
                                 schooltime_rule_id = rule_id
                                 _LOGGER.debug(
-                                    f"Found schooltime revision: rule_id={rule_id}, type={type_flag}, state={state_flag}, enabled={school_time_enabled}"
+                                    "Found schooltime revision: rule_id=%s, type=%s, state=%s, enabled=%s",
+                                    rule_id,
+                                    type_flag,
+                                    state_flag,
+                                    school_time_enabled,
                                 )
                                 revisions_found = True
                         break
@@ -2341,15 +2432,22 @@ class FamilyLinkClient:
             if latest_action is not None:
                 bedtime_enabled_today = latest_action == 2
                 _LOGGER.debug(
-                    f"Most recent bedtime override for today (day_code="
-                    f"{today_day_code}, ts={latest_ts}): action={latest_action} "
-                    f"-> bedtime_enabled_today={bedtime_enabled_today} "
-                    f"(weekly was {bedtime_enabled})"
+                    "Most recent bedtime override for today (day_code=%s, ts=%s): action=%s -> bedtime_enabled_today=%s (weekly was %s)",
+                    today_day_code,
+                    latest_ts,
+                    latest_action,
+                    bedtime_enabled_today,
+                    bedtime_enabled,
                 )
             _LOGGER.info(
-                f"Time limit rules: bedtime_enabled={bedtime_enabled} (rule_id={bedtime_rule_id}, {len(bedtime_schedule)} schedules), "
-                f"bedtime_enabled_today={bedtime_enabled_today}, "
-                f"school_time_enabled={school_time_enabled} (rule_id={schooltime_rule_id}, {len(school_time_schedule)} schedules)"
+                "Time limit rules: bedtime_enabled=%s (rule_id=%s, %d schedules), bedtime_enabled_today=%s, school_time_enabled=%s (rule_id=%s, %d schedules)",
+                bedtime_enabled,
+                bedtime_rule_id,
+                len(bedtime_schedule),
+                bedtime_enabled_today,
+                school_time_enabled,
+                schooltime_rule_id,
+                len(school_time_schedule),
             )
         return {
             "bedtime_enabled": bedtime_enabled,
@@ -2415,9 +2513,11 @@ class FamilyLinkClient:
                         # Store bonus minutes from override
                         device_info["bonus_minutes"] = bonus_minutes_from_override
                         _LOGGER.debug(
-                            f"Device {override_device_id}: Found bonus override - "
-                            f"id={override_id}, duration={bonus_minutes_from_override}min "
-                            f"({bonus_seconds}s)"
+                            "Device %s: Found bonus override - id=%s, duration=%smin (%ss)",
+                            override_device_id,
+                            override_id,
+                            bonus_minutes_from_override,
+                            bonus_seconds,
                         )
 
         # Parse time data from positions 19-20
@@ -2429,8 +2529,11 @@ class FamilyLinkClient:
                 pos19_ms = int(device_data[19])
                 pos19_mins = pos19_ms // 60000
                 _LOGGER.debug(
-                    f"Device {device_id}: Position 19 contains {pos19_mins} minutes ({pos19_ms} ms) "
-                    f"- override_id={device_info.get('bonus_override_id')}"
+                    "Device %s: Position 19 contains %s minutes (%s ms) - override_id=%s",
+                    device_id,
+                    pos19_mins,
+                    pos19_ms,
+                    device_info.get("bonus_override_id"),
                 )
 
             # Parse used time from position 20
@@ -2438,7 +2541,10 @@ class FamilyLinkClient:
                 used_ms = int(device_data[20])
                 device_info["used_minutes"] = used_ms // 60000
                 _LOGGER.debug(
-                    f"Device {device_id}: Used time = {device_info['used_minutes']} minutes ({used_ms} ms)"
+                    "Device %s: Used time = %s minutes (%s ms)",
+                    device_id,
+                    device_info["used_minutes"],
+                    used_ms,
                 )
 
         # Parse windows and CAEQBg/CAMQ tuples
@@ -2447,20 +2553,28 @@ class FamilyLinkClient:
         # Look for CAEQBg (daily limit) tuple
         # Format: ["CAEQBg", day, stateFlag, minutes_or_hours, ...]
         _LOGGER.debug(
-            f"Device {device_id}: device_data has {len(device_data)} elements"
+            "Device %s: device_data has %d elements",
+            device_id,
+            len(device_data),
         )
         _LOGGER.debug(
-            f"Device {device_id}: First 10 elements (types): {[type(x).__name__ for x in device_data[:10]]}"
+            "Device %s: First 10 elements (types): %s",
+            device_id,
+            [type(x).__name__ for x in device_data[:10]],
         )
 
         # Get current day of week (1=Monday, 7=Sunday)
         current_day = dt_util.now().isoweekday()
-        _LOGGER.debug(f"Device {device_id}: Current day of week: {current_day}")
+        _LOGGER.debug("Device %s: Current day of week: %s", device_id, current_day)
 
         for idx, item in enumerate(device_data):
             if isinstance(item, list) and len(item) >= 4:
                 _LOGGER.debug(
-                    f"Device {device_id}: item[{idx}] is list with {len(item)} elements, first element: {item[0]}"
+                    "Device %s: item[%s] is list with %d elements, first element: %s",
+                    device_id,
+                    idx,
+                    len(item),
+                    item[0],
                 )
                 if isinstance(item[0], str):
                     first_elem = item[0]
@@ -2471,8 +2585,12 @@ class FamilyLinkClient:
 
                     if is_uuid:
                         _LOGGER.debug(
-                            f"Device {device_id}: UUID-format identifier detected at index {idx}: "
-                            f"{first_elem} (tuple length={len(item)})"
+                            "Device %s: UUID-format identifier detected at index %s: "
+                            "%s (tuple length=%s)",
+                            device_id,
+                            idx,
+                            first_elem,
+                            len(item),
                         )
 
                     if is_known_prefix or is_uuid:
@@ -2483,8 +2601,14 @@ class FamilyLinkClient:
                             minutes = item[3] if len(item) > 3 else None
 
                             _LOGGER.debug(
-                                f"Device {device_id}: Found daily limit at index {idx}: "
-                                f"id={first_elem}, day={day}, state_flag={state_flag}, minutes={minutes}"
+                                "Device %s: Found daily limit at index %s: "
+                                "id=%s, day=%s, state_flag=%s, minutes=%s",
+                                device_id,
+                                idx,
+                                first_elem,
+                                day,
+                                state_flag,
+                                minutes,
                             )
 
                             # Daily limit is ACTIVE only if:
@@ -2507,10 +2631,15 @@ class FamilyLinkClient:
                                     device_info["daily_limit_minutes"] = minutes
 
                                     _LOGGER.debug(
-                                        f"Device {device_id}: CURRENT DAY ({day}) daily_limit - "
-                                        f"index={idx}, position_active={is_active_position}, "
-                                        f"state_flag={state_flag}, enabled_flag={is_enabled_flag}, "
-                                        f"FINAL enabled={daily_enabled}, minutes={minutes}"
+                                        "Device %s: CURRENT DAY (%s) daily_limit - index=%s, position_active=%s, state_flag=%s, enabled_flag=%s, FINAL enabled=%s, minutes=%s",
+                                        device_id,
+                                        day,
+                                        idx,
+                                        is_active_position,
+                                        state_flag,
+                                        is_enabled_flag,
+                                        daily_enabled,
+                                        minutes,
                                     )
                         elif len(item) == 8:
                             # Time window (8 elements): could be bedtime or schooltime
@@ -2537,8 +2666,14 @@ class FamilyLinkClient:
                                 window_type = "unknown"
 
                             _LOGGER.debug(
-                                f"Device {device_id}: {first_elem} is {window_type} window (8 elements) - "
-                                f"day={day}, state_flag={state_flag}, start={start_time}, end={end_time}"
+                                "Device %s: %s is %s window (8 elements) - day=%s, state_flag=%s, start=%s, end=%s",
+                                device_id,
+                                first_elem,
+                                window_type,
+                                day,
+                                state_flag,
+                                start_time,
+                                end_time,
                             )
 
                             # Parse time window if it's for current day and enabled
@@ -2599,9 +2734,14 @@ class FamilyLinkClient:
                                     device_info["bedtime_enabled_today"] = True
 
                                     _LOGGER.debug(
-                                        f"Device {device_id}: Bedtime window parsed - "
-                                        f"start={start_hour:02d}:{start_min:02d}, end={end_hour:02d}:{end_min:02d}, "
-                                        f"current_time={now.strftime('%H:%M')}, active={window_active}"
+                                        "Device %s: Bedtime window parsed - start=%02d:%02d, end=%02d:%02d, current_time=%s, active=%s",
+                                        device_id,
+                                        start_hour,
+                                        start_min,
+                                        end_hour,
+                                        end_min,
+                                        now.strftime("%H:%M"),
+                                        window_active,
                                     )
                                 elif parse_as_schooltime:
                                     device_info["schooltime_window"] = window_data
@@ -2609,9 +2749,14 @@ class FamilyLinkClient:
                                     device_info["schooltime_enabled_today"] = True
 
                                     _LOGGER.debug(
-                                        f"Device {device_id}: Schooltime window parsed - "
-                                        f"start={start_hour:02d}:{start_min:02d}, end={end_hour:02d}:{end_min:02d}, "
-                                        f"current_time={now.strftime('%H:%M')}, active={window_active}"
+                                        "Device %s: Schooltime window parsed - start=%02d:%02d, end=%02d:%02d, current_time=%s, active=%s",
+                                        device_id,
+                                        start_hour,
+                                        start_min,
+                                        end_hour,
+                                        end_min,
+                                        now.strftime("%H:%M"),
+                                        window_active,
                                     )
 
             # Look for window objects (arrays with 2 epoch timestamps)
@@ -2631,7 +2776,10 @@ class FamilyLinkClient:
                                 device_info["bedtime_active"] = True
                                 device_info["bedtime_enabled_today"] = True
                                 _LOGGER.debug(
-                                    f"Device {device_id}: bedtime window {start_ms}-{end_ms}"
+                                    "Device %s: bedtime window %s-%s",
+                                    device_id,
+                                    start_ms,
+                                    end_ms,
                                 )
                             elif device_info["schooltime_window"] is None:
                                 device_info["schooltime_window"] = {
@@ -2641,7 +2789,10 @@ class FamilyLinkClient:
                                 device_info["schooltime_active"] = True
                                 device_info["schooltime_enabled_today"] = True
                                 _LOGGER.debug(
-                                    f"Device {device_id}: schooltime window {start_ms}-{end_ms}"
+                                    "Device %s: schooltime window %s-%s",
+                                    device_id,
+                                    start_ms,
+                                    end_ms,
                                 )
                     except (ValueError, TypeError):
                         pass
@@ -2668,11 +2819,12 @@ class FamilyLinkClient:
                     device_info["total_allowed_minutes"] = bonus_mins
                     device_info["remaining_minutes"] = bonus_mins
                     _LOGGER.debug(
-                        f"Device {device_id}: BONUS ACTIVE - "
-                        f"bonus={bonus_mins} min (from override), "
-                        f"daily_limit={daily_limit_mins} min, "
-                        f"used={used_mins} min, "
-                        f"daily_limit_remaining={device_info['daily_limit_remaining']} min"
+                        "Device %s: BONUS ACTIVE - bonus=%s min (from override), daily_limit=%s min, used=%s min, daily_limit_remaining=%s min",
+                        device_id,
+                        bonus_mins,
+                        daily_limit_mins,
+                        used_mins,
+                        device_info["daily_limit_remaining"],
                     )
                 else:
                     # No bonus: use daily_limit - used
@@ -2681,8 +2833,10 @@ class FamilyLinkClient:
                         0, daily_limit_mins - used_mins
                     )
                     _LOGGER.debug(
-                        f"Device {device_id}: NO BONUS - "
-                        f"daily_limit={daily_limit_mins}, used={used_mins}, "
-                        f"remaining={device_info['remaining_minutes']}"
+                        "Device %s: NO BONUS - daily_limit=%s, used=%s, remaining=%s",
+                        device_id,
+                        daily_limit_mins,
+                        used_mins,
+                        device_info["remaining_minutes"],
                     )
         return device_info
