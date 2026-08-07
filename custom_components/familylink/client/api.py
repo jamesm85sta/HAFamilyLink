@@ -1689,7 +1689,7 @@ class FamilyLinkClient:
 
         try:
             data = await self._async_request("GET", url=url, params=params)
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.debug("Failed to list school time overrides: %s", err)
             return []
 
@@ -1742,7 +1742,7 @@ class FamilyLinkClient:
             await self._async_request("POST", url, params={"$httpMethod": "DELETE"})
             _LOGGER.debug("Deleted school time override %s", override_uuid)
             return True
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.warning("Error deleting override %s: %s", override_uuid, err)
             return False
 
@@ -1772,7 +1772,7 @@ class FamilyLinkClient:
             _LOGGER.info("Successfully enabled daily limit for account %s", account_id)
             return True
 
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.error("Unexpected error enabling daily limit: %s", err)
             return False
 
@@ -1803,7 +1803,7 @@ class FamilyLinkClient:
             _LOGGER.info("Successfully disabled daily limit for account %s", account_id)
             return True
 
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.error("Unexpected error disabling daily limit: %s", err)
             return False
 
@@ -1867,7 +1867,7 @@ class FamilyLinkClient:
             )
             return True
 
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.error("Unexpected error setting daily limit: %s", err)
             return False
 
@@ -1885,7 +1885,7 @@ class FamilyLinkClient:
         """
         try:
             raw = base64.urlsafe_b64decode(slot_id + "=" * (-len(slot_id) % 4))
-        except Exception:
+        except (ValueError, TypeError):
             return None
         # Expect field 1, varint (tag byte 0x08) as the first field.
         if len(raw) < 2 or raw[0] != 0x08:
@@ -1948,8 +1948,8 @@ class FamilyLinkClient:
             self._weekly_slot_cache[account_id] = (now, data)
             return data
 
-        except Exception as err:
-            _LOGGER.error("Weekly bedtime slot lookup failed (%s); ", err)
+        except NetworkError as err:
+            _LOGGER.error("Weekly bedtime slot lookup failed (network error): %s", err)
             return None
 
     async def _async_get_weekly_bedtime_slot_id(
@@ -2135,7 +2135,7 @@ class FamilyLinkClient:
         except ValueError as err:
             _LOGGER.error("Invalid time format: %s", err)
             return False
-        except Exception as err:
+        except NetworkError as err:
             _LOGGER.error("Unexpected error setting bedtime: %s", err)
             return False
 
@@ -2208,7 +2208,7 @@ class FamilyLinkClient:
         if self._session:
             try:
                 await self._session.close()
-            except Exception as e:
+            except Exception as e:  # pylint: disable=broad-except
                 _LOGGER.debug("Error closing session during cleanup: %s", e)
             self._session = None
         # Clear cached cookie data
