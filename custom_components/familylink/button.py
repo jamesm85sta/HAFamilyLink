@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from datetime import datetime, timedelta
+from homeassistant.util import dt as dt_util
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
@@ -12,6 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
@@ -57,6 +60,7 @@ async def async_setup_entry(
             manufacturer="Google",
             model="Family Link Account",
         )
+        entities.append(FamilyLinkFocusButton(coordinator, child_id, child_name))
 
         for device in child_data.get("devices", []):
             # Create 4 time bonus buttons per device (15min, 30min, 60min, cancel)
@@ -72,6 +76,7 @@ async def async_setup_entry(
             entities.append(
                 CancelTimeBonusButton(coordinator, device, child_id, child_name)
             )
+
             # Ring button (make the device sound to help locate it)
             entities.append(RingDeviceButton(coordinator, device, child_id, child_name))
 
@@ -332,3 +337,79 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
             _LOGGER.error(f"Failed to ring device {self._device_name}")
         else:
             _LOGGER.info(f"Successfully rang device {self._device_name}")
+
+
+class FamilyLinkFocusButton(CoordinatorEntity, ButtonEntity):
+    """Button to start Focus Mode for a child based on selected target time."""
+
+    def __init__(self, coordinator, child_id: str, child_name: str) -> None:
+        super().__init__(coordinator)
+        self._child_id = child_id
+        self._child_name = child_name
+        self._attr_name = f"{self._child_name} Start Focus Mode"
+        self._attr_unique_id = f"familylink_focus_start_{self._child_id}"
+        self._attr_icon = "mdi:play-circle-outline"
+
+    @property
+    def device_info(self) -> dict:
+        """Attach directly to the Child Account Device."""
+        return {
+            "identifiers": {(DOMAIN, self._child_id)},
+            "name": self._child_name,
+        }
+
+    async def async_press(self) -> None:
+        """Handle the button press."""
+        ent_reg = er.async_get(self.hass)
+
+        # Look up the child's time entity state
+        time_unique_id = f"familylink_focus_duration_{self._child_id}"
+        time_entity_id = ent_reg.async_get_entity_id("time", DOMAIN, time_unique_id)
+        if not time_entity_id:
+            _LOGGER.error(
+                "Could not find the duration time entity for %s in the registry",
+                self._child_name,
+            )
+            return
+        state = self.hass.states.get(time_entity_id)
+        _LOGGER.info(state)
+        duration_mins = 30  # Default fallback in minutes
+        target_dt = datetime.now()
+
+        if state and state.state not in ("unknown", "unavailable"):
+            try:
+                # State string comes back as "01:30:00"
+                duration = datetime.strptime(state.state, "%H:%M:%S").time()
+                duration_mins = max(duration.hour * 60 + duration.minute, 5)
+                now_local = dt_util.now()
+                target_time = now_local + timedelta(minutes=duration_mins)
+
+                # Combine today's date with target time
+                target_dt = now_local.replace(
+                    hour=target_time.hour,
+                    minute=target_time.minute,
+                    second=0,
+                    microsecond=0,
+                )
+
+                # If target time is earlier today than right now, assume it refers to tomorrow
+                if target_dt <= now_local:
+                    target_dt += timedelta(days=1)
+
+                await self.coordinator.client.async_set_focus_mode(
+                    enable=True,
+                    account_id=self._child_id,
+                    whitelist=None,
+                    is_parent_request=False,
+                    end_time=target_dt,
+                )
+
+            except ValueError:
+                pass
+
+        _LOGGER.info(
+            "Starting Focus Mode for %s until %s (%d mins)",
+            self._child_name,
+            target_dt.strftime("%H:%M"),
+            duration_mins,
+        )

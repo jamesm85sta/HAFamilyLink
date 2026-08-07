@@ -9,13 +9,14 @@ import json
 import logging
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
 from homeassistant.helpers.storage import Store
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+from homeassistant.helpers.event import async_track_point_in_time
 
 from ..auth.addon_client import AddonCookieClient
 from ..const import (
@@ -88,6 +89,7 @@ class FamilyLinkClient:
         self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
         self._cookie_dict: dict[str, str] | None = None
         self._cookie_header: str | None = None
+        self._focus_timers: dict[str, Any] = {}
 
     @staticmethod
     def _validate_id(value: str, name: str = "ID") -> str:
@@ -560,7 +562,6 @@ class FamilyLinkClient:
         data = await self._async_request(
             "GET", url, params=params, content_type="application/json"
         )
-        _LOGGER.info(f"APP & Usage: %s", data["apps"])
         _LOGGER.debug(
             "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
             len(data.get("apps", [])),
@@ -917,19 +918,100 @@ class FamilyLinkClient:
         except NetworkError:
             return False
 
-    async def async_set_restricted_app_mode(
+    async def async_get_focus_mode_status(self, account_id: str) -> dict[str, Any]:
+        """Check persistent storage to see if Focus Mode is currently active."""
+        from homeassistant.helpers.storage import Store
+
+        store = Store(
+            self.hass, version=1, key=f"familylink_focusmode_snapshot_{account_id}"
+        )
+        stored_data = await store.async_load() or {}
+
+        # If there is a snapshot saved, Focus Mode is currently running!
+        is_active = bool(stored_data.get("app_snapshot"))
+
+        return {
+            "is_active": is_active,
+            "parental_lock": stored_data.get("parental_lock", False),
+            "end_time": stored_data.get("end_time"),
+        }
+
+    def _schedule_focus_timer(self, account_id: str, end_time: datetime) -> None:
+        """Schedule Home Assistant to automatically disable Focus Mode."""
+
+        async def _timer_finished(now: datetime) -> None:
+            _LOGGER.info(
+                "Focus mode timer finished for %s. Restoring apps.", account_id
+            )
+            # The system acts as a "parent" so it can bypass the lock!
+            await self.async_set_focus_mode(
+                enable=False, account_id=account_id, is_parent_request=False
+            )
+
+        # Cancel any existing timer for this child to avoid duplicates
+        if account_id in self._focus_timers:
+            self._focus_timers[account_id]()
+
+        # Tell HA to execute _timer_finished at the exact end_time
+        self._focus_timers[account_id] = async_track_point_in_time(
+            self.hass, _timer_finished, end_time
+        )
+
+    async def async_restore_focus_timers(self) -> None:
+        """Check persistent storage on boot and resume or expire active Focus Mode timers."""
+        from homeassistant.helpers.storage import Store
+
+        try:
+            children = await self.async_get_all_supervised_children()
+            for child in children:
+                account_id = child["id"]
+                store = Store(
+                    self.hass,
+                    version=1,
+                    key=f"familylink_focusmode_snapshot_{account_id}",
+                )
+                stored_data = await store.async_load() or {}
+
+                if stored_data.get("app_snapshot"):
+                    end_time_str = stored_data.get("end_time")
+                    if end_time_str:
+                        end_time = dt_util.parse_datetime(end_time_str)
+                        if end_time:
+                            if end_time > dt_util.utcnow():
+                                _LOGGER.info(
+                                    "Resuming Focus Mode timer for %s (ends at %s)",
+                                    account_id,
+                                    end_time,
+                                )
+                                self._schedule_focus_timer(account_id, end_time)
+                            else:
+                                _LOGGER.info(
+                                    "Focus Mode timer for %s expired while HA was offline. Restoring apps.",
+                                    account_id,
+                                )
+                                await self.async_set_focus_mode(
+                                    enable=False,
+                                    account_id=account_id,
+                                    is_parent_request=False,
+                                )
+        except Exception as e:
+            _LOGGER.error("Failed to restore focus timers: %s", e)
+
+    async def async_set_focus_mode(
         self,
         enable: bool,
         account_id: str | None = None,
         whitelist: list[str] | None = None,
+        is_parent_request: bool = False,
+        end_time: datetime | None = None,
     ) -> bool:
-        """Enable or disable restricted app mode, saving and restoring states."""
+        """Enable or disable focus mode, saving and restoring states."""
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
 
         # Initialize persistent storage specifically for this child
         store = Store(
-            self.hass, version=1, key=f"familylink_restrictedmode_snapshot_{account_id}"
+            self.hass, version=1, key=f"familylink_focusmode_snapshot_{account_id}"
         )
         # Load the original snapshot from disk
         stored_data = await store.async_load() or {}
@@ -983,7 +1065,18 @@ class FamilyLinkClient:
                 else:
                     if not is_blocked:
                         update_list.append([[package], [1]])
-            await store.async_save({"app_snapshot": app_snapshot})
+
+            await store.async_save(
+                {
+                    "app_snapshot": app_snapshot,
+                    "parental_lock": is_parent_request,
+                    "end_time": end_time.isoformat() if end_time else None,
+                }
+            )
+
+            if end_time:
+                self._schedule_focus_timer(account_id, end_time)
+
             _LOGGER.info(
                 "Saved full state snapshot of %d apps to persistent storage",
                 len(app_snapshot),
@@ -998,6 +1091,13 @@ class FamilyLinkClient:
             if not app_snapshot:
                 _LOGGER.warning("No snapshot found in storage. Unable to proceed.")
                 return False
+
+            if stored_data.get("parental_lock", False) and not is_parent_request:
+                _LOGGER.warning(
+                    "A Child cannot end a focus mode started by a Parent(admin)."
+                )
+                return False
+
             # Iterate through installed apps and restore their original state
             for app in all_apps:
                 package = app.get("packageName", "")
