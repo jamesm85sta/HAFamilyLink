@@ -619,7 +619,7 @@ class FamilyLinkClient:
                     usage_str = session.get("usage", "0s")
                     try:
                         usage_seconds = float(usage_str.rstrip("s"))
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         _LOGGER.debug("Invalid usage format: %s", usage_str)
                         usage_seconds = 0
                     total_seconds += usage_seconds
@@ -766,7 +766,7 @@ class FamilyLinkClient:
             if len(battery_info) > 0 and battery_info[0] is not None:
                 try:
                     battery_level = int(battery_info[0])
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     _LOGGER.debug("Invalid battery value: %s", battery_info[0])
             # Note: battery_info[1] may contain charging state but not confirmed yet
 
@@ -804,7 +804,7 @@ class FamilyLinkClient:
         return result
 
     async def async_block_app(
-        self, package_name: str, account_id: str | None = None
+        self, package_names: str | list[str], account_id: str | None = None
     ) -> bool:
         """Block a specific app.
 
@@ -817,20 +817,24 @@ class FamilyLinkClient:
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
-
+        if isinstance(package_names, str):
+            package_names = [package_names]
+        if not package_names:
+            return True
+        restrictions = [[[pkg], [1]] for pkg in package_names]
         # Format: [account_id, [[[package_name], [1]]]]
         # [1] = block flag
-        payload = json.dumps([account_id, [[[package_name], [1]]]])
+        payload = json.dumps([account_id, restrictions])
         url = self._people_url(account_id, "apps:updateRestrictions")
         try:
             await self._async_request("POST", url, data=payload)
-            _LOGGER.info("Successfully blocked app: %s", package_name)
+            _LOGGER.info("Successfully blocked app: %s", package_names)
             return True
         except NetworkError:
             return False
 
     async def async_unblock_app(
-        self, package_name: str, account_id: str | None = None
+        self, package_names: str | list[str], account_id: str | None = None
     ) -> bool:
         """Unblock a specific app by removing all restrictions.
 
@@ -843,14 +847,20 @@ class FamilyLinkClient:
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
+        if isinstance(package_names, str):
+            package_names = [package_names]
+
+        if not package_names:
+            return True
 
         # Format: [account_id, [[[package_name], []]]]
         # Empty array = remove restrictions
-        payload = json.dumps([account_id, [[[package_name], []]]])
+        restrictions = [[[pkg], []] for pkg in package_names]
+        payload = json.dumps([account_id, restrictions])
         url = self._people_url(account_id, "apps:updateRestrictions")
         try:
             await self._async_request("POST", url, data=payload)
-            _LOGGER.info("Successfully blocked app: %s", package_name)
+            _LOGGER.info("Successfully blocked app: %s", package_names)
             return True
         except NetworkError:
             return False
@@ -936,25 +946,32 @@ class FamilyLinkClient:
 
         if whitelist:
             # Merge user whitelist with defaults
-            whitelist = list(set(default_whitelist + whitelist))
+            whitelist_set = set(default_whitelist + whitelist)
         else:
-            whitelist = default_whitelist
+            whitelist_set = set(default_whitelist)
 
         _LOGGER.info(
             "Blocking device for school mode. Whitelist: %d apps",
-            len(whitelist),
+            len(whitelist_set),
         )
 
         # Get all installed apps
         apps_data = await self.async_get_apps_and_usage(account_id)
         all_apps = apps_data.get("apps", [])
-
+        apps_to_block_pkgs = []
+        apps_to_unblock_pkgs = []
         blocked = []
-        failed = []
         unblocked = []
+        failed = []
 
         # Convert whitelist to a set for faster lookups
-        whitelist_set = set(whitelist)
+        if whitelist:
+            whitelist = list(set(default_whitelist + whitelist))
+        else:
+            whitelist = default_whitelist
+        _LOGGER.info(
+            "Blocking device for school mode. Whitelist: %d apps", len(whitelist)
+        )
 
         for app in all_apps:
             package_name = app.get("packageName", "")
@@ -963,41 +980,31 @@ class FamilyLinkClient:
             if package_name in whitelist_set:
                 # Unblock whitelisted apps that are currently blocked
                 if is_blocked:
-                    _LOGGER.debug("Unblocking whitelisted app: %s", package_name)
-                    success = await self.async_unblock_app(package_name, account_id)
-                    if success:
-                        unblocked.append(
-                            {
-                                "name": app.get("title", "Unknown"),
-                                "package": package_name,
-                            }
-                        )
-                    else:
-                        failed.append(package_name)
-                    await asyncio.sleep(0.1)
-                else:
-                    _LOGGER.debug(
-                        "Skipping whitelisted app (already allowed): %s",
-                        package_name,
+                    apps_to_unblock_pkgs.append(package_name)
+                    unblocked.append(
+                        {"name": app.get("title", "Unknown"), "package": package_name}
                     )
-                continue
-
-            # Skip if already blocked
-            if is_blocked:
-                _LOGGER.debug("App already blocked: %s", package_name)
-                continue
-
-            # Block the app
-            success = await self.async_block_app(package_name, account_id)
-            if success:
-                blocked.append(
-                    {"name": app.get("title", "Unknown"), "package": package_name}
-                )
             else:
-                failed.append(package_name)
+                if not is_blocked:
+                    apps_to_block_pkgs.append(package_name)
+                    blocked.append(
+                        {"name": app.get("title", "Unknown"), "package": package_name}
+                    )
 
-            # Small delay to avoid rate limiting
-            await asyncio.sleep(0.1)
+        if apps_to_unblock_pkgs:
+            success = await self.async_unblock_app(apps_to_unblock_pkgs, account_id)
+            if not success:
+                failed.extend(apps_to_unblock_pkgs)
+                unblocked = []
+
+        # Small delay to avoid rate limiting
+        await asyncio.sleep(0.1)
+
+        if apps_to_block_pkgs:
+            success = await self.async_block_app(apps_to_block_pkgs, account_id)
+            if not success:
+                failed.extend(apps_to_block_pkgs)
+                blocked = []
 
         _LOGGER.info(
             "School mode activated: %d apps blocked, %d unblocked, %d failed, %d apps whitelisted",
@@ -1030,28 +1037,28 @@ class FamilyLinkClient:
         """
         _LOGGER.info("Unblocking all apps (ending school mode)")
 
-        # Get all apps
         apps_data = await self.async_get_apps_and_usage(account_id)
         all_apps = apps_data.get("apps", [])
 
+        unblocked_pkgs = []
         unblocked = []
         failed = []
 
+        # Find all currently blocked apps
         for app in all_apps:
             package_name = app.get("packageName", "")
-
-            # Check if app is currently blocked
             if app.get("supervisionSetting", {}).get("hidden", False):
-                success = await self.async_unblock_app(package_name, account_id)
-                if success:
-                    unblocked.append(
-                        {"name": app.get("title", "Unknown"), "package": package_name}
-                    )
-                else:
-                    failed.append(package_name)
+                unblocked_pkgs.append(package_name)
+                unblocked.append(
+                    {"name": app.get("title", "Unknown"), "package": package_name}
+                )
 
-                # Small delay to avoid rate limiting
-                await asyncio.sleep(0.1)
+        # Fire single batch unblock request
+        if unblocked_pkgs:
+            success = await self.async_unblock_app(unblocked_pkgs, account_id)
+            if not success:
+                failed.extend(unblocked_pkgs)
+                unblocked = []
 
         _LOGGER.info(
             "All apps unblocked: %d apps unblocked, %d failed",
@@ -1948,7 +1955,7 @@ class FamilyLinkClient:
         """
         try:
             raw = base64.urlsafe_b64decode(slot_id + "=" * (-len(slot_id) % 4))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
         # Expect field 1, varint (tag byte 0x08) as the first field.
         if len(raw) < 2 or raw[0] != 0x08:
@@ -2487,7 +2494,7 @@ class FamilyLinkClient:
                     # Override timestamp at item[1] (epoch ms as string).
                     try:
                         ts = int(item[1]) if len(item) > 1 else -1
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         ts = -1
                     if ts >= latest_ts:
                         latest_ts = ts
@@ -2857,7 +2864,7 @@ class FamilyLinkClient:
                                     start_ms,
                                     end_ms,
                                 )
-                    except (ValueError, TypeError):
+                    except ValueError, TypeError:
                         pass
 
         # Calculate total_allowed_minutes and remaining_minutes

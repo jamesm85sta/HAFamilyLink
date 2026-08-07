@@ -1,8 +1,8 @@
 # Services for Google Family Link integration
 
-block_device_for_school:
-  name: Block Device for School
-  description: "Block all apps except essential ones to simulate device lock during school hours. If no child is specified, applies to ALL supervised children."
+enable_essentials_mode:
+  name: Enable essentials mode
+  description: "Block all apps except essential ones. If no child is specified, applies to ALL supervised children."
   fields:
     whitelist:
       name: Additional Whitelist
