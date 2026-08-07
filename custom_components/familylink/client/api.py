@@ -407,7 +407,9 @@ class FamilyLinkClient:
                 "Cookie": cookie_header,
             }
 
-            _LOGGER.debug("API %s: %s", method, url)
+            _LOGGER.debug(
+                "API %s: %s, data: %s, params: %s, ", method, url, data, params
+            )
 
             # Use session.request to dynamically handle GET, POST, PUT, DELETE
             async with session.request(
@@ -1603,10 +1605,42 @@ class FamilyLinkClient:
         # local time, since Family Link schedules are per-day.
         now_local = dt_util.now()
         weekday = now_local.isoweekday()
-        start = [now_local.hour, now_local.minute]
-        # 23:59 is what the web app uses when extending to end of day; this
-        # avoids midnight-rollover ambiguity.
-        end = [23, 59]
+
+        school_time_schedule = time_limit_data.get("school_time_schedule") or []
+
+        today_slots = [
+            slot
+            for slot in school_time_schedule
+            if slot.get("day") == weekday and slot.get("state_flag") == 2
+        ]
+        if today_slots:
+            # Find the absolute earliest start time and latest end time for today
+            earliest_start = min(
+                today_slots, key=lambda s: s["start"][0] * 60 + s["start"][1]
+            )["start"]
+            latest_end = max(today_slots, key=lambda s: s["end"][0] * 60 + s["end"][1])[
+                "end"
+            ]
+
+            start = earliest_start
+            end = latest_end
+
+            _LOGGER.debug(
+                "Found %d active school time slots for weekday %d. Using bounding window: %s-%s",
+                len(today_slots),
+                weekday,
+                start,
+                end,
+            )
+        else:
+            # Safe fallback if they trigger it on a weekend or an unscheduled day
+            start, end = [now_local.hour, now_local.minute], [23, 59]
+            _LOGGER.warning(
+                "No active school time schedule found for weekday %d, using default fallback %s-%s",
+                weekday,
+                start,
+                end,
+            )
 
         try:
             # When turning OFF, first remove any existing schooltime override
@@ -1620,7 +1654,36 @@ class FamilyLinkClient:
                         account_id, override_uuid
                     )
 
-            action = 2 if enable else 1
+            weekly_state = 2 if enable else 1
+
+            # step 1 toggle the weekly schedule
+            weekly_payload = json.dumps(
+                [
+                    None,
+                    account_id,
+                    [
+                        [None, None, None, None],
+                        None,
+                        None,
+                        None,
+                        [None, [[rule_id, weekly_state]]],
+                    ],
+                    None,
+                    [1],
+                ]
+            )
+            weekly_url = self._people_url(account_id, "timeLimit:update")
+            _LOGGER.debug(
+                "Updating school time weekly policy to state %s", weekly_state
+            )
+
+            await self._async_request(
+                "PUT",
+                weekly_url,
+                data=weekly_payload,
+                params={"$httpMethod": "PUT"},
+            )
+            # step 2
 
             # Payload reverse-engineered from the web app capture. The "9" at
             # index 2 is the override type code for schooltime; the trailing
@@ -1644,7 +1707,7 @@ class FamilyLinkClient:
                             None,
                             None,
                             None,
-                            [action, start, end, None, [weekday, rule_id]],
+                            [weekly_state, start, end, None, [weekday, rule_id]],
                         ]
                     ],
                     [1],
@@ -1654,7 +1717,7 @@ class FamilyLinkClient:
             url = self._people_url(account_id, "timeLimitOverrides:batchCreate")
             _LOGGER.debug(
                 "Applying school time override action=%s window=%s-%s weekday=%s rule=%s",
-                action,
+                weekly_state,
                 start,
                 end,
                 weekday,
