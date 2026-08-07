@@ -191,12 +191,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Add options update listener
         entry.async_on_unload(entry.add_update_listener(async_options_updated))
+        # Register services
+        await async_setup_services(hass, coordinator)
 
         # Forward setup to platforms
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-        # Register services
-        await async_setup_services(hass, coordinator)
 
         _LOGGER.info("Successfully set up Family Link integration")
         return True
@@ -992,6 +991,25 @@ async def async_setup_services(
             _LOGGER.error(f"Error ringing device: {err}")
             raise
 
+    async def handle_dev_test(call: ServiceCall) -> None:
+        _require_client()
+
+        enable = True if call.data.get("my_value") == 1 else False
+        await coordinator.client.async_set_restricted_app_mode(enable=enable)
+
+    DEV_TEST_SCHEMA = vol.Schema(
+        {
+            vol.Optional("my_value"): cv.Number,
+        }
+    )
+
+    hass.services.async_register(
+        DOMAIN,
+        "dev_test",
+        handle_dev_test,
+        schema=DEV_TEST_SCHEMA,
+    )
+
     # Register time management services
     hass.services.async_register(
         DOMAIN,
@@ -1090,6 +1108,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Unregister services if this was the last entry
         if not hass.data.get(DOMAIN):
+            hass.services.async_remove(DOMAIN, "dev_test")
             hass.services.async_remove(DOMAIN, SERVICE_BLOCK_DEVICE_FOR_SCHOOL)
             hass.services.async_remove(DOMAIN, SERVICE_UNBLOCK_ALL_APPS)
             hass.services.async_remove(DOMAIN, SERVICE_BLOCK_APP)
@@ -1110,7 +1129,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry."""
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)
+# async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+#     """Reload config entry."""
+#     await async_unload_entry(hass, entry)
+#     await async_setup_entry(hass, entry)

@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 import aiohttp
-
+from homeassistant.helpers.storage import Store
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -560,7 +560,7 @@ class FamilyLinkClient:
         data = await self._async_request(
             "GET", url, params=params, content_type="application/json"
         )
-
+        _LOGGER.info(f"APP & Usage: %s", data["apps"])
         _LOGGER.debug(
             "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
             len(data.get("apps", [])),
@@ -860,7 +860,7 @@ class FamilyLinkClient:
         url = self._people_url(account_id, "apps:updateRestrictions")
         try:
             await self._async_request("POST", url, data=payload)
-            _LOGGER.info("Successfully blocked app: %s", package_names)
+            _LOGGER.info("Successfully unblocked app: %s", package_names)
             return True
         except NetworkError:
             return False
@@ -913,6 +913,145 @@ class FamilyLinkClient:
                 )
             else:
                 _LOGGER.info("Successfully removed app daily limit: %s", package_name)
+            return True
+        except NetworkError:
+            return False
+
+    async def async_set_restricted_app_mode(
+        self,
+        enable: bool,
+        account_id: str | None = None,
+        whitelist: list[str] | None = None,
+    ) -> bool:
+        """Enable or disable restricted app mode, saving and restoring states."""
+        if not account_id:
+            account_id = await self.async_get_supervised_child_id()
+
+        # Initialize persistent storage specifically for this child
+        store = Store(
+            self.hass, version=1, key=f"familylink_restrictedmode_snapshot_{account_id}"
+        )
+        # Load the original snapshot from disk
+        stored_data = await store.async_load() or {}
+        app_snapshot = stored_data.get("app_snapshot", {})
+
+        apps_data = await self.async_get_apps_and_usage(account_id)
+        all_apps = apps_data.get("apps", [])
+
+        update_list = []
+        if enable:
+            if app_snapshot:
+                _LOGGER.warning(
+                    "Restricted mode is already active. You must disable it before you can enable it again."
+                )
+                return False
+            default_whitelist = [
+                "com.android.dialer",
+                "com.android.contacts",
+                "com.android.mms",
+                "com.google.android.apps.messaging",
+                "com.android.settings",
+                "com.android.deskclock",
+                "com.google.android.apps.maps",
+                "com.android.emergency",
+                "com.android.systemui",
+                "com.android.launcher3",
+                "com.google.android.gms",
+            ]
+            whitelist_set = set(default_whitelist + (whitelist or []))
+
+            _LOGGER.info(
+                "Enabling app-based school mode. Whitelist: %d apps", len(whitelist_set)
+            )
+
+            # Save the snapshot dict to persistent storage
+            app_snapshot = {}
+            # 2. Apply School Mode restrictions
+            for app in all_apps:
+                package = app.get("packageName", "")
+                if not package:
+                    continue
+                # Take a full snapshot of every app's current supervision settings
+                app_snapshot[package] = app.get("supervisionSetting", {})
+
+                is_blocked = app.get("supervisionSetting", {}).get("hidden", False)
+
+                if package in whitelist_set:
+                    # Whitelisted apps must be unblocked if currently blocked
+                    if is_blocked:
+                        update_list.append([[package], []])
+                else:
+                    if not is_blocked:
+                        update_list.append([[package], [1]])
+            await store.async_save({"app_snapshot": app_snapshot})
+            _LOGGER.info(
+                "Saved full state snapshot of %d apps to persistent storage",
+                len(app_snapshot),
+            )
+
+        else:
+            # Restore snapshot
+            _LOGGER.info(
+                "Disabling restricted app mode: restoring original app restriction states"
+            )
+
+            if not app_snapshot:
+                _LOGGER.warning("No snapshot found in storage. Unable to proceed.")
+                return False
+            # Iterate through installed apps and restore their original state
+            for app in all_apps:
+                package = app.get("packageName", "")
+                if not package or package not in app_snapshot:
+                    continue
+
+                saved_setting = app_snapshot[package]
+                current_setting = app.get("supervisionSetting", {})
+
+                if saved_setting == current_setting:
+                    continue
+
+                # Determine original state from saved supervisionSetting
+                was_hidden = saved_setting.get("hidden", False)
+                was_unlimited = (
+                    saved_setting.get("alwaysAllowedAppInfo", {}).get(
+                        "alwaysAllowedState", ""
+                    )
+                    == "alwaysAllowedStateEnabled"
+                )
+                was_time_limit = saved_setting.get("usageLimit", {}).get(
+                    "enabled", False
+                )
+                time_limit = saved_setting.get("usageLimit", {}).get(
+                    "dailyUsageLimitMins", None
+                )
+                # Determine original state from saved supervisionSetting
+                if was_hidden:
+                    update_list.append([[package], [1]])
+                elif was_unlimited:
+                    update_list.append([[package], None, None, [1]])
+                elif was_time_limit:
+                    update_list.append([[package], None, [time_limit, 1]])
+                else:  # normal unblocked
+                    update_list.append([[package], []])
+
+        # apply changes
+        if not update_list:
+            if not enable:
+                await store.async_save({"app_snapshot": {}})
+            _LOGGER.info(
+                "App restriction states are already up to date. No changes made."
+            )
+            return True
+
+        payload = json.dumps([account_id, update_list])
+        url = self._people_url(account_id, "apps:updateRestrictions")
+        try:
+            await self._async_request("POST", url, data=payload)
+            if enable:
+                _LOGGER.info("Successfully entered restricted mode: %s", update_list)
+                return True
+            await store.async_save({"app_snapshot": {}})  # wipe the restored data
+            _LOGGER.info("Successfully ended restricted mode: %s", update_list)
             return True
         except NetworkError:
             return False
@@ -990,21 +1129,6 @@ class FamilyLinkClient:
                     blocked.append(
                         {"name": app.get("title", "Unknown"), "package": package_name}
                     )
-
-        if apps_to_unblock_pkgs:
-            success = await self.async_unblock_app(apps_to_unblock_pkgs, account_id)
-            if not success:
-                failed.extend(apps_to_unblock_pkgs)
-                unblocked = []
-
-        # Small delay to avoid rate limiting
-        await asyncio.sleep(0.1)
-
-        if apps_to_block_pkgs:
-            success = await self.async_block_app(apps_to_block_pkgs, account_id)
-            if not success:
-                failed.extend(apps_to_block_pkgs)
-                blocked = []
 
         _LOGGER.info(
             "School mode activated: %d apps blocked, %d unblocked, %d failed, %d apps whitelisted",

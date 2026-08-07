@@ -332,6 +332,7 @@ disable_daily_limit:
       selector:
         text:
 
+
 set_daily_limit:
   name: Set Daily Limit
   description: Set daily time limit duration for a device (e.g., 120 minutes for 2 hours). You can either select a device entity OR provide device_id/child_id manually.
@@ -403,3 +404,14 @@ ring_device:
       selector:
         device:
           integration: familylink
+
+dev_test:
+  name: Developer Test
+  description: Why hasn't this be removed oops!
+  fields:
+    my_value:
+      name: value
+      description: does nothing
+      number:
+          min: 0
+          max: 100
