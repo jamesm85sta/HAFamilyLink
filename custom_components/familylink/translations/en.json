@@ -2,6 +2,13 @@
 	"options": {
 		"step": {
 			"init": {
+				"title": "Family Link Control Panel",
+        		"description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customise individual child profiles.",
+				"data": {
+					"config_target": "Select an option:"
+				}
+      		},
+      		"general_settings": {
 				"title": "Configure Family Link",
 				"description": "Adjust integration settings. Changes will take effect after saving.",
 				"data": {
@@ -12,6 +19,16 @@
 				"data_description": {
 					"update_interval": "How often to fetch data from Google (30-3600 seconds)",
 					"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device"
+				}
+			},
+			"child_apps": {
+				"title": "App Options",
+				"description": "### Focus time whitelist for **{child_name}**\nSelect Apps to allow in focus time.",
+				"data": {
+					"white_list_apps": "Focus Mode Whitelist:"
+				},
+				"data_description": {
+					"white_list_apps": "Apps will be allowed in focus mode. This operates independently to Google's Application controls."
 				}
 			}
 		}

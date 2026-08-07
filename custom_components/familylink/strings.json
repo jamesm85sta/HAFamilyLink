@@ -2,16 +2,26 @@
 	"options": {
 		"step": {
 			"init": {
-				"title": "Configure Family Link",
-				"description": "Adjust integration settings. Changes will take effect after saving.",
+				"title": "Family Link Control Panel",
+				"description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customize individual child profiles."
+			},
+			"general_settings": {
+				"title": "General Settings",
+				"description": "### Core Parameters\nFine-tune how frequently Home Assistant talks to Google's backend.",
 				"data": {
-					"update_interval": "Update Interval (seconds)",
-					"timeout": "Request Timeout (seconds)",
-					"enable_location_tracking": "Enable GPS location tracking"
+				"update_interval": "Update Interval (seconds)",
+				"timeout": "Request Timeout (seconds)",
+				"enable_location_tracking": "Enable Location Tracking"
 				},
 				"data_description": {
-					"update_interval": "How often to fetch data from Google (30-3600 seconds)",
-					"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device"
+				"update_interval": "Lowering this makes updates faster but consumes more resources."
+				}
+			},
+			"child_apps": {
+				"title": "Child Options",
+				"description": "### Focus Mode Configuration for **{child_name}**\nCheck the boxes below to specify which apps are allowed to run during study sessions.",
+				"data": {
+				"allowed_apps": "Whitelisted Applications"
 				}
 			}
 		}

@@ -49,20 +49,7 @@ PLATFORMS: list[Platform] = [
 ]
 
 # Service schemas
-SCHEMA_BLOCK_DEVICE_FOR_SCHOOL = vol.Schema(
-    {
-        vol.Optional("whitelist"): vol.All(cv.ensure_list, [cv.string]),
-        vol.Optional("entity_id"): cv.entity_id,
-        vol.Optional("child_id"): cv.string,
-    }
-)
-
-SCHEMA_UNBLOCK_ALL_APPS = vol.Schema(
-    {
-        vol.Optional("entity_id"): cv.entity_id,
-        vol.Optional("child_id"): cv.string,
-    }
-)
+# TODO: consider focus time service
 
 SCHEMA_BLOCK_APP = vol.Schema(
     {
@@ -321,96 +308,6 @@ async def async_setup_services(
             raise FamilyLinkException(
                 "Family Link client is not connected. Please re-authenticate via the add-on."
             )
-
-    async def handle_block_device_for_school(call: ServiceCall) -> None:
-        """Handle block_device_for_school service call."""
-        _require_client()
-        whitelist = call.data.get("whitelist")
-        entity_id = call.data.get("entity_id")
-        child_id = call.data.get("child_id")
-
-        # If entity_id provided, extract child_id from entity attributes
-        if entity_id and not child_id:
-            _, extracted_child_id = extract_ids_from_entity(
-                hass, entity_id, coordinator=coordinator
-            )
-            child_id = extracted_child_id
-
-        try:
-            if child_id:
-                _LOGGER.info(
-                    f"Service called: block_device_for_school (child_id: {child_id})"
-                )
-                result = await coordinator.client.async_block_device_for_school(
-                    account_id=child_id, whitelist=whitelist
-                )
-                _LOGGER.info(
-                    f"School mode activated for child {child_id}: {result['blocked_count']} apps blocked, "
-                    f"{result.get('unblocked_count', 0)} unblocked, {result['failed_count']} failed"
-                )
-            else:
-                _LOGGER.info("Service called: block_device_for_school (all children)")
-                children = await coordinator.client.async_get_all_supervised_children()
-                for child in children:
-                    child_account_id = child["id"]
-                    child_name = child["name"]
-                    try:
-                        result = await coordinator.client.async_block_device_for_school(
-                            account_id=child_account_id, whitelist=whitelist
-                        )
-                        _LOGGER.info(
-                            f"School mode activated for {child_name}: {result['blocked_count']} apps blocked, "
-                            f"{result.get('unblocked_count', 0)} unblocked, {result['failed_count']} failed"
-                        )
-                    except Exception as child_err:
-                        _LOGGER.error(
-                            f"Failed to block device for school for {child_name}: {child_err}"
-                        )
-            await coordinator.async_request_refresh()
-        except Exception as err:
-            _LOGGER.error(f"Failed to block device for school: {err}")
-            raise
-
-    async def handle_unblock_all_apps(call: ServiceCall) -> None:
-        """Handle unblock_all_apps service call."""
-        _require_client()
-        entity_id = call.data.get("entity_id")
-        child_id = call.data.get("child_id")
-
-        # If entity_id provided, extract child_id from entity attributes
-        if entity_id and not child_id:
-            _, extracted_child_id = extract_ids_from_entity(
-                hass, entity_id, coordinator=coordinator
-            )
-            child_id = extracted_child_id
-
-        try:
-            if child_id:
-                _LOGGER.info(f"Service called: unblock_all_apps (child_id: {child_id})")
-                result = await coordinator.client.async_unblock_all_apps(
-                    account_id=child_id
-                )
-                _LOGGER.info(
-                    f"All apps unblocked for child {child_id}: {result['unblocked_count']} apps unblocked, "
-                    f"{result['failed_count']} failed"
-                )
-            else:
-                _LOGGER.info("Service called: unblock_all_apps (all children)")
-                children = await coordinator.client.async_get_all_supervised_children()
-                for child in children:
-                    child_account_id = child["id"]
-                    child_name = child["name"]
-                    result = await coordinator.client.async_unblock_all_apps(
-                        account_id=child_account_id
-                    )
-                    _LOGGER.info(
-                        f"All apps unblocked for {child_name}: {result['unblocked_count']} apps unblocked, "
-                        f"{result['failed_count']} failed"
-                    )
-            await coordinator.async_request_refresh()
-        except Exception as err:
-            _LOGGER.error(f"Failed to unblock all apps: {err}")
-            raise
 
     async def handle_block_app(call: ServiceCall) -> None:
         """Handle block_app service call."""
@@ -929,19 +826,6 @@ async def async_setup_services(
             raise
 
     # Register services
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_BLOCK_DEVICE_FOR_SCHOOL,
-        handle_block_device_for_school,
-        schema=SCHEMA_BLOCK_DEVICE_FOR_SCHOOL,
-    )
-
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_UNBLOCK_ALL_APPS,
-        handle_unblock_all_apps,
-        schema=SCHEMA_UNBLOCK_ALL_APPS,
-    )
 
     hass.services.async_register(
         DOMAIN,
@@ -1110,8 +994,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # Unregister services if this was the last entry
         if not hass.data.get(DOMAIN):
             hass.services.async_remove(DOMAIN, "dev_test")
-            hass.services.async_remove(DOMAIN, SERVICE_BLOCK_DEVICE_FOR_SCHOOL)
-            hass.services.async_remove(DOMAIN, SERVICE_UNBLOCK_ALL_APPS)
             hass.services.async_remove(DOMAIN, SERVICE_BLOCK_APP)
             hass.services.async_remove(DOMAIN, SERVICE_UNBLOCK_APP)
             hass.services.async_remove(DOMAIN, SERVICE_SET_APP_DAILY_LIMIT)

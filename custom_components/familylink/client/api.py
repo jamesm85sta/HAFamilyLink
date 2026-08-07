@@ -1040,7 +1040,33 @@ class FamilyLinkClient:
                 "com.android.launcher3",
                 "com.google.android.gms",
             ]
-            whitelist_set = set(default_whitelist + (whitelist or []))
+            options = self.config.get("options", self.config)
+            saved_whitelist = options.get(f"whitelist_{account_id}", [])
+            combined_entries = (whitelist or []) + (saved_whitelist or [])
+
+            # Resolve friendly names to package names using installed apps
+            resolved_whitelist = []
+            for entry in combined_entries or []:
+                if not entry:
+                    continue
+                # If it's already a raw package name (e.g. com.whatsapp), keep it
+                if "." in entry and " " not in entry:
+                    resolved_whitelist.append(entry)
+                    continue
+                entry_sanitised = entry.strip().lower()
+                match_found = False
+                for app in all_apps:
+                    title = app.get("title", "")
+                    if title.lower() == entry_sanitised:
+                        pkg = app.get("packageName")
+                        if pkg:
+                            resolved_whitelist.append(pkg)
+                            match_found = True
+                            break
+                if not match_found:
+                    _LOGGER.warning("Package name not found for %s", entry)
+
+            whitelist_set = set(default_whitelist + resolved_whitelist)
 
             _LOGGER.info(
                 "Enabling app-based school mode. Whitelist: %d apps", len(whitelist_set)
@@ -1155,147 +1181,6 @@ class FamilyLinkClient:
             return True
         except NetworkError:
             return False
-
-    async def async_block_device_for_school(
-        self, account_id: str | None = None, whitelist: list[str] | None = None
-    ) -> dict[str, Any]:
-        """Block all apps except essential ones (simulate device lock for school).
-
-        Args:
-                        account_id: User ID of the supervised child (optional)
-                        whitelist: List of package names to keep allowed (optional)
-
-        Returns:
-                        Dictionary with blocked count and list of blocked apps
-        """
-        # Default essential apps whitelist
-        default_whitelist = [
-            "com.android.dialer",  # Phone
-            "com.android.contacts",  # Contacts
-            "com.android.mms",  # SMS/Messages
-            "com.google.android.apps.messaging",  # Google Messages
-            "com.android.settings",  # Settings
-            "com.android.deskclock",  # Clock/Alarm
-            "com.google.android.apps.maps",  # Maps (emergency)
-            "com.android.emergency",  # Emergency info
-            "com.android.systemui",  # System UI
-            "com.android.launcher3",  # Launcher
-            "com.google.android.gms",  # Google Play Services
-        ]
-
-        if whitelist:
-            # Merge user whitelist with defaults
-            whitelist_set = set(default_whitelist + whitelist)
-        else:
-            whitelist_set = set(default_whitelist)
-
-        _LOGGER.info(
-            "Blocking device for school mode. Whitelist: %d apps",
-            len(whitelist_set),
-        )
-
-        # Get all installed apps
-        apps_data = await self.async_get_apps_and_usage(account_id)
-        all_apps = apps_data.get("apps", [])
-        apps_to_block_pkgs = []
-        apps_to_unblock_pkgs = []
-        blocked = []
-        unblocked = []
-        failed = []
-
-        # Convert whitelist to a set for faster lookups
-        if whitelist:
-            whitelist = list(set(default_whitelist + whitelist))
-        else:
-            whitelist = default_whitelist
-        _LOGGER.info(
-            "Blocking device for school mode. Whitelist: %d apps", len(whitelist)
-        )
-
-        for app in all_apps:
-            package_name = app.get("packageName", "")
-            is_blocked = app.get("supervisionSetting", {}).get("hidden", False)
-
-            if package_name in whitelist_set:
-                # Unblock whitelisted apps that are currently blocked
-                if is_blocked:
-                    apps_to_unblock_pkgs.append(package_name)
-                    unblocked.append(
-                        {"name": app.get("title", "Unknown"), "package": package_name}
-                    )
-            else:
-                if not is_blocked:
-                    apps_to_block_pkgs.append(package_name)
-                    blocked.append(
-                        {"name": app.get("title", "Unknown"), "package": package_name}
-                    )
-
-        _LOGGER.info(
-            "School mode activated: %d apps blocked, %d unblocked, %d failed, %d apps whitelisted",
-            len(blocked),
-            len(unblocked),
-            len(failed),
-            len(whitelist),
-        )
-
-        return {
-            "blocked_count": len(blocked),
-            "blocked_apps": blocked,
-            "unblocked_count": len(unblocked),
-            "unblocked_apps": unblocked,
-            "failed_count": len(failed),
-            "failed_apps": failed,
-            "whitelisted_count": len(whitelist),
-        }
-
-    async def async_unblock_all_apps(
-        self, account_id: str | None = None
-    ) -> dict[str, Any]:
-        """Unblock all apps (end school mode / unlock device).
-
-        Args:
-                        account_id: User ID of the supervised child (optional)
-
-        Returns:
-                        Dictionary with unblocked count and list of apps
-        """
-        _LOGGER.info("Unblocking all apps (ending school mode)")
-
-        apps_data = await self.async_get_apps_and_usage(account_id)
-        all_apps = apps_data.get("apps", [])
-
-        unblocked_pkgs = []
-        unblocked = []
-        failed = []
-
-        # Find all currently blocked apps
-        for app in all_apps:
-            package_name = app.get("packageName", "")
-            if app.get("supervisionSetting", {}).get("hidden", False):
-                unblocked_pkgs.append(package_name)
-                unblocked.append(
-                    {"name": app.get("title", "Unknown"), "package": package_name}
-                )
-
-        # Fire single batch unblock request
-        if unblocked_pkgs:
-            success = await self.async_unblock_app(unblocked_pkgs, account_id)
-            if not success:
-                failed.extend(unblocked_pkgs)
-                unblocked = []
-
-        _LOGGER.info(
-            "All apps unblocked: %d apps unblocked, %d failed",
-            len(unblocked),
-            len(failed),
-        )
-
-        return {
-            "unblocked_count": len(unblocked),
-            "unblocked_apps": unblocked,
-            "failed_count": len(failed),
-            "failed_apps": failed,
-        }
 
     async def async_control_device(
         self, device_id: str, action: str, child_id: str | None = None

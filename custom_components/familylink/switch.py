@@ -683,7 +683,7 @@ class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
             is_parent_request=True,
             end_time=None,
         )
-
+        await self.coordinator.async_request_refresh()
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -697,7 +697,7 @@ class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
             is_parent_request=True,
             end_time=None,
         )
-
+        await self.coordinator.async_request_refresh()
         self.async_write_ha_state()
 
     @property
