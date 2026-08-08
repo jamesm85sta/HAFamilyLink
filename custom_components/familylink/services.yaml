@@ -367,3 +367,10 @@ dev_test:
       number:
           min: 0
           max: 100
+    entity_id:
+      name: Device Entity
+      description: Select a Family Link device entity
+      required: true
+      selector:
+        device:
+          integration: familylink

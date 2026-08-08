@@ -115,6 +115,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             current_data.get(CONF_ENABLE_LOCATION_TRACKING, False),
                         ),
                     ): bool,
+                    vol.Optional(
+                        "enable_admin_protections",
+                        default=current_options.get(
+                            "enable_admin_protections",
+                            current_data.get("enable_admin_protections", False),
+                        ),
+                    ): bool,
                 }
             ),
         )

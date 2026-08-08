@@ -12,7 +12,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.exceptions import ServiceValidationError
 
 from .const import (
     ATTR_DEVICE_ID,
@@ -27,6 +26,8 @@ from .const import (
     LOGGER_NAME,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
+from .utils.tools import _verify_admin
+
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -244,6 +245,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self) -> None:
         """Lock device (cancel bonus if active, then lock)."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot lock device: client not connected")
             return
@@ -355,6 +357,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self) -> None:
         """Enable bedtime."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot enable bedtime: client not connected")
             return
@@ -380,6 +383,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self) -> None:
         """Disable bedtime."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot disable bedtime: client not connected")
             return
@@ -471,6 +475,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self) -> None:
         """Enable school time."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot enable school time: client not connected")
             return
@@ -497,6 +502,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self) -> None:
         """Disable school time."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot disable school time: client not connected")
             return
@@ -582,6 +588,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_on(self) -> None:
         """Enable daily limit."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot enable daily limit: client not connected")
             return
@@ -608,6 +615,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
 
     async def async_turn_off(self) -> None:
         """Disable daily limit."""
+        await _verify_admin(self)
         if self.coordinator.client is None:
             _LOGGER.error("Cannot disable daily limit: client not connected")
             return
@@ -709,14 +717,3 @@ class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
             "locked_by": "Parent" if focus_data.get("parental_lock") else "Child",
             "end_time": focus_data.get("end_time"),
         }
-
-
-async def _verify_admin(entity) -> None:
-    """Verify the user pressing the switch is an Admin."""
-    # If triggered by a user in the UI, check their permissions
-    if entity._context and entity._context.user_id:
-        user = await entity.hass.auth.async_get_user(entity._context.user_id)
-        if user and not user.is_admin:
-            raise ServiceValidationError(
-                "Permission Denied: Only parents can use the Master Switch!"
-            )

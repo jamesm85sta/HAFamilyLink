@@ -14,12 +14,15 @@
 				"data": {
 					"update_interval": "Update Interval (seconds)",
 					"timeout": "Request Timeout (seconds)",
-					"enable_location_tracking": "Enable GPS location tracking"
+					"enable_location_tracking": "Enable GPS location tracking",
+					"enable_admin_protections":"Enforce admin only controls."
 				},
 				"data_description": {
 					"update_interval": "How often to fetch data from Google (30-3600 seconds)",
-					"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device"
+					"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device",
+					"enable_admin_protections": "Enforce only admins can opperate bounus buttons and mode switches. Ues yo display mode settings to children on dashboards, without them being able to change the settings. Focus time start button can be opperated by non-admin."
 				}
+
 			},
 			"child_apps": {
 				"title": "App Options",

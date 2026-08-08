@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import logging
 from typing import Any
-from datetime import datetime, timedelta
-from homeassistant.util import dt as dt_util
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
+from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -139,6 +139,9 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Handle the button press."""
+
+        await _verify_admin(self)
+
         if self.coordinator.client is None:
             _LOGGER.error("Cannot add time bonus: client not connected")
             return
@@ -230,6 +233,9 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Handle the button press - cancel active bonus."""
         # Get the override_id from coordinator data
+
+        await _verify_admin(self)
+
         override_id = None
 
         if self.coordinator.data and "children_data" in self.coordinator.data:

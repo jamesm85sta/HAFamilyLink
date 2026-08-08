@@ -4,40 +4,40 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from datetime import datetime
 import hashlib
 import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta
 from typing import Any
 
 import aiohttp
-from homeassistant.helpers.storage import Store
-from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
-from homeassistant.helpers.event import async_track_point_in_time
-
-from ..auth.addon_client import AddonCookieClient
-from ..const import (
+from custom_components.familylink.auth.addon_client import AddonCookieClient
+from custom_components.familylink.const import (
     DEVICE_LOCK_ACTION,
     DEVICE_RING_ACTION_CODE,
     DEVICE_UNLOCK_ACTION,
     LOGGER_NAME,
 )
-from ..exceptions import (
+from custom_components.familylink.exceptions import (
     AuthenticationError,
     DeviceControlError,
     NetworkError,
     SessionExpiredError,
 )
-from ..schedules import (
+from custom_components.familylink.schedules import (
     BEDTIME_CODE_PREFIX,
     DAY_CODES,
     SCHOOL_TIME_CODE_PREFIX,
     parse_time_string,
     parse_window_schedule_items,
 )
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.event import async_track_point_in_time
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -160,7 +160,7 @@ class FamilyLinkClient:
         sha1_hash = hashlib.sha1(to_hash.encode("utf-8")).hexdigest()
         sapisidhash = f"{timestamp}_{sha1_hash}"
         _LOGGER.debug(
-            "Generated SAPISIDHASH with timestamp=%s, hash=%s...",
+            "Generated SAPISIDHASH with timestamp=%s, hash=%s",
             timestamp,
             sha1_hash[:16],
         )
@@ -257,7 +257,7 @@ class FamilyLinkClient:
         """Get or create HTTP session with proper headers."""
         try:
             await asyncio.wait_for(self._session_lock.acquire(), timeout=60)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             _LOGGER.error(
                 "Timed out waiting for session lock (60s) — possible deadlock"
             )
@@ -324,12 +324,9 @@ class FamilyLinkClient:
                             d = candidate["domain_lower"]
                             if d == "google.com":
                                 return 0
-                            elif d.startswith("google.com.") or d.startswith(
-                                "google.co."
-                            ):
+                            if d.startswith(("google.com.", "google.co.")):
                                 return 2
-                            else:
-                                return 1
+                            return 1
 
                         sapisid_candidates.sort(key=domain_priority)
                         best_candidate = sapisid_candidates[0]
@@ -940,9 +937,7 @@ class FamilyLinkClient:
         """Schedule Home Assistant to automatically disable Focus Mode."""
 
         async def _timer_finished(now: datetime) -> None:
-            _LOGGER.info(
-                "Focus mode timer finished for %s. Restoring apps.", account_id
-            )
+            _LOGGER.info("Focus mode timer finished for %s. Restoring apps", account_id)
             # The system acts as a "parent" so it can bypass the lock!
             await self.async_set_focus_mode(
                 enable=False, account_id=account_id, is_parent_request=False
@@ -986,7 +981,7 @@ class FamilyLinkClient:
                                 self._schedule_focus_timer(account_id, end_time)
                             else:
                                 _LOGGER.info(
-                                    "Focus Mode timer for %s expired while HA was offline. Restoring apps.",
+                                    "Focus Mode timer for %s expired while HA was offline. Restoring apps",
                                     account_id,
                                 )
                                 await self.async_set_focus_mode(
@@ -1024,7 +1019,7 @@ class FamilyLinkClient:
         if enable:
             if app_snapshot:
                 _LOGGER.warning(
-                    "Restricted mode is already active. You must disable it before you can enable it again."
+                    "Restricted mode is already active - you must disable it before you can enable it again"
                 )
                 return False
             default_whitelist = [
@@ -1120,7 +1115,7 @@ class FamilyLinkClient:
 
             if stored_data.get("parental_lock", False) and not is_parent_request:
                 _LOGGER.warning(
-                    "A Child cannot end a focus mode started by a Parent(admin)."
+                    "A Child cannot end a focus mode started by a Parent(admin)"
                 )
                 return False
 
@@ -1165,7 +1160,7 @@ class FamilyLinkClient:
             if not enable:
                 await store.async_save({"app_snapshot": {}})
             _LOGGER.info(
-                "App restriction states are already up to date. No changes made."
+                "App restriction states are already up to date. No changes made"
             )
             return True
 
@@ -1174,10 +1169,10 @@ class FamilyLinkClient:
         try:
             await self._async_request("POST", url, data=payload)
             if enable:
-                _LOGGER.info("Successfully entered restricted mode: %s", update_list)
+                _LOGGER.info("Successfully entered focus mode: %s", update_list)
                 return True
             await store.async_save({"app_snapshot": {}})  # wipe the restored data
-            _LOGGER.info("Successfully ended restricted mode: %s", update_list)
+            _LOGGER.info("Successfully ended focus mode: %s", update_list)
             return True
         except NetworkError:
             return False
