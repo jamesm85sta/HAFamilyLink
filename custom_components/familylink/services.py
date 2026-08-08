@@ -155,9 +155,21 @@ DEV_TEST_SCHEMA = vol.Schema(
 def extract_ids_from_device(
     hass: HomeAssistant, ha_device_id: str, require_device_id: bool = True
 ):
+    """Extract google_device_id and child_id from entity attributes.
+
+    Args:
+            hass: Home Assistant instance
+            ha_device_id: A device id from home assistant NOT the google device id,
+            require_device_id: If True, raises error if device_id not found False if you only need the child id.
+
+    Returns:
+            Tuple of (device_id, child_id) - either or both may be None
+
+    Raises:#TODO
+    """
 
     if not ha_device_id:
-        raise ServiceValidationError("Please select a device to ring.")
+        raise ServiceValidationError("Please select a device.")
 
     # 2. Look up the device in the Home Assistant Device Registry
     dev_reg = dr.async_get(hass)
@@ -185,7 +197,7 @@ def extract_ids_from_device(
 
     if require_device_id and not google_device_id:
         raise ServiceValidationError(
-            f"The selected device '{device_entry.name}' is an account-level device. "
+            f"The selected device '{device_entry.name}' is an account-level device - probably a child."
             "This specific service requires you to select a physical device (e.g., a phone or tablet)."
         )
     return child_id, google_device_id
@@ -301,7 +313,17 @@ def _get_coordinator_for_target(
     device_id: str | None = None,
     child_id: str | None = None,
 ) -> FamilyLinkDataUpdateCoordinator:
-    """Dynamically find the correct coordinator safely."""
+    """Find the correct coordinator.
+
+    Args:
+            hass: Home Assistant instance
+            entity_id: Entity ID for the e.g. switch or button being engaged with
+            device_id: Prefered - the home assistant device id for the service to run on.
+            child_id: Last resoty - may cause issues if child is added to multiple google accounts in home assistant.
+
+    Returns:
+            FamilyLinkDataUpdateCoordinator
+    """
     domain_data = hass.data.get(DOMAIN, {})
     if not domain_data:
         raise ServiceValidationError("Family Link integration is not loaded.")
