@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
+from .entity import FamilyLinkDeviceEntity, FamilyLinkAccountEntity
 from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -50,7 +51,7 @@ async def async_setup_entry(
         child_id = child_data["child_id"]
         child_name = child_data["child_name"]
 
-        _LOGGER.debug(f"Creating time bonus buttons for {child_name}'s devices")
+        _LOGGER.debug("Creating time bonus buttons for %s's devices", child_name)
 
         # Ensure parent device (child account) exists in device registry
         device_registry.async_get_or_create(
@@ -80,11 +81,11 @@ async def async_setup_entry(
             # Ring button (make the device sound to help locate it)
             entities.append(RingDeviceButton(coordinator, device, child_id, child_name))
 
-    _LOGGER.debug(f"Created {len(entities)} time bonus button entities")
+    _LOGGER.debug("Created %d time bonus button entities", len(entities))
     async_add_entities(entities, update_before_add=True)
 
 
-class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
+class FamilyLinkTimeBonusButton(FamilyLinkDeviceEntity, ButtonEntity):
     """Representation of a time bonus button for a Family Link device."""
 
     def __init__(
@@ -96,46 +97,14 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
         bonus_minutes: int,
     ) -> None:
         """Initialize the button."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device, child_id, child_name)
 
-        self._device_id = device["id"]
-        self._device_name = device["name"]
-        self._child_id = child_id
-        self._child_name = child_name
         self._bonus_minutes = bonus_minutes
-
         self._attr_name = f"{device['name']} +{bonus_minutes}min"
         self._attr_unique_id = (
             f"{DOMAIN}_{child_id}_{device['id']}_bonus_{bonus_minutes}min"
         )
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
-            name=self._device_name,
-            manufacturer="Google",
-            model="Family Link Device",
-        )
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return entity specific state attributes."""
-        return {
-            "device_id": self._device_id,
-            "child_id": self._child_id,
-        }
-
-    @property
-    def icon(self) -> str:
-        """Return the icon for the button."""
-        return "mdi:clock-plus-outline"
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
+        self._attr_icon = "mdi:clock-plus-outline"
 
     async def async_press(self) -> None:
         """Handle the button press."""
@@ -146,7 +115,10 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
             _LOGGER.error("Cannot add time bonus: client not connected")
             return
         _LOGGER.info(
-            f"Adding {self._bonus_minutes} minutes bonus to device {self._device_name} for {self._child_name}"
+            "Adding %s minutes bonus to device %s for %s",
+            self._bonus_minutes,
+            self._device_name,
+            self._child_name,
         )
 
         success = await self.coordinator.client.async_add_time_bonus(
@@ -157,17 +129,21 @@ class FamilyLinkTimeBonusButton(CoordinatorEntity, ButtonEntity):
 
         if not success:
             _LOGGER.error(
-                f"Failed to add {self._bonus_minutes} minutes bonus to device {self._device_name}"
+                "Failed to add %s minutes bonus to device %s",
+                self._bonus_minutes,
+                self._device_name,
             )
         else:
             _LOGGER.info(
-                f"Successfully added {self._bonus_minutes} minutes bonus to device {self._device_name}"
+                "Successfully added %s minutes bonus to device %s",
+                self._bonus_minutes,
+                self._device_name,
             )
             # Refresh to update bonus sensor
             await self.coordinator.async_request_refresh()
 
 
-class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
+class CancelTimeBonusButton(FamilyLinkDeviceEntity, ButtonEntity):
     """Button to cancel/reset an active time bonus for a Family Link device."""
 
     def __init__(
@@ -178,79 +154,30 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
         child_name: str,
     ) -> None:
         """Initialize the button."""
-        super().__init__(coordinator)
-
-        self._device_id = device["id"]
-        self._device_name = device["name"]
-        self._child_id = child_id
-        self._child_name = child_name
-
+        super().__init__(coordinator, device, child_id, child_name)
         self._attr_name = f"{device['name']} Reset Bonus"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{device['id']}_reset_bonus"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
-            name=self._device_name,
-            manufacturer="Google",
-            model="Family Link Device",
-        )
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return entity specific state attributes."""
-        return {
-            "device_id": self._device_id,
-            "child_id": self._child_id,
-        }
-
-    @property
-    def icon(self) -> str:
-        """Return the icon for the button."""
-        return "mdi:clock-remove-outline"
+        self._attr_icon = "mdi:clock-remove-outline"
 
     @property
     def available(self) -> bool:
         """Return True if entity is available and bonus is active."""
-        if not self.coordinator.last_update_success:
+        if not super().available:
             return False
-
-        # Only available if there's an active bonus to cancel
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    devices_time_data = child_data.get("devices_time_data", {})
-
-                    if self._device_id in devices_time_data:
-                        time_data = devices_time_data[self._device_id]
-                        override_id = time_data.get("bonus_override_id")
-                        return override_id is not None
-
-        return False
+        time_data = self._get_device_time_data() or {}
+        return time_data.get("bonus_override_id") is not None
 
     async def async_press(self) -> None:
         """Handle the button press - cancel active bonus."""
         # Get the override_id from coordinator data
-
         await _verify_admin(self)
 
-        override_id = None
-
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    devices_time_data = child_data.get("devices_time_data", {})
-
-                    if self._device_id in devices_time_data:
-                        time_data = devices_time_data[self._device_id]
-                        override_id = time_data.get("bonus_override_id")
-                        break
-
+        time_data = self._get_device_time_data() or {}
+        override_id = time_data.get("bonus_override_id")
         if not override_id:
             _LOGGER.warning(
-                f"Cannot cancel bonus for device {self._device_name}: no active bonus found"
+                "Cannot cancel bonus for device %s: no active bonus found",
+                self._device_name,
             )
             return
 
@@ -259,7 +186,9 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
             return
 
         _LOGGER.info(
-            f"Cancelling time bonus (override_id: {override_id}) for device {self._device_name}"
+            "Cancelling time bonus (override_id: %s) for device %s",
+            override_id,
+            self._device_name,
         )
 
         success = await self.coordinator.client.async_cancel_time_bonus(
@@ -268,16 +197,19 @@ class CancelTimeBonusButton(CoordinatorEntity, ButtonEntity):
         )
 
         if not success:
-            _LOGGER.error(f"Failed to cancel time bonus for device {self._device_name}")
+            _LOGGER.error(
+                "Failed to cancel time bonus for device %s", self._device_name
+            )
         else:
             _LOGGER.info(
-                f"Successfully cancelled time bonus for device {self._device_name}"
+                "Successfully cancelled time bonus for device %s",
+                self._device_name,
             )
             # Refresh to update sensors
             await self.coordinator.async_request_refresh()
 
 
-class RingDeviceButton(CoordinatorEntity, ButtonEntity):
+class RingDeviceButton(FamilyLinkDeviceEntity, ButtonEntity):
     """Button to ring a Family Link device (make it sound to help locate it)."""
 
     def __init__(
@@ -288,43 +220,10 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
         child_name: str,
     ) -> None:
         """Initialize the button."""
-        super().__init__(coordinator)
-
-        self._device_id = device["id"]
-        self._device_name = device["name"]
-        self._child_id = child_id
-        self._child_name = child_name
-
+        super().__init__(coordinator, device, child_id, child_name)
         self._attr_name = f"{device['name']} Ring"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{device['id']}_ring"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
-            name=self._device_name,
-            manufacturer="Google",
-            model="Family Link Device",
-        )
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return entity specific state attributes."""
-        return {
-            "device_id": self._device_id,
-            "child_id": self._child_id,
-        }
-
-    @property
-    def icon(self) -> str:
-        """Return the icon for the button."""
-        return "mdi:bell-ring"
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
+        self._attr_icon = "mdi:bell-ring"
 
     async def async_press(self) -> None:
         """Handle the button press - ring the device."""
@@ -332,7 +231,11 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
             _LOGGER.error("Cannot ring device: client not connected")
             return
 
-        _LOGGER.info(f"Ringing device {self._device_name} for {self._child_name}")
+        _LOGGER.info(
+            "Ringing device %s for %s",
+            self._device_name,
+            self._child_name,
+        )
 
         success = await self.coordinator.client.async_ring_device(
             device_id=self._device_id,
@@ -340,29 +243,19 @@ class RingDeviceButton(CoordinatorEntity, ButtonEntity):
         )
 
         if not success:
-            _LOGGER.error(f"Failed to ring device {self._device_name}")
+            _LOGGER.error("Failed to ring device %s", self._device_name)
         else:
-            _LOGGER.info(f"Successfully rang device {self._device_name}")
+            _LOGGER.info("Successfully rang device %s", self._device_name)
 
 
-class FamilyLinkFocusButton(CoordinatorEntity, ButtonEntity):
+class FamilyLinkFocusButton(FamilyLinkAccountEntity, ButtonEntity):
     """Button to start Focus Mode for a child based on selected target time."""
 
     def __init__(self, coordinator, child_id: str, child_name: str) -> None:
-        super().__init__(coordinator)
-        self._child_id = child_id
-        self._child_name = child_name
+        super().__init__(coordinator, child_id, child_name)
         self._attr_name = f"{self._child_name} Start Focus Mode"
         self._attr_unique_id = f"familylink_focus_start_{self._child_id}"
         self._attr_icon = "mdi:play-circle-outline"
-
-    @property
-    def device_info(self) -> dict:
-        """Attach directly to the Child Account Device."""
-        return {
-            "identifiers": {(DOMAIN, self._child_id)},
-            "name": self._child_name,
-        }
 
     async def async_press(self) -> None:
         """Handle the button press."""
@@ -381,7 +274,7 @@ class FamilyLinkFocusButton(CoordinatorEntity, ButtonEntity):
         _LOGGER.info(state)
         duration_mins = 30  # Default fallback in minutes
         target_dt = datetime.now()
-
+        focus_started = False
         if state and state.state not in ("unknown", "unavailable"):
             try:
                 # State string comes back as "01:30:00"
@@ -402,7 +295,7 @@ class FamilyLinkFocusButton(CoordinatorEntity, ButtonEntity):
                 if target_dt <= now_local:
                     target_dt += timedelta(days=1)
 
-                await self.coordinator.client.async_set_focus_mode(
+                focus_started = await self.coordinator.client.async_set_focus_mode(
                     enable=True,
                     account_id=self._child_id,
                     whitelist=None,
@@ -411,11 +304,11 @@ class FamilyLinkFocusButton(CoordinatorEntity, ButtonEntity):
                 )
 
             except ValueError:
-                pass
-
-        _LOGGER.info(
-            "Starting Focus Mode for %s until %s (%d mins)",
-            self._child_name,
-            target_dt.strftime("%H:%M"),
-            duration_mins,
-        )
+                _LOGGER.info("Focus Mode for %s could not start", self._child_name)
+        if focus_started:
+            _LOGGER.info(
+                "Starting Focus Mode for %s until %s (%d mins)",
+                self._child_name,
+                target_dt.strftime("%H:%M"),
+                duration_mins,
+            )

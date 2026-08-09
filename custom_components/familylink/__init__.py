@@ -17,69 +17,71 @@ from .services import async_setup_services, async_unload_services
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 PLATFORMS: list[Platform] = [
-    Platform.BINARY_SENSOR,
-    Platform.BUTTON,
-    Platform.DEVICE_TRACKER,
-    Platform.SENSOR,
-    Platform.SWITCH,
-    Platform.TIME,
+	Platform.BINARY_SENSOR,
+	Platform.BUTTON,
+	Platform.DEVICE_TRACKER,
+	Platform.SENSOR,
+	Platform.SWITCH,
+	Platform.TIME,
 ]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Google Family Link from a config entry."""
-    _LOGGER.debug("Setting up Family Link integration")
+	"""Set up Google Family Link from a config entry."""
+	_LOGGER.debug("Setting up Family Link integration")
 
-    try:
-        # Create coordinator for data updates
-        coordinator = FamilyLinkDataUpdateCoordinator(hass, entry)
+	try:
+		# Create coordinator for data updates
+		coordinator = FamilyLinkDataUpdateCoordinator(hass, entry)
 
-        # Perform initial data fetch
-        await coordinator.async_config_entry_first_refresh()
+		# Perform initial data fetch
+		await coordinator.async_config_entry_first_refresh()
 
-        # Store coordinator in hass data
-        hass.data.setdefault(DOMAIN, {})
-        hass.data[DOMAIN][entry.entry_id] = coordinator
+		await coordinator.client.async_restore_focus_timers()
 
-        # Add options update listener
-        entry.async_on_unload(entry.add_update_listener(async_options_updated))
-        # Register services
-        await async_setup_services(hass, coordinator)
+		# Store coordinator in hass data
+		hass.data.setdefault(DOMAIN, {})
+		hass.data[DOMAIN][entry.entry_id] = coordinator
 
-        # Forward setup to platforms
-        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+		# Add options update listener
+		entry.async_on_unload(entry.add_update_listener(async_options_updated))
+		# Register services
+		await async_setup_services(hass, coordinator)
 
-        _LOGGER.info("Successfully set up Family Link integration")
-        return True
+		# Forward setup to platforms
+		await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    except FamilyLinkException as err:
-        _LOGGER.debug("Failed to set up Family Link, will retry: %s", err)
-        raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
-    except Exception as err:
-        _LOGGER.debug("Unexpected error setting up Family Link, will retry: %s", err)
-        raise ConfigEntryNotReady(f"Unexpected error: {err}") from err
+		_LOGGER.info("Successfully set up Family Link integration")
+		return True
+
+	except FamilyLinkException as err:
+		_LOGGER.debug("Failed to set up Family Link, will retry: %s", err)
+		raise ConfigEntryNotReady(f"Failed to connect: {err}") from err
+	except Exception as err:
+		_LOGGER.debug("Unexpected error setting up Family Link, will retry: %s", err)
+		raise ConfigEntryNotReady(f"Unexpected error: {err}") from err
 
 
 async def async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Handle options update - reload the config entry."""
-    _LOGGER.debug("Options updated, reloading integration")
-    await hass.config_entries.async_reload(entry.entry_id)
+	"""Handle options update - reload the config entry."""
+	_LOGGER.debug("Options updated, reloading integration")
+	await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry."""
-    _LOGGER.debug("Unloading Family Link integration")
+	"""Unload a config entry."""
+	_LOGGER.debug("Unloading Family Link integration")
 
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+	unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
-    if unload_ok:
-        coordinator = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+	if unload_ok:
+		coordinator = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
 
-        if coordinator is not None:
-            await coordinator.async_cleanup()
+		if coordinator is not None:
+			await coordinator.async_cleanup()
 
-        # Unregister services if this was the last entry loaded
-        if not hass.data.get(DOMAIN):
-            await async_unload_services(hass)
+		# Unregister services if this was the last entry loaded
+		if not hass.data.get(DOMAIN):
+			await async_unload_services(hass)
 
-    return unload_ok
+	return unload_ok

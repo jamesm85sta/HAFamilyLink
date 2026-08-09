@@ -8,6 +8,7 @@ from .coordinator import FamilyLinkDataUpdateCoordinator
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 
 import voluptuous as vol
 from .const import (
@@ -146,7 +147,7 @@ SCHEMA_RING_DEVICE = vol.Schema(
 )
 DEV_TEST_SCHEMA = vol.Schema(
     {
-        vol.Required("entity_id"): cv.string,
+        vol.Optional("entity_id"): cv.string,
         vol.Optional("my_value"): cv.Number,
     }
 )
@@ -265,7 +266,7 @@ async def async_setup_services(
     """Set up services for Family Link."""
     services = [
         # (SERVICE_BLOCK_APP, handle_block_app, SCHEMA_BLOCK_APP),
-        # (SERVICE_UNBLOCK_APP, handle_unblock_app, SCHEMA_UNBLOCK_APP),
+        (SERVICE_UNBLOCK_APP, handle_unblock_app, SCHEMA_UNBLOCK_APP),
         # (
         #     SERVICE_SET_APP_DAILY_LIMIT,
         #     handle_set_app_daily_limit,
@@ -487,71 +488,26 @@ def _get_coordinator_for_target(
 #         raise
 
 
-# async def handle_unblock_app(call: ServiceCall) -> None:
-#     """Handle unblock_app service call."""
-#     _require_client()
-#     package_name = call.data["package_name"]
-#     entity_id = call.data.get("entity_id")
-#     child_id = call.data.get("child_id")
+async def handle_unblock_app(call: ServiceCall) -> None:
+    """Handle unblock_app service call."""
+    app_list = call.data["app_list"]
+    device_id = call.data.get("entity_id")
+    coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+    try:
+        if not device_id:
+            child_id = None
+        else:
+            child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
 
-#     # If entity_id provided, extract child_id from entity attributes
-#     if entity_id and not child_id:
-#         _, extracted_child_id = extract_ids_from_entity(
-#             hass, entity_id, coordinator=coordinator
-#         )
-#         child_id = extracted_child_id
+        success = await coordinator.client.async_unblock_app(app_names=app_list, child_id=child_id)
 
-#     try:
-#         if child_id:
-#             # Apply to specific child
-#             _LOGGER.info(
-#                 f"Service called: unblock_app for {package_name} (child_id: {child_id})"
-#             )
-#             success = await coordinator.client.async_unblock_app(
-#                 package_name, account_id=child_id
-#             )
-#             if success:
-#                 _LOGGER.info(
-#                     f"Successfully unblocked app: {package_name} for child {child_id}"
-#                 )
-#             else:
-#                 _LOGGER.error(
-#                     f"Failed to unblock app: {package_name} for child {child_id}"
-#                 )
-#         else:
-#             # Apply to ALL supervised children
-#             _LOGGER.info(
-#                 f"Service called: unblock_app for {package_name} (all children)"
-#             )
-#             children = await coordinator.client.async_get_all_supervised_children()
-#             success_count = 0
-#             fail_count = 0
+        await coordinator.async_request_refresh()
 
-#             for child in children:
-#                 child_account_id = child["id"]
-#                 child_name = child["name"]
-#                 result = await coordinator.client.async_unblock_app(
-#                     package_name, account_id=child_account_id
-#                 )
-#                 if result:
-#                     success_count += 1
-#                     _LOGGER.info(
-#                         f"Successfully unblocked app: {package_name} for {child_name}"
-#                     )
-#                 else:
-#                     fail_count += 1
-#                     _LOGGER.error(
-#                         f"Failed to unblock app: {package_name} for {child_name}"
-#                     )
-
-#             _LOGGER.info(
-#                 f"Unblock app {package_name}: {success_count} succeeded, {fail_count} failed"
-#             )
-
-#         await coordinator.async_request_refresh()
-#     except Exception as err:
-#         _LOGGER.error(f"Error unblocking app {package_name}: {err}")
-#         raise
+        if not success:
+            _LOGGER.error("Problem unblocking apps",)
+    except Exception as err:
+        _LOGGER.error("Error unblocking app: %s", err)
+        raise
 
 
 # async def handle_set_app_daily_limit(call: ServiceCall) -> None:
@@ -976,17 +932,25 @@ async def handle_ring_device(call: ServiceCall) -> None:
 
 async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")
+    child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
 
-    enable = True if call.data.get("my_value") == 1 else False
-    await coordinator.client.async_set_restricted_app_mode(enable=enable)
+
+    apps_data = await coordinator.client.async_get_apps_and_usage(child_id)
+    all_apps = apps_data.get("apps", [])
+
+    pkg_list = [app.get("packageName") for app in all_apps if app.get("packageName")]
+    await coordinator.client.async_unblock_app(pkg_list,child_id)
+
+
+    #_LOGGER.info(focus_mode_data)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Unload all Family Link services when the last entry unloads."""
     services = [
         # SERVICE_BLOCK_APP,
-        # SERVICE_UNBLOCK_APP,
+        SERVICE_UNBLOCK_APP,
         # SERVICE_SET_APP_DAILY_LIMIT,
         # SERVICE_ADD_TIME_BONUS,
         # SERVICE_ENABLE_BEDTIME,

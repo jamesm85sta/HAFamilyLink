@@ -27,30 +27,24 @@ block_app:
         text:
 
 unblock_app:
-  name: Unblock App
-  description: Unblock a specific app by package name. If no child is specified, unblocks the app for ALL supervised children.
+  name: Unblock Apps
+  description: Unblock specific applications for a child using their friendly names or package names.
   fields:
-    package_name:
-      name: Package Name
-      description: Android package name to unblock
-      required: true
-      example: "com.youtube.android"
-      selector:
-        text:
     entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
+      name: Child / Device
+      description: Select the child's device. If left blank, this will apply to ALL supervised children.
       required: false
       selector:
-        entity:
+        device:
           integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
-      required: false
-      example: "123456789012345678901"
+          multiple: true
+    app_list:
+      name: Applications
+      description: Type the friendly name of the apps you want to unblock (e.g., Minecraft, YouTube) and hit Enter.
+      required: true
       selector:
         text:
+          multiple: true
 
 set_app_daily_limit:
   name: Set App Daily Limit

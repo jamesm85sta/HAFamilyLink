@@ -39,6 +39,8 @@ from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from ..const import DOMAIN
+
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
@@ -149,11 +151,8 @@ class FamilyLinkClient:
         """Generate SAPISIDHASH token for Google API authorization.
 
         Args:
-                        sapisid: The SAPISID cookie value
-                        origin: The origin URL (e.g., 'https://familylink.google.com')
 
         Returns:
-                        The SAPISIDHASH string in format: "{timestamp}_{sha1_hash}"
         """
         timestamp = int(time.time())  # Unix timestamp in seconds
         to_hash = f"{timestamp} {sapisid} {origin}"
@@ -464,7 +463,7 @@ class FamilyLinkClient:
         """Get list of all family members.
 
         Returns:
-                        Family members data including parents and supervised children.
+                Family members data including parents and supervised children.
         """
         url = f"{self.BASE_URL}/families/mine/members"
         data = await self._async_request("GET", url, content_type="application/json")
@@ -479,10 +478,10 @@ class FamilyLinkClient:
         """Get the user ID of the first supervised child.
 
         Returns:
-                        User ID of the supervised child.
+                User ID of the supervised child.
 
         Raises:
-                        ValueError: If no supervised child is found.
+                ValueError: If no supervised child is found.
         """
         if self._account_id:
             return self._account_id
@@ -506,10 +505,10 @@ class FamilyLinkClient:
         """Get all supervised children in the family.
 
         Returns:
-                        List of dictionaries with 'id' and 'name' for each supervised child.
+                List of dictionaries with 'id' and 'name' for each supervised child.
 
         Raises:
-                        ValueError: If no supervised children are found.
+                ValueError: If no supervised children are found.
         """
         members_data = await self.async_get_family_members()
         children = []
@@ -536,13 +535,13 @@ class FamilyLinkClient:
         """Get apps, devices, and usage data for a supervised account.
 
         Args:
-                        account_id: User ID of the supervised child (optional, uses cached ID if None)
+                account_id: User ID of the supervised child (optional, uses cached ID if None)
 
         Returns:
-                        Complete apps and usage data including:
-                        - apps: List of installed apps with supervision settings
-                        - deviceInfo: List of devices
-                        - appUsageSessions: Daily screen time data per app
+                Complete apps and usage data including:
+                - apps: List of installed apps with supervision settings
+                - deviceInfo: List of devices
+                - appUsageSessions: Daily screen time data per app
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -576,19 +575,19 @@ class FamilyLinkClient:
         """Get total screen time for a specific date.
 
         Args:
-                        account_id: User ID of the supervised child (optional)
-                        target_date: Date to get screen time for (defaults to today)
-                        data: Already-fetched apps and usage data (optional). When provided,
-                                        avoids an extra call to the appsandusage endpoint.
+                account_id: User ID of the supervised child (optional)
+                target_date: Date to get screen time for (defaults to today)
+                data: Already-fetched apps and usage data (optional). When provided,
+                avoids an extra call to the appsandusage endpoint.
 
         Returns:
-                        Dictionary with:
-                        - total_seconds: Total screen time in seconds
-                        - formatted: Formatted time string (HH:MM:SS)
-                        - hours: Hours component
-                        - minutes: Minutes component
-                        - seconds: Seconds component
-                        - app_breakdown: Per-app usage breakdown
+                Dictionary with:
+                - total_seconds: Total screen time in seconds
+                - formatted: Formatted time string (HH:MM:SS)
+                - hours: Hours component
+                - minutes: Minutes component
+                - seconds: Seconds component
+                - app_breakdown: Per-app usage breakdown
         """
         if target_date is None:
             target_date = dt_util.now()
@@ -671,23 +670,23 @@ class FamilyLinkClient:
         """Get location data for a supervised child.
 
         Args:
-                        account_id: User ID of the supervised child (optional)
-                        refresh: If True, request fresh location from device (uses more battery)
-                                                        If False, return cached location from Google servers
+                account_id: User ID of the supervised child (optional)
+                refresh: If True, request fresh location from device (uses more battery)
+                If False, return cached location from Google servers
 
         Returns:
-                        Dictionary with location data:
-                        - latitude: Latitude coordinate
-                        - longitude: Longitude coordinate
-                        - accuracy: GPS accuracy in meters
-                        - timestamp: Location timestamp in milliseconds
-                        - timestamp_iso: ISO formatted timestamp
-                        - place_id: ID of the saved place (if in a known location)
-                        - place_name: Name of the saved place (e.g., "Maison")
-                        - place_address: Address of the saved place
-                        - source_device_id: Device ID that provided the location
-                        - battery level
-                        Or None if location is not available
+                Dictionary with location data:
+                - latitude: Latitude coordinate
+                - longitude: Longitude coordinate
+                - accuracy: GPS accuracy in meters
+                - timestamp: Location timestamp in milliseconds
+                - timestamp_iso: ISO formatted timestamp
+                - place_id: ID of the saved place (if in a known location)
+                - place_name: Name of the saved place (e.g., "Maison")
+                - place_address: Address of the saved place
+                - source_device_id: Device ID that provided the location
+                - battery level
+                Or None if location is not available
         """
         if account_id is None:
             account_id = await self.async_get_supervised_child_id()
@@ -801,17 +800,58 @@ class FamilyLinkClient:
         )
         return result
 
+    async def async_list_all_apps(self, child_id: str, nice_names: bool = True):
+        apps_data = await self.async_get_apps_and_usage(child_id)
+        all_apps = apps_data.get("apps", [])
+        if nice_names:
+            return [app.get("title") for app in all_apps if app.get("title")]
+        return [app.get("packageName") for app in all_apps if app.get("packageName")]
+
+    async def async_resolve_app_names(self, child_id: str, apps: str | list):
+        apps_data = await self.async_get_apps_and_usage(child_id)
+        all_apps = apps_data.get("apps", [])
+        return_as_string = isinstance(apps, str)
+        if return_as_string:
+            apps = [apps]
+
+        resolved_list = []
+        for mystery_app in apps:
+            if not mystery_app:
+                continue
+            # If it's already a raw package name (e.g. com.whatsapp), keep it
+            if "." in mystery_app and " " not in mystery_app:
+                resolved_list.append(mystery_app)
+                continue
+            mystery_app_sanitised = mystery_app.strip().lower()
+            match_found = False
+            for installed_app in all_apps:
+                title = installed_app.get("title", "")
+                if title.lower() == mystery_app_sanitised:
+                    pkg = installed_app.get("packageName")
+                    if pkg:
+                        resolved_list.append(pkg)
+                        match_found = True
+                        break
+            if not match_found:
+                _LOGGER.warning("Package name not found for %s", mystery_app)
+        if return_as_string:
+            try:
+                return resolved_list[0]
+            except IndexError:
+                return ""
+        return resolved_list
+
     async def async_block_app(
         self, package_names: str | list[str], account_id: str | None = None
     ) -> bool:
         """Block a specific app.
 
         Args:
-                        package_name: Android package name (e.g., com.youtube.android)
-                        account_id: User ID of the supervised child (optional)
+                package_name: Android package name (e.g., com.youtube.android)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -832,36 +872,54 @@ class FamilyLinkClient:
             return False
 
     async def async_unblock_app(
-        self, package_names: str | list[str], account_id: str | None = None
+        self, app_names: str | list[str], child_id: str | list | None = None
     ) -> bool:
         """Unblock a specific app by removing all restrictions.
-
         Args:
-                        package_name: Android package name
-                        account_id: User ID of the supervised child (optional)
+                app_names: Nice application names
+                child_id: User ID of the supervised child (optional applies to all if absent)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
-        if not account_id:
-            account_id = await self.async_get_supervised_child_id()
-        if isinstance(package_names, str):
-            package_names = [package_names]
+        if not child_id:
+            children = await self.async_get_all_supervised_children()
+            account_ids = [child["id"] for child in children if child["id"]]
+        elif isinstance(child_id, str):
+            account_ids = [child_id]
+        else:
+            account_ids = child_id
 
-        if not package_names:
-            return True
+        if isinstance(app_names, str):
+            app_names = [app_names]
 
-        # Format: [account_id, [[[package_name], []]]]
-        # Empty array = remove restrictions
-        restrictions = [[[pkg], []] for pkg in package_names]
-        payload = json.dumps([account_id, restrictions])
-        url = self._people_url(account_id, "apps:updateRestrictions")
-        try:
-            await self._async_request("POST", url, data=payload)
-            _LOGGER.info("Successfully unblocked app: %s", package_names)
+        if not app_names:
             return True
-        except NetworkError:
-            return False
+        Success = True
+        for ident in account_ids:
+            resolved_pkg_names = await self.async_resolve_app_names(ident, app_names)
+            if not resolved_pkg_names:
+                continue
+            # Format: [account_id, [[[package_name], []]]]
+            # Empty array = remove restrictions
+            restrictions = [[[pkg], []] for pkg in resolved_pkg_names]
+            payload = json.dumps([ident, restrictions])
+            url = self._people_url(ident, "apps:updateRestrictions")
+            try:
+                await self._async_request("POST", url, data=payload)
+                _LOGGER.info(
+                    "Successfully unblocked apps %s for child %s",
+                    resolved_pkg_names,
+                    ident,
+                )
+            except NetworkError:
+                _LOGGER.warning(
+                    "HTTP call failed: for child: %s, packages: %s ",
+                    ident,
+                    resolved_pkg_names,
+                )
+                Success = False
+        return Success
 
     async def async_set_app_daily_limit(
         self, package_name: str, minutes: int, account_id: str | None = None
@@ -869,12 +927,12 @@ class FamilyLinkClient:
         """Set a daily time limit for a specific app.
 
         Args:
-                        package_name: Android package name (e.g., com.zhiliaoapp.musically)
-                        minutes: Daily limit in minutes (e.g., 60 for 1 hour). Use -1 to remove the limit entirely.
-                        account_id: User ID of the supervised child (optional)
+                package_name: Android package name (e.g., com.zhiliaoapp.musically)
+                minutes: Daily limit in minutes (e.g., 60 for 1 hour). Use -1 to remove the limit entirely.
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -925,12 +983,12 @@ class FamilyLinkClient:
         stored_data = await store.async_load() or {}
 
         # If there is a snapshot saved, Focus Mode is currently running!
-        is_active = bool(stored_data.get("app_snapshot"))
+        focus_mode_data = stored_data.get("focus_mode_data") or {}
 
         return {
-            "is_active": is_active,
-            "parental_lock": stored_data.get("parental_lock", False),
-            "end_time": stored_data.get("end_time"),
+            "is_active": bool(focus_mode_data.get("app_snapshot")),
+            "parental_lock": focus_mode_data.get("parental_lock", False),
+            "end_time": focus_mode_data.get("end_time"),
         }
 
     def _schedule_focus_timer(self, account_id: str, end_time: datetime) -> None:
@@ -967,7 +1025,7 @@ class FamilyLinkClient:
                 )
                 stored_data = await store.async_load() or {}
 
-                if stored_data.get("app_snapshot"):
+                if stored_data.get("focus_mode_data"):
                     end_time_str = stored_data.get("end_time")
                     if end_time_str:
                         end_time = dt_util.parse_datetime(end_time_str)
@@ -1010,14 +1068,24 @@ class FamilyLinkClient:
         )
         # Load the original snapshot from disk
         stored_data = await store.async_load() or {}
-        app_snapshot = stored_data.get("app_snapshot", {})
+        focus_mode_data = stored_data.get("focus_mode_data", {})
+        app_snapshot = focus_mode_data.get("app_snapshot", {})
 
         apps_data = await self.async_get_apps_and_usage(account_id)
         all_apps = apps_data.get("apps", [])
 
         update_list = []
         if enable:
-            if app_snapshot:
+            # if parent request, upgrade existing focus lock to parental lock
+
+            if focus_mode_data.get("app_snapshot", None):
+                if (
+                    not focus_mode_data.get("parental_lock", False)
+                    and is_parent_request
+                ):
+                    focus_mode_data["parental_lock"] = True
+                    await store.async_save(stored_data)
+                    return True
                 _LOGGER.warning(
                     "Restricted mode is already active - you must disable it before you can enable it again"
                 )
@@ -1035,31 +1103,21 @@ class FamilyLinkClient:
                 "com.android.launcher3",
                 "com.google.android.gms",
             ]
-            options = self.config.get("options", self.config)
-            saved_whitelist = options.get(f"whitelist_{account_id}", [])
-            combined_entries = (whitelist or []) + (saved_whitelist or [])
+            saved_whitelist = []
+            for entry in self.hass.config_entries.async_entries(DOMAIN):
+                if (
+                    entry.data.get("auth_url") == self.config.get("auth_url")
+                    or entry.entry_id
+                ):
+                    # Merge entry data and options to catch whitelists wherever they live
+                    merged_options = {**entry.data, **entry.options}
+                    saved_whitelist = merged_options.get(f"whitelist_{account_id}", [])
+                    break
+            combined_whitelist = (whitelist or []) + (saved_whitelist or [])
 
-            # Resolve friendly names to package names using installed apps
-            resolved_whitelist = []
-            for entry in combined_entries or []:
-                if not entry:
-                    continue
-                # If it's already a raw package name (e.g. com.whatsapp), keep it
-                if "." in entry and " " not in entry:
-                    resolved_whitelist.append(entry)
-                    continue
-                entry_sanitised = entry.strip().lower()
-                match_found = False
-                for app in all_apps:
-                    title = app.get("title", "")
-                    if title.lower() == entry_sanitised:
-                        pkg = app.get("packageName")
-                        if pkg:
-                            resolved_whitelist.append(pkg)
-                            match_found = True
-                            break
-                if not match_found:
-                    _LOGGER.warning("Package name not found for %s", entry)
+            resolved_whitelist = await self.async_resolve_app_names(
+                account_id, combined_whitelist
+            )
 
             whitelist_set = set(default_whitelist + resolved_whitelist)
 
@@ -1067,9 +1125,8 @@ class FamilyLinkClient:
                 "Enabling app-based school mode. Whitelist: %d apps", len(whitelist_set)
             )
 
-            # Save the snapshot dict to persistent storage
             app_snapshot = {}
-            # 2. Apply School Mode restrictions
+            # Apply School Mode restrictions
             for app in all_apps:
                 package = app.get("packageName", "")
                 if not package:
@@ -1089,9 +1146,11 @@ class FamilyLinkClient:
 
             await store.async_save(
                 {
-                    "app_snapshot": app_snapshot,
-                    "parental_lock": is_parent_request,
-                    "end_time": end_time.isoformat() if end_time else None,
+                    "focus_mode_data": {
+                        "app_snapshot": app_snapshot,
+                        "parental_lock": is_parent_request,
+                        "end_time": end_time.isoformat() if end_time else None,
+                    }
                 }
             )
 
@@ -1113,7 +1172,7 @@ class FamilyLinkClient:
                 _LOGGER.warning("No snapshot found in storage. Unable to proceed.")
                 return False
 
-            if stored_data.get("parental_lock", False) and not is_parent_request:
+            if focus_mode_data.get("parental_lock", False) and not is_parent_request:
                 _LOGGER.warning(
                     "A Child cannot end a focus mode started by a Parent(admin)"
                 )
@@ -1158,7 +1217,7 @@ class FamilyLinkClient:
         # apply changes
         if not update_list:
             if not enable:
-                await store.async_save({"app_snapshot": {}})
+                await store.async_save({"focus_mode_data": {}})
             _LOGGER.info(
                 "App restriction states are already up to date. No changes made"
             )
@@ -1169,9 +1228,8 @@ class FamilyLinkClient:
         try:
             await self._async_request("POST", url, data=payload)
             if enable:
-                _LOGGER.info("Successfully entered focus mode: %s", update_list)
                 return True
-            await store.async_save({"app_snapshot": {}})  # wipe the restored data
+            await store.async_save({"focus_mode_data": {}})  # wipe the restored data
             _LOGGER.info("Successfully ended focus mode: %s", update_list)
             return True
         except NetworkError:
@@ -1185,12 +1243,12 @@ class FamilyLinkClient:
         Uses the timeLimitOverrides:batchCreate endpoint discovered from browser DevTools.
 
         Args:
-                        device_id: Device ID to control
-                        action: "lock" or "unlock"
-                        child_id: Child's user ID (optional, will use first supervised child if not provided)
+                device_id: Device ID to control
+                action: "lock" or "unlock"
+                child_id: Child's user ID (optional, will use first supervised child if not provided)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if action not in [DEVICE_LOCK_ACTION, DEVICE_UNLOCK_ACTION]:
             raise DeviceControlError(f"Invalid action: {action}")
@@ -1231,11 +1289,11 @@ class FamilyLinkClient:
         code 2 (ring), discovered from the Family Link web UI.
 
         Args:
-                        device_id: Device ID to ring
-                        child_id: Child's user ID (optional, defaults to first supervised child)
+                device_id: Device ID to ring
+                child_id: Child's user ID (optional, defaults to first supervised child)
 
         Returns:
-                        True if the ring command was accepted, False otherwise
+                True if the ring command was accepted, False otherwise
         """
 
         self._validate_id(device_id, "device_id")
@@ -1275,25 +1333,25 @@ class FamilyLinkClient:
         """Get applied time limits for all devices (time remaining, windows, etc.).
 
         Args:
-                        account_id: User ID of the supervised child (optional)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        Dictionary with:
-                        - device_lock_states: Dict mapping device_id to locked state
-                        - devices: Dict mapping device_id to device time limit data:
-                                        - total_allowed_minutes: Total allowed today
-                                        - used_minutes: Time used today
-                                        - remaining_minutes: Time remaining
-                                        - daily_limit_enabled: Boolean
-                                        - daily_limit_minutes: Configured daily limit
-                                        - bedtime_window: {start_ms, end_ms} or None
-                                        - schooltime_window: {start_ms, end_ms} or None
-                                        - bedtime_active: Boolean
-                                        - schooltime_active: Boolean
-                        - bedtime_enabled_today: True if any device has an enabled bedtime
-                                        rule for the current weekday (combines weekly + daily overrides;
-                                        used by the bedtime switch for issue #114).
-                        - schooltime_enabled_today: same for school time.
+                Dictionary with:
+                - device_lock_states: Dict mapping device_id to locked state
+                - devices: Dict mapping device_id to device time limit data:
+                - total_allowed_minutes: Total allowed today
+                - used_minutes: Time used today
+                - remaining_minutes: Time remaining
+                - daily_limit_enabled: Boolean
+                - daily_limit_minutes: Configured daily limit
+                - bedtime_window: {start_ms, end_ms} or None
+                - schooltime_window: {start_ms, end_ms} or None
+                - bedtime_active: Boolean
+                - schooltime_active: Boolean
+                - bedtime_enabled_today: True if any device has an enabled bedtime
+                rule for the current weekday (combines weekly + daily overrides;
+                used by the bedtime switch for issue #114).
+                - schooltime_enabled_today: same for school time.
         """
         if account_id is None:
             account_id = await self.async_get_supervised_child_id()
@@ -1383,12 +1441,12 @@ class FamilyLinkClient:
         """Add a time bonus to a device (e.g., 30 minutes extra screen time).
 
         Args:
-                        bonus_minutes: Number of minutes to add (e.g., 30 for 30 minutes)
-                        device_id: Device ID (device token)
-                        account_id: User ID of the supervised child (optional)
+                bonus_minutes: Number of minutes to add (e.g., 30 for 30 minutes)
+                device_id: Device ID (device token)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
 
         if not account_id:
@@ -1446,11 +1504,11 @@ class FamilyLinkClient:
         """Cancel an active time bonus override.
 
         Args:
-                        override_id: The UUID of the time limit override to cancel
-                        account_id: User ID of the supervised child (optional)
+                override_id: The UUID of the time limit override to cancel
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -1924,10 +1982,10 @@ class FamilyLinkClient:
         """Enable daily time limit for a child.
 
         Args:
-                        account_id: User ID of the supervised child (optional)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -1954,10 +2012,10 @@ class FamilyLinkClient:
         """Disable daily time limit for a child.
 
         Args:
-                        account_id: User ID of the supervised child (optional)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -1987,12 +2045,12 @@ class FamilyLinkClient:
         """Set daily time limit duration for a device.
 
         Args:
-                        daily_minutes: Number of minutes allowed per day (e.g., 120 for 2 hours)
-                        device_id: Device ID (device token)
-                        account_id: User ID of the supervised child (optional)
+                daily_minutes: Number of minutes allowed per day (e.g., 120 for 2 hours)
+                device_id: Device ID (device token)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
         """
         if not account_id:
             account_id = await self.async_get_supervised_child_id()
@@ -2073,9 +2131,9 @@ class FamilyLinkClient:
         The same response carries three row kinds, and an id-prefix or
         first-match test cannot separate them:
 
-          bedtime      ["CAEQAQ", 1, 2, [2,0], [7,0], ...]    type 1, window
+          bedtime	  ["CAEQAQ", 1, 2, [2,0], [7,0], ...]	type 1, window
           school time  ["CAMQASIk…", 1, 2, [8,0], [15,0], …]  type 3, SAME shape
-          daily limit  ["CAEQAQ", 1, 2, 480, ...]             same id, minutes
+          daily limit  ["CAEQAQ", 1, 2, 480, ...]			 same id, minutes
 
         Bedtime and school-time rows live in one list, so only the decoded rule
         type distinguishes them; the daily-limit row reuses the bedtime id, so
@@ -2162,29 +2220,29 @@ class FamilyLinkClient:
         """Set bedtime (downtime) hours for a given day.
 
         Args:
-                        start_time: Bedtime start time in HH:MM format (e.g., "20:45")
-                        end_time: Bedtime end time in HH:MM format (e.g., "07:30")
-                        day: Day of week (1=Monday, 7=Sunday). Defaults to today if not specified.
-                        account_id: User ID of the supervised child (optional)
-                        scope: "weekly" (default) edits the RECURRING weekly schedule slot for
-                                        `day` — this is what the Family Link web app's "Programmation de la
-                                        semaine" does and what users expect from "set bedtime" (issue #129).
-                                        "today" posts a one-off per-day override ("Ce soir seulement") that
-                                        does NOT change the recurring schedule.
+                start_time: Bedtime start time in HH:MM format (e.g., "20:45")
+                end_time: Bedtime end time in HH:MM format (e.g., "07:30")
+                day: Day of week (1=Monday, 7=Sunday). Defaults to today if not specified.
+                account_id: User ID of the supervised child (optional)
+                scope: "weekly" (default) edits the RECURRING weekly schedule slot for
+                `day` — this is what the Family Link web app's "Programmation de la
+                semaine" does and what users expect from "set bedtime" (issue #129).
+                "today" posts a one-off per-day override ("Ce soir seulement") that
+                does NOT change the recurring schedule.
 
         Returns:
-                        True if successful, False otherwise
+                True if successful, False otherwise
 
         Notes:
-                        The two scopes hit different Google endpoints:
-                          - weekly -> POST people/{id}/timeLimit:update?$httpMethod=PUT
-                                body [None, id, [[None,None,None,[["CAEQxx",[sh,sm],[eh,em]]]],
-                                          None,None,None,[]], None, [1]]
-                                Only the modified day is sent; Google MERGES it into the existing
-                                weekly schedule (other days are untouched), confirmed on-device.
-                          - today  -> POST people/{id}/timeLimitOverrides:batchCreate
-                                a type-9 override [.,.,9,...,[2,[sh,sm],[eh,em],"CAEQxx"]].
-                        See GOOGLE_FAMILY_LINK_API_ANALYSIS.md.
+                The two scopes hit different Google endpoints:
+                  - weekly -> POST people/{id}/timeLimit:update?$httpMethod=PUT
+                body [None, id, [[None,None,None,[["CAEQxx",[sh,sm],[eh,em]]]],
+                  None,None,None,[]], None, [1]]
+                Only the modified day is sent; Google MERGES it into the existing
+                weekly schedule (other days are untouched), confirmed on-device.
+                  - today  -> POST people/{id}/timeLimitOverrides:batchCreate
+                a type-9 override [.,.,9,...,[2,[sh,sm],[eh,em],"CAEQxx"]].
+                See GOOGLE_FAMILY_LINK_API_ANALYSIS.md.
         """
 
         if not account_id:
@@ -2319,14 +2377,14 @@ class FamilyLinkClient:
         """Get time limit rules and schedules (bedtime/schooltime).
 
         Args:
-                        account_id: User ID of the supervised child (optional)
+                account_id: User ID of the supervised child (optional)
 
         Returns:
-                        Dictionary with:
-                        - bedtime_enabled: Boolean
-                        - school_time_enabled: Boolean
-                        - bedtime_schedule: List of {day, start, end} dicts
-                        - school_time_schedule: List of {day, start, end} dicts
+                Dictionary with:
+                - bedtime_enabled: Boolean
+                - school_time_enabled: Boolean
+                - bedtime_schedule: List of {day, start, end} dicts
+                - school_time_schedule: List of {day, start, end} dicts
         """
         if account_id is None:
             account_id = await self.async_get_supervised_child_id()

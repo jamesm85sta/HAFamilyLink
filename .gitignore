@@ -60,4 +60,5 @@ familylink_cookies.json
 Thumbs.db
 
 # Logs
-*.log 
+*.log
+reflog.txt

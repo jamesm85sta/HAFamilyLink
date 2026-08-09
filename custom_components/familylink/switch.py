@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers import device_registry as dr
 
 from .const import (
     ATTR_DEVICE_ID,
@@ -26,6 +27,7 @@ from .const import (
     LOGGER_NAME,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
+from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
 
 
@@ -49,7 +51,7 @@ async def async_setup_entry(
         child_id = child_data["child_id"]
         child_name = child_data["child_name"]
 
-        _LOGGER.debug(f"Creating switches for {child_name}")
+        _LOGGER.debug("Creating switches for %s", child_name)
 
         # Create time limit control switches for this child
         entities.append(FamilyLinkBedtimeSwitch(coordinator, child_id, child_name))
@@ -62,11 +64,11 @@ async def async_setup_entry(
                 FamilyLinkDeviceSwitch(coordinator, device, child_id, child_name)
             )
 
-    _LOGGER.debug(f"Created {len(entities)} total switch entities")
+    _LOGGER.debug("Created %d total switch entities", len(entities))
     async_add_entities(entities, update_before_add=True)
 
 
-class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
+class FamilyLinkDeviceSwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Representation of a Family Link device as a smart switch that accounts for all restrictions."""
 
     def __init__(
@@ -77,48 +79,17 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
         child_name: str,
     ) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator)
-
-        self._device = device
-        self._device_id = device["id"]
-        self._child_id = child_id
-        self._child_name = child_name
+        super().__init__(coordinator, device, child_id, child_name)
         self._attr_name = device.get("name", f"{child_name} Device {self._device_id}")
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}"
 
-    def _get_device_time_data(self) -> dict[str, Any] | None:
-        """Get time data for this device."""
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    devices_time_data = child_data.get("devices_time_data", {})
-                    return devices_time_data.get(self._device_id)
-        return None
-
     def _get_current_device(self) -> dict[str, Any] | None:
         """Get current device data."""
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    for device in child_data.get("devices", []):
-                        if device["id"] == self._device_id:
-                            return device
+        child_data = self._get_child_data() or {}
+        for device in child_data.get("devices", []):
+            if device["id"] == self._device_id:
+                return device
         return self._device
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
-            name=self._attr_name,
-            manufacturer="Google",
-            model=self._device.get("model", "Family Link Device"),
-            sw_version=self._device.get("version"),
-            via_device=(
-                DOMAIN,
-                self._child_id,
-            ),  # Link to parent (child's account device)
-        )
 
     @property
     def is_on(self) -> bool:
@@ -150,11 +121,6 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
         return True
 
     @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
-
-    @property
     def icon(self) -> str:
         """Return dynamic icon based on device state."""
         device = self._get_current_device()
@@ -180,12 +146,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes including restriction info."""
-        attributes = {
-            ATTR_DEVICE_ID: self._device_id,
-            ATTR_DEVICE_NAME: self._attr_name,
-            "child_id": self._child_id,
-            "child_name": self._child_name,
-        }
+        attributes = dict(super().extra_state_attributes or {})
 
         # Get device data
         device = self._get_current_device()
@@ -290,7 +251,7 @@ class FamilyLinkDeviceSwitch(CoordinatorEntity, SwitchEntity):
             _LOGGER.info("Successfully locked device %s", self._device_id)
 
 
-class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
+class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of bedtime (downtime) control as a switch."""
 
     def __init__(
@@ -300,23 +261,11 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
         child_name: str,
     ) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, child_id, child_name)
 
-        self._child_id = child_id
-        self._child_name = child_name
         self._attr_name = f"{child_name} Bedtime"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_bedtime"
         self._attr_entity_category = EntityCategory.CONFIG
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._child_id)},
-            name=f"{self._child_name} (Family Link)",
-            manufacturer="Google",
-            model="Family Link Account",
-        )
 
     @property
     def is_on(self) -> bool:
@@ -333,22 +282,14 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
         )
         if pending_state is not None:
             return pending_state
-
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    today = child_data.get("bedtime_enabled_today")
-                    if today is not None:
-                        return today
-                    weekly = child_data.get("bedtime_enabled")
-                    if weekly is not None:
-                        return weekly
+        child_data = self._get_child_data() or {}
+        today = child_data.get("bedtime_enabled_today")
+        if today is not None:
+            return today
+        weekly = child_data.get("bedtime_enabled")
+        if weekly is not None:
+            return weekly
         return False
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
 
     @property
     def icon(self) -> str:
@@ -408,7 +349,7 @@ class FamilyLinkBedtimeSwitch(CoordinatorEntity, SwitchEntity):
             await self.coordinator.async_request_refresh()
 
 
-class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
+class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of school time (evening limit) control as a switch."""
 
     def __init__(
@@ -418,23 +359,10 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
         child_name: str,
     ) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator)
-
-        self._child_id = child_id
-        self._child_name = child_name
+        super().__init__(coordinator, child_id, child_name)
         self._attr_name = f"{child_name} School Time"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_school_time"
         self._attr_entity_category = EntityCategory.CONFIG
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._child_id)},
-            name=f"{self._child_name} (Family Link)",
-            manufacturer="Google",
-            model="Family Link Account",
-        )
 
     @property
     def is_on(self) -> bool:
@@ -451,22 +379,14 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
         )
         if pending_state is not None:
             return pending_state
-
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    today = child_data.get("school_time_enabled_today")
-                    if today is not None:
-                        return today
-                    weekly = child_data.get("school_time_enabled")
-                    if weekly is not None:
-                        return weekly
+        child_data = self._get_child_data() or {}
+        today = child_data.get("school_time_enabled_today")
+        if today is not None:
+            return today
+        weekly = child_data.get("school_time_enabled")
+        if weekly is not None:
+            return weekly
         return False
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
 
     @property
     def icon(self) -> str:
@@ -528,7 +448,7 @@ class FamilyLinkSchoolTimeSwitch(CoordinatorEntity, SwitchEntity):
             await self.coordinator.async_request_refresh()
 
 
-class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
+class FamilyLinkDailyLimitSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of daily limit control as a switch."""
 
     def __init__(
@@ -538,23 +458,11 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
         child_name: str,
     ) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, child_id, child_name)
 
-        self._child_id = child_id
-        self._child_name = child_name
         self._attr_name = f"{child_name} Daily Limit"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_daily_limit"
         self._attr_entity_category = EntityCategory.CONFIG
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device information."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._child_id)},
-            name=f"{self._child_name} (Family Link)",
-            manufacturer="Google",
-            model="Family Link Account",
-        )
 
     @property
     def is_on(self) -> bool:
@@ -567,19 +475,12 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
             return pending_state
 
         # Otherwise use actual state from API (read from time limit configuration)
-        if self.coordinator.data and "children_data" in self.coordinator.data:
-            for child_data in self.coordinator.data["children_data"]:
-                if child_data["child_id"] == self._child_id:
-                    daily_limit_enabled = child_data.get("daily_limit_enabled")
-                    if daily_limit_enabled is not None:
-                        return daily_limit_enabled
+        child_data = self._get_child_data() or {}
+        daily_limit_enabled = child_data.get("daily_limit_enabled")
+        if daily_limit_enabled is not None:
+            return daily_limit_enabled
         # Default to False if unknown
         return False
-
-    @property
-    def available(self) -> bool:
-        """Return True if entity is available."""
-        return self.coordinator.last_update_success
 
     @property
     def icon(self) -> str:
@@ -641,7 +542,7 @@ class FamilyLinkDailyLimitSwitch(CoordinatorEntity, SwitchEntity):
             await self.coordinator.async_request_refresh()
 
 
-class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
+class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Master Switch for controlling and enforcing Focus Mode."""
 
     def __init__(
@@ -651,24 +552,12 @@ class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
         child_name: str,
     ) -> None:
         """Initialize the switch entity."""
-        super().__init__(coordinator)
-        self._child_id = child_id
-        self._child_name = child_name
+        super().__init__(coordinator, child_id, child_name)
 
         self._attr_name = f"{self._child_name} Focus Mode Master"
         self._attr_unique_id = f"familylink_focus_mode_master_{self._child_id}"
         self._attr_icon = "mdi:center-focus-strong"
         self._attr_entity_category = EntityCategory.CONFIG
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Attach this entity directly to the Child Account Device."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._child_id)},
-            name=f"{self._child_name} (Family Link)",
-            manufacturer="Google",
-            model="Family Link Account",
-        )
 
     @property
     def is_on(self) -> bool:
@@ -711,9 +600,12 @@ class FamilyLinkFocusSwitch(CoordinatorEntity, SwitchEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose hidden details to the Home Assistant UI."""
+        attributes = dict(super().extra_state_attributes or {})
         focus_data = self.coordinator.data.get("focus_mode", {}).get(self._child_id, {})
-        return {
+        additional_attributes = {
             "parental_lock": focus_data.get("parental_lock", False),
             "locked_by": "Parent" if focus_data.get("parental_lock") else "Child",
             "end_time": focus_data.get("end_time"),
         }
+        attributes.update(additional_attributes)
+        return attributes
