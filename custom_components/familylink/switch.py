@@ -9,27 +9,21 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.helpers import device_registry as dr
 
 from .const import (
-    ATTR_DEVICE_ID,
-    ATTR_DEVICE_NAME,
     ATTR_DEVICE_TYPE,
     ATTR_LAST_SEEN,
     ATTR_LOCKED,
     DEVICE_LOCK_ACTION,
     DEVICE_UNLOCK_ACTION,
     DOMAIN,
-    INTEGRATION_NAME,
     LOGGER_NAME,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
-
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 

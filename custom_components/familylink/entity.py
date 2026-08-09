@@ -1,9 +1,11 @@
 """Base entity classes for Google Family Link integration."""
 
+from typing import Any
+
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from typing import Any
+
 from .const import DOMAIN
 from .coordinator import FamilyLinkDataUpdateCoordinator
 
@@ -86,7 +88,6 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         parent_device = device_registry.async_get_device(
             identifiers={(DOMAIN, self._child_id)}
         )
-
         if parent_device:
             device_info["via_device_id"] = parent_device.id
         return device_info

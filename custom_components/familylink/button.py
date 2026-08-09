@@ -2,22 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
-from .entity import FamilyLinkDeviceEntity, FamilyLinkAccountEntity
+from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -43,9 +41,6 @@ async def async_setup_entry(
         )
         return
 
-    # Get device registry
-    device_registry = dr.async_get(hass)
-
     # Create button entities for each device of each child
     for child_data in coordinator.data.get("children_data", []):
         child_id = child_data["child_id"]
@@ -53,14 +48,6 @@ async def async_setup_entry(
 
         _LOGGER.debug("Creating time bonus buttons for %s's devices", child_name)
 
-        # Ensure parent device (child account) exists in device registry
-        device_registry.async_get_or_create(
-            config_entry_id=entry.entry_id,
-            identifiers={(DOMAIN, child_id)},
-            name=f"{child_name} (Family Link)",
-            manufacturer="Google",
-            model="Family Link Account",
-        )
         entities.append(FamilyLinkFocusButton(coordinator, child_id, child_name))
 
         for device in child_data.get("devices", []):
