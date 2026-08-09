@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from .logging_config import setup_logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -30,7 +31,7 @@ PLATFORMS: list[Platform] = [
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Google Family Link from a config entry."""
     _LOGGER.debug("Setting up Family Link integration")
-
+    setup_logging()
     try:
         # Create coordinator for data updates
         coordinator = FamilyLinkDataUpdateCoordinator(hass, entry)

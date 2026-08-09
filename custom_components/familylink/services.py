@@ -499,12 +499,16 @@ async def handle_unblock_app(call: ServiceCall) -> None:
         else:
             child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
 
-        success = await coordinator.client.async_unblock_app(app_names=app_list, child_id=child_id)
+        success = await coordinator.client.async_unblock_app(
+            app_names=app_list, child_id=child_id
+        )
 
         await coordinator.async_request_refresh()
 
         if not success:
-            _LOGGER.error("Problem unblocking apps",)
+            _LOGGER.error(
+                "Problem unblocking apps",
+            )
     except Exception as err:
         _LOGGER.error("Error unblocking app: %s", err)
         raise
@@ -917,7 +921,7 @@ async def handle_ring_device(call: ServiceCall) -> None:
     _LOGGER.info(f"Service called: ring_device for device {device_id}")
 
     try:
-        success = await coordinator.client.async_ring_device(
+        success = await coordinator.client.device_manager.async_ring_device(
             device_id=g_device_id,
             child_id=child_id,
         )
@@ -935,15 +939,13 @@ async def handle_dev_test(call: ServiceCall) -> None:
     child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
 
-
     apps_data = await coordinator.client.async_get_apps_and_usage(child_id)
     all_apps = apps_data.get("apps", [])
 
     pkg_list = [app.get("packageName") for app in all_apps if app.get("packageName")]
-    await coordinator.client.async_unblock_app(pkg_list,child_id)
+    await coordinator.client.async_unblock_app(pkg_list, child_id)
 
-
-    #_LOGGER.info(focus_mode_data)
+    # _LOGGER.info(focus_mode_data)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
