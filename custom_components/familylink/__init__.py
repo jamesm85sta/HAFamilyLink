@@ -19,19 +19,19 @@ from .services import async_setup_services, async_unload_services
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 PLATFORMS: list[Platform] = [
-    Platform.BINARY_SENSOR,
-    Platform.BUTTON,
-    Platform.DEVICE_TRACKER,
-    Platform.SENSOR,
-    Platform.SWITCH,
-    Platform.TIME,
+    # Platform.BINARY_SENSOR,
+    # Platform.BUTTON,
+    # Platform.DEVICE_TRACKER,
+    # Platform.SENSOR,
+    # Platform.SWITCH,
+    # Platform.TIME,
 ]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Google Family Link from a config entry."""
     _LOGGER.debug("Setting up Family Link integration")
-    setup_logging()
+    # setup_logging()
     try:
         # Create coordinator for data updates
         coordinator = FamilyLinkDataUpdateCoordinator(hass, entry)
@@ -53,9 +53,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     model="Family Link Account",
                 )
 
-        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         await async_setup_services(hass, coordinator)
-        await coordinator.client.async_restore_focus_timers()
+        # await coordinator.client.focus_time_manager.async_restore_focus_timers()
 
         # Add options update listener
         entry.async_on_unload(entry.add_update_listener(async_options_updated))

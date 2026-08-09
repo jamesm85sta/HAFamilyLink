@@ -1,24 +1,91 @@
 import base64
+import logging
 import re
 from typing import Any
-import logging
+
 from homeassistant.util import dt as dt_util
 
-
-from ..const import DOMAIN
 from .const import BASE_URL
-
-from custom_components.familylink.schedules import (
-    parse_window_schedule_items,
-    SCHOOL_TIME_CODE_PREFIX,
-    BEDTIME_CODE_PREFIX,
-)
-
-from custom_components.familylink.const import (
-    LOGGER_NAME,
-)
+from custom_components.familylink.const import LOGGER_NAME
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import HomeAssistant
+from custom_components.familylink.const import DOMAIN
+from homeassistant.helpers import device_registry as dr
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
+
+# --- API Constants ---
+# Type Flags
+TYPE_BEDTIME = 1
+TYPE_SCHOOLTIME = 2
+
+# State Flags
+STATE_ON = 2
+STATE_OFF = 1
+
+# Override Flags
+OVERRIDE_TYPE = 9
+OVERRIDE_TYPE_BONUS = 10
+
+ACTIVE_LIMIT_INDEX_THRESHOLD = 10
+EPOCH_MS_HEURISTIC_THRESHOLD = 1_000_000_000_000
+
+
+def extract_ids_from_device(
+    hass: HomeAssistant, ha_device_id: str, require_device_id: bool = True
+):
+    """Extract google_device_id and child_id from entity attributes.
+
+    Args:
+            hass: Home Assistant instance
+            ha_device_id: A device id from home assistant NOT the google device id,
+            require_device_id: If True, raises error if device_id not found False if you only need the child id.
+
+    Returns:
+            Tuple of (device_id, child_id) - either or both may be None
+
+    Raises:#TODO
+    """
+
+    if not ha_device_id:
+        raise ServiceValidationError("Please select a device.")
+
+    # 2. Look up the device in the Home Assistant Device Registry
+    dev_reg = dr.async_get(hass)
+    device_entry = dev_reg.async_get(ha_device_id)
+    if not device_entry:
+        raise ServiceValidationError("Selected device not found in the registry.")
+
+    # 3. Extract the Google device_id and child_id from the hidden identifiers
+    google_device_id = None
+    child_id = None
+    for identifier in device_entry.identifiers:
+        if identifier[0] == DOMAIN:
+            _LOGGER.info(identifier)
+            parts = identifier[1].split("_", 1)
+            if len(parts) == 2:
+                child_id, google_device_id = parts
+            elif len(parts) == 1:
+                child_id = parts[0]
+            break
+    if not child_id:
+        raise ServiceValidationError(
+            f"Could not extract a Family Link Child ID from device '{device_entry.name}'. "
+            "Is it a valid Family Link device?"
+        )
+
+    if require_device_id and not google_device_id:
+        raise ServiceValidationError(
+            f"The selected device '{device_entry.name}' is an account-level device - probably a child."
+            "This specific service requires you to select a physical device (e.g., a phone or tablet)."
+        )
+    return child_id, google_device_id
+
+
+def people_url(account_id: str, suffix: str) -> str:
+    """Build a /people/{account_id}/... URL with a validated account ID."""
+    validate_id(account_id, "account_id")
+    return f"{BASE_URL}/people/{account_id}/{suffix}"
 
 
 def validate_id(value: str, name: str = "ID") -> str:
@@ -29,16 +96,10 @@ def validate_id(value: str, name: str = "ID") -> str:
 
 
 def slot_id_rule_type(slot_id: str) -> int | None:
-    """Decode the rule type from a base64 protobuf slot id.
-
-    Ids look like "CAEQAQ" (bedtime) or "CAMQASIk..." (school time, with an
-    embedded UUID). Both decode to {field1: <rule type>, field2: <day>, ...};
-    field 1 is what tells the two apart. Returns None if the id doesn't
-    decode to the expected shape.
-    """
+    """Decode the rule type from a base64 protobuf slot id."""
     try:
         raw = base64.urlsafe_b64decode(slot_id + "=" * (-len(slot_id) % 4))
-    except ValueError, TypeError:
+    except (ValueError, TypeError):  # BUG FIX: Modern tuple syntax for exceptions
         return None
     # Expect field 1, varint (tag byte 0x08) as the first field.
     if len(raw) < 2 or raw[0] != 0x08:
@@ -47,19 +108,7 @@ def slot_id_rule_type(slot_id: str) -> int | None:
 
 
 def is_bedtime_slot_row(row: Any, day: int) -> bool:
-    """Return true for a weekly BEDTIME row of `day`.
-
-    The same response carries three row kinds, and an id-prefix or
-    first-match test cannot separate them:
-
-        bedtime	  ["CAEQAQ", 1, 2, [2,0], [7,0], ...]	type 1, window
-        school time  ["CAMQASIk…", 1, 2, [8,0], [15,0], …]  type 3, SAME shape
-        daily limit  ["CAEQAQ", 1, 2, 480, ...]			 same id, minutes
-
-    Bedtime and school-time rows live in one list, so only the decoded rule
-    type distinguishes them; the daily-limit row reuses the bedtime id, so
-    the [h, m] window shape is what excludes it.
-    """
+    """Return true for a weekly BEDTIME row of `day`."""
     UUID_RE = re.compile(
         r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
         re.IGNORECASE,
@@ -87,243 +136,48 @@ def is_bedtime_slot_row(row: Any, day: int) -> bool:
     return _is_hm(row[3]) and _is_hm(row[4])
 
 
-def parse_schedules(data: list, today_day_code: str):
-    # Parse bedtime and schooltime schedules
-    bedtime_schedule = []
-    school_time_schedule = []
+def parse_schedules(data: list) -> dict:
+    """Parses Google Family Link schedule configurations from the raw API response."""
 
-    # The response structure after unwrapping is:
-    # data = [bedtime_config, daily_limit_config, history, None, [1], [current_states]]
-    # Index 0: bedtime schedules
-    # Index 1: daily limit + school time schedules
-    # Index -1 (5): current states (revisions for bedtime/schooltime)
+    # 1. Get revisions first so we have the Rule IDs to map schedules against
+    (bedtime_enabled, bedtime_rule_id, school_time_enabled, schooltime_rule_id) = (
+        _extract_revisions(data)
+    )
 
-    # Extract bedtime AND school time schedules.
-    #
-    # Both live in the SAME flat list at data[0][1], distinguished by
-    # the opaque code prefix on each item (CAEQ* = bedtime window,
-    # CAMQ* = school time window). The real (live, un-anonymized)
-    # response confirms data[0] is:
-    #   [stateFlag, [ <flat list of schedule items> ], ts, ts, 1]
-    # so data[0][0] is the INTEGER stateFlag (2=ON/1=OFF), NOT a
-    # nested list. The previous code expected data[0][0] to be a list
-    # and required `isinstance(data[0][0], list)`, which was always
-    # False here — so neither schedule was ever parsed (issue #113).
-    #
-    # data[1] is the daily-limit-MINUTES config — it does NOT contain
-    # CAMQ school-time windows, so the old school-time branch reading
-    # data[1][0][2] also found 0 schedules.
-    #
-    # Row shapes and the prefix contract live in schedules.py.
-    if isinstance(data, list) and len(data) > 0 and isinstance(data[0], list):
-        bedtime_config = data[0]
-        # schedules are the flat list at index 1
-        if len(bedtime_config) > 1:
-            bedtime_schedule = parse_window_schedule_items(
-                bedtime_config[1],
-                BEDTIME_CODE_PREFIX,
-            )
-            school_time_schedule = parse_window_schedule_items(
-                bedtime_config[1],
-                SCHOOL_TIME_CODE_PREFIX,
-            )
+    # 2. Extract schedules using the Rule IDs we just found
+    bedtime_schedule, school_time_schedule = _extract_schedules(
+        data, bedtime_rule_id, schooltime_rule_id
+    )
 
-    # Parse revisions to get ON/OFF state and rule IDs
-    # Revisions are in the last element of data, containing items with format:
-    # ["uuid", type_flag, state_flag, [timestamp, nanos]]
-    # type_flag: 1=bedtime, 2=schooltime
-    # state_flag: 2=ON, 1=OFF
-    # NOTE: Revisions have EXACTLY 4 elements (schedules have 7+)
-    bedtime_enabled = False
-    school_time_enabled = False
-    bedtime_rule_id = None
-    schooltime_rule_id = None
+    # 3. Process overrides for today
+    today_weekday = dt_util.now().isoweekday()
+    today_slot_id = None
 
-    # Look for revisions in the last element of data
-    revisions_found = False
-    if isinstance(data, list) and len(data) > 0:
-        _LOGGER.debug("[REVISION DEBUG] Data array has %d elements", len(data))
-        # Search backwards from the end to find revision list
-        for idx in range(len(data) - 1, -1, -1):
-            element = data[idx]
-            _LOGGER.debug(
-                "[REVISION DEBUG] Checking data[%s], type=%s, is_list=%s",
-                idx,
-                type(element),
-                isinstance(element, list),
-            )
-            if not isinstance(element, list):
-                continue
+    # Grab the dynamic UUID for today's slot from the parsed schedule
+    for slot in bedtime_schedule:
+        if slot.get("day") == today_weekday:
+            today_slot_id = slot.get("slot_id")
+            break
 
-            _LOGGER.debug(
-                "[REVISION DEBUG] data[%s] is a list with %d items",
-                idx,
-                len(element),
-            )
+    bedtime_enabled_today = _get_today_bedtime_override(
+        data, today_slot_id, default_enabled=bedtime_enabled
+    )
 
-            # Filter to only revision items (exactly 4 elements with timestamp list at end)
-            # This excludes schedule items which have 7+ elements
-            revision_candidates = [
-                item
-                for item in element
-                if isinstance(item, list)
-                and len(item) == 4
-                and isinstance(item[3], list)
-            ]
+    _LOGGER.info(
+        "Time limit rules: bedtime_enabled=%s (rule_id=%s, %d schedules), "
+        "bedtime_enabled_today=%s, school_time_enabled=%s (rule_id=%s, %d schedules)",
+        bedtime_enabled,
+        bedtime_rule_id,
+        len(bedtime_schedule),
+        bedtime_enabled_today,
+        school_time_enabled,
+        schooltime_rule_id,
+        len(school_time_schedule),
+    )
 
-            _LOGGER.debug(
-                "[REVISION DEBUG] Found %d candidates at index %s",
-                len(revision_candidates),
-                idx,
-            )
-            if len(revision_candidates) > 0:
-                _LOGGER.debug("[REVISION DEBUG] Candidates: %s", revision_candidates)
-
-            # Check if these look like valid revisions
-            if len(revision_candidates) > 0:
-                valid_revisions = [
-                    item
-                    for item in revision_candidates
-                    if (
-                        isinstance(item[0], str)
-                        and len(item[0]) > 30  # UUID
-                        and isinstance(item[1], int)
-                        and item[1] in [1, 2]  # type_flag
-                        and isinstance(item[2], int)
-                        and item[2] in [1, 2]
-                    )  # state_flag
-                ]
-
-                _LOGGER.debug(
-                    "[REVISION DEBUG] %d valid revisions after validation",
-                    len(valid_revisions),
-                )
-                if len(valid_revisions) > 0:
-                    _LOGGER.debug(
-                        "Found %d revision entries at index %s",
-                        len(valid_revisions),
-                        idx,
-                    )
-                    for revision in valid_revisions:
-                        rule_id = revision[0]
-                        type_flag = revision[1]
-                        state_flag = revision[2]
-
-                        if type_flag == 1:  # downtime/bedtime
-                            bedtime_enabled = state_flag == 2
-                            bedtime_rule_id = rule_id
-                            _LOGGER.debug(
-                                "Found bedtime revision: rule_id=%s, type=%s, state=%s, enabled=%s",
-                                rule_id,
-                                type_flag,
-                                state_flag,
-                                bedtime_enabled,
-                            )
-                            revisions_found = True
-                        elif type_flag == 2:  # schooltime
-                            school_time_enabled = state_flag == 2
-                            schooltime_rule_id = rule_id
-                            _LOGGER.debug(
-                                "Found schooltime revision: rule_id=%s, type=%s, state=%s, enabled=%s",
-                                rule_id,
-                                type_flag,
-                                state_flag,
-                                school_time_enabled,
-                            )
-                            revisions_found = True
-                    break
-
-    if not revisions_found:
-        _LOGGER.debug("No revision data found in response")
-
-    # Today-effective bedtime state (issue #113).
-    #
-    # The weekly revision above is NOT what's applied on the child
-    # device when a "Only today" override has been posted. The web app
-    # pairs every weekly toggle with a per-day type-9 override, and that
-    # override is what actually arbitrates today. It lives in this same
-    # timeLimit response as an item whose [2] == 9 and whose payload is
-    # [action, [startH,startM], [endH,endM], "CAEQxx"] (action 2=ON,
-    # 1=OFF; the trailing CAEQ* string is the day_code). This is exactly
-    # the structure we POST in async_set_bedtime / the bedtime override
-    # helpers — here we read it back so the switch reflects Google's
-    # applied state instead of the weekly-only revision.
-    #
-    # Default to the weekly value; override only when an override for
-    # TODAY's day_code is present.
-    #
-    # IMPORTANT: Google does NOT replace overrides keyed by day_code —
-    # it APPENDS. The response can therefore carry several type-9
-    # overrides for the same day with conflicting actions, in no
-    # particular order (verified live: same CAEQBQ day with action 2,
-    # 1, 1, 2 at increasing timestamps). The effective one is the
-    # MOST RECENT, identified by the override's own timestamp at
-    # item[1] (epoch ms string) — NOT the last in iteration order.
-    # Picking by list position silently read a stale override and
-    # made the switch ignore a fresh "Only today" toggle.
-    bedtime_enabled_today = bedtime_enabled
-
-    if today_day_code and isinstance(data, list):
-        latest_ts = -1
-        latest_action = None
-        for element in data:
-            if not isinstance(element, list):
-                continue
-            for item in element:
-                # Bedtime override: [uuid, ts, 9, ..., [action,[h,m],[h,m],code]]
-                if not (isinstance(item, list) and len(item) > 2 and item[2] == 9):
-                    continue
-                override_payload = next(
-                    (
-                        p
-                        for p in item
-                        if isinstance(p, list)
-                        and len(p) == 4
-                        and isinstance(p[3], str)
-                        and p[3].startswith("CAEQ")
-                    ),
-                    None,
-                )
-                if override_payload is None:
-                    continue
-                action = override_payload[0]
-                code = override_payload[3]
-                if code != today_day_code or action not in (1, 2):
-                    continue
-                # Override timestamp at item[1] (epoch ms as string).
-                try:
-                    ts = int(item[1]) if len(item) > 1 else -1
-                except ValueError, TypeError:
-                    ts = -1
-                if ts >= latest_ts:
-                    latest_ts = ts
-                    latest_action = action
-        if latest_action is not None:
-            bedtime_enabled_today = latest_action == 2
-            _LOGGER.debug(
-                "Most recent bedtime override for today (day_code=%s, ts=%s): action=%s -> bedtime_enabled_today=%s (weekly was %s)",
-                today_day_code,
-                latest_ts,
-                latest_action,
-                bedtime_enabled_today,
-                bedtime_enabled,
-            )
-        _LOGGER.info(
-            "Time limit rules: bedtime_enabled=%s (rule_id=%s, %d schedules), bedtime_enabled_today=%s, school_time_enabled=%s (rule_id=%s, %d schedules)",
-            bedtime_enabled,
-            bedtime_rule_id,
-            len(bedtime_schedule),
-            bedtime_enabled_today,
-            school_time_enabled,
-            schooltime_rule_id,
-            len(school_time_schedule),
-        )
     return {
         "bedtime_enabled": bedtime_enabled,
         "school_time_enabled": school_time_enabled,
-        # Effective state for today, after applying the per-day type-9
-        # override if one exists for today (issue #113). Falls back to
-        # the weekly value when no override is posted for today.
         "bedtime_enabled_today": bedtime_enabled_today,
         "bedtime_schedule": bedtime_schedule,
         "school_time_schedule": school_time_schedule,
@@ -332,9 +186,158 @@ def parse_schedules(data: list, today_day_code: str):
     }
 
 
-@staticmethod
+########### PARSING SCHEDULE HELPERS #############
+
+
+def _extract_schedules(
+    data: list, bedtime_rule_id: str | None, schooltime_rule_id: str | None
+) -> tuple[list, list]:
+    """Extracts bedtime and schooltime schedule windows using parent rule IDs."""
+    bedtime_schedule = []
+    school_time_schedule = []
+
+    if not data or not isinstance(data, list) or not isinstance(data[0], list):
+        return bedtime_schedule, school_time_schedule
+
+    bedtime_config = data[0]
+    if len(bedtime_config) > 1 and isinstance(bedtime_config[1], list):
+        for item in bedtime_config[1]:
+            if not isinstance(item, list) or len(item) < 8:
+                continue
+
+            slot_id = item[0]
+            day = item[1]
+            state_flag = item[2]
+            start_hm = item[3]
+            end_hm = item[4]
+            parent_rule_id = item[7]
+
+            schedule_dict = {
+                "day": day,
+                "enabled": state_flag == STATE_ON,
+                "start": start_hm,
+                "end": end_hm,
+                "state_flag": state_flag,
+                "slot_id": slot_id,
+            }
+
+            # Check for Bedtime (Fallback Prefix OR matching Rule ID)
+            if (
+                isinstance(slot_id, str) and slot_id.startswith("CAEQ")
+            ) or parent_rule_id == bedtime_rule_id:
+                bedtime_schedule.append(schedule_dict)
+            # Check for School Time (Fallback Prefix OR matching Rule ID)
+            elif (
+                isinstance(slot_id, str) and slot_id.startswith("CAMQ")
+            ) or parent_rule_id == schooltime_rule_id:
+                school_time_schedule.append(schedule_dict)
+
+    return bedtime_schedule, school_time_schedule
+
+
+def _extract_revisions(data: list) -> tuple[bool, str | None, bool, str | None]:
+    """Scans backwards to find the current ON/OFF state and rule IDs."""
+    bedtime_enabled = False
+    school_time_enabled = False
+    bedtime_rule_id = None
+    schooltime_rule_id = None
+
+    if not data or not isinstance(data, list):
+        return False, None, False, None
+
+    # Search backwards from the end to find the revision list
+    for element in reversed(data):
+        if not isinstance(element, list):
+            continue
+
+        for item in element:
+            # Valid revision: ["uuid", type_flag, state_flag, [timestamp, nanos]]
+            if not isinstance(item, list) or len(item) != 4:
+                continue
+
+            rule_id, type_flag, state_flag, timestamp_data = item
+
+            # Validate field types and constraints
+            if not (isinstance(rule_id, str) and len(rule_id) > 30):
+                continue
+            if type_flag not in (TYPE_BEDTIME, TYPE_SCHOOLTIME):
+                continue
+            if state_flag not in (STATE_OFF, STATE_ON):
+                continue
+            if not isinstance(timestamp_data, list):
+                continue
+
+            is_enabled = state_flag == STATE_ON
+
+            if type_flag == TYPE_BEDTIME:
+                bedtime_enabled = is_enabled
+                bedtime_rule_id = rule_id
+            elif type_flag == TYPE_SCHOOLTIME:
+                school_time_enabled = is_enabled
+                schooltime_rule_id = rule_id
+
+        # If we successfully found revision items in this element, stop searching
+        if bedtime_rule_id or schooltime_rule_id:
+            break
+
+    return bedtime_enabled, bedtime_rule_id, school_time_enabled, schooltime_rule_id
+
+
+def _get_today_bedtime_override(
+    data: list, today_slot_id: str | None, default_enabled: bool
+) -> bool:
+    """Finds the most recently applied per-day override (if any) for today."""
+    if not isinstance(data, list):
+        return default_enabled
+
+    latest_ts = -1
+    latest_action = None
+
+    for element in data:
+        if not isinstance(element, list):
+            continue
+
+        for item in element:
+            # Bedtime override: [uuid, ts, 9, ..., [action, [h,m], [h,m], code_or_uuid]]
+            if not isinstance(item, list) or len(item) < 3 or item[2] != OVERRIDE_TYPE:
+                continue
+
+            # Safely extract timestamp
+            try:
+                ts = int(item[1]) if len(item) > 1 else -1
+            except (ValueError, TypeError):
+                ts = -1
+
+            # Locate the payload chunk containing the action and slot code
+            for payload in item:
+                if (
+                    isinstance(payload, list)
+                    and len(payload) == 4
+                    and isinstance(payload[3], str)
+                ):
+                    action, _start, _end, code = payload
+
+                    # Match against the old CAEQ day code OR the new UUID slot ID
+                    if code in (today_slot_id) and action in (
+                        STATE_OFF,
+                        STATE_ON,
+                    ):
+                        if ts >= latest_ts:
+                            latest_ts = ts
+                            latest_action = action
+                    break  # Found the payload structure, move to next item
+
+    if latest_action is not None:
+        return latest_action == STATE_ON
+
+    return default_enabled
+
+
+########### END PARSING SCHEDULE HELPERS #############
+
+
 def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any]:
-    # Initialize device data
+    """Parses Google Family Link device time limits and current usage."""
     device_info = {
         "total_allowed_minutes": 0,
         "used_minutes": 0,
@@ -351,355 +354,217 @@ def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any
         "schooltime_enabled_today": False,
     }
 
-    # Parse bonus override (device_data[0] if it exists and type == 10)
-    # Structure: [override_id, timestamp, type, device_id, ..., [[duration_seconds]]]
-    if device_data[0] and isinstance(device_data[0], list) and len(device_data[0]) > 13:
-        override_type = device_data[0][2] if len(device_data[0]) > 2 else None
-        if override_type == 10:  # Type 10 = time bonus
-            override_id = device_data[0][0]
-            override_device_id = device_data[0][3]
+    if not device_data:
+        return device_info
 
-            # Parse bonus duration from position [13][0][0] (seconds string)
-            if (
-                len(device_data[0]) > 13
-                and isinstance(device_data[0][13], list)
-                and len(device_data[0][13]) > 0
-                and isinstance(device_data[0][13][0], list)
-                and len(device_data[0][13][0]) > 0
-            ):
-                bonus_seconds_str = device_data[0][13][0][0]
-                if isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit():
-                    bonus_seconds = int(bonus_seconds_str)
-                    bonus_minutes_from_override = bonus_seconds // 60
+    # 1. Parse Overrides and Used Time
+    bonus_id, bonus_mins = _extract_bonus_time(device_data)
+    device_info["bonus_override_id"] = bonus_id
+    device_info["bonus_minutes"] = bonus_mins
+    device_info["used_minutes"] = _extract_used_minutes(device_data)
 
-                    device_info["bonus_override_id"] = override_id
-                    # Store bonus minutes from override
-                    device_info["bonus_minutes"] = bonus_minutes_from_override
-                    _LOGGER.debug(
-                        "Device %s: Found bonus override - id=%s, duration=%smin (%ss)",
-                        override_device_id,
-                        override_id,
-                        bonus_minutes_from_override,
-                        bonus_seconds,
-                    )
+    # 2. Setup loop requirements
+    now = dt_util.now()
+    current_day = now.isoweekday()
 
-    # Parse time data from positions 19-20
-    # Position 19: appears to contain remaining time when bonus is active
-    # Position 20: used time on daily_limit (ms string)
-    if len(device_data) > 20:
-        # Log position 19 for debugging
-        if isinstance(device_data[19], str) and device_data[19].isdigit():
-            pos19_ms = int(device_data[19])
-            pos19_mins = pos19_ms // 60000
-            _LOGGER.debug(
-                "Device %s: Position 19 contains %s minutes (%s ms) - override_id=%s",
-                device_id,
-                pos19_mins,
-                pos19_ms,
-                device_info.get("bonus_override_id"),
-            )
-
-        # Parse used time from position 20
-        if isinstance(device_data[20], str) and device_data[20].isdigit():
-            used_ms = int(device_data[20])
-            device_info["used_minutes"] = used_ms // 60000
-            _LOGGER.debug(
-                "Device %s: Used time = %s minutes (%s ms)",
-                device_id,
-                device_info["used_minutes"],
-                used_ms,
-            )
-
-    # Parse windows and CAEQBg/CAMQ tuples
-    # Look for bedtime window (indices vary, usually around 3-10)
-    # Look for schooltime window
-    # Look for CAEQBg (daily limit) tuple
-    # Format: ["CAEQBg", day, stateFlag, minutes_or_hours, ...]
-    _LOGGER.debug(
-        "Device %s: device_data has %d elements",
-        device_id,
-        len(device_data),
-    )
-    _LOGGER.debug(
-        "Device %s: First 10 elements (types): %s",
-        device_id,
-        [type(x).__name__ for x in device_data[:10]],
-    )
-
-    # Get current day of week (1=Monday, 7=Sunday)
-    current_day = dt_util.now().isoweekday()
-    _LOGGER.debug("Device %s: Current day of week: %s", device_id, current_day)
-
+    # 3. Process Windows and Limits
     for idx, item in enumerate(device_data):
-        if isinstance(item, list) and len(item) >= 4:
-            _LOGGER.debug(
-                "Device %s: item[%s] is list with %d elements, first element: %s",
-                device_id,
-                idx,
-                len(item),
-                item[0],
-            )
-            if isinstance(item[0], str):
-                first_elem = item[0]
-                is_caeq = first_elem.startswith("CAEQ")
-                is_camq = first_elem.startswith("CAMQ")
-                is_known_prefix = is_caeq or is_camq
-                is_uuid = len(first_elem) == 36 and first_elem.count("-") == 4
+        if not isinstance(item, list):
+            continue
 
-                if is_uuid:
-                    _LOGGER.debug(
-                        "Device %s: UUID-format identifier detected at index %s: "
-                        "%s (tuple length=%s)",
-                        device_id,
-                        idx,
-                        first_elem,
-                        len(item),
+        item_len = len(item)
+
+        # Fallback Window Format (2 elements: [start_epoch, end_epoch])
+        if item_len == 2:
+            try:
+                start_ms = int(item[0])
+                end_ms = int(item[1])
+
+                if (
+                    start_ms > EPOCH_MS_HEURISTIC_THRESHOLD
+                    and end_ms > EPOCH_MS_HEURISTIC_THRESHOLD
+                ):
+                    window_data = {"start_ms": start_ms, "end_ms": end_ms}
+
+                    if device_info["bedtime_window"] is None:
+                        device_info.update(
+                            {
+                                "bedtime_window": window_data,
+                                "bedtime_active": True,
+                                "bedtime_enabled_today": True,
+                            }
+                        )
+                    elif device_info["schooltime_window"] is None:
+                        device_info.update(
+                            {
+                                "schooltime_window": window_data,
+                                "schooltime_active": True,
+                                "schooltime_enabled_today": True,
+                            }
+                        )
+            except (
+                ValueError,
+                TypeError,
+            ):  # BUG FIX: Modern tuple syntax for exceptions
+                pass
+            continue
+
+        # Standard Window Format Setup (6 or 8 elements)
+        first_elem = item[0] if item_len > 0 else None
+        if not isinstance(first_elem, str):
+            continue
+
+        is_caeq = first_elem.startswith("CAEQ")
+        is_camq = first_elem.startswith("CAMQ")
+        is_uuid = len(first_elem) == 36 and first_elem.count("-") == 4
+
+        if not (is_caeq or is_camq or is_uuid):
+            continue
+
+        # Daily Limits Format (6 elements)
+        if item_len == 6:
+            day = item[1] if item_len > 1 else None
+            state_flag = item[2] if item_len > 2 else None
+            minutes = item[3] if item_len > 3 else None
+
+            if (
+                isinstance(day, int)
+                and isinstance(state_flag, int)
+                and isinstance(minutes, int)
+            ):
+                if day == current_day:
+                    is_active_position = idx < ACTIVE_LIMIT_INDEX_THRESHOLD
+                    is_enabled_flag = state_flag == STATE_ON
+
+                    device_info["daily_limit_enabled"] = (
+                        is_active_position and is_enabled_flag
+                    )
+                    device_info["daily_limit_minutes"] = minutes
+
+        # Time Window Format (8 elements)
+        elif item_len == 8:
+            day = item[1] if item_len > 1 else None
+            state_flag = item[2] if item_len > 2 else None
+            start_time = item[3] if item_len > 3 else None
+            end_time = item[4] if item_len > 4 else None
+
+            if (
+                isinstance(day, int)
+                and day == current_day
+                and isinstance(state_flag, int)
+                and state_flag == STATE_ON
+                and isinstance(start_time, list)
+                and len(start_time) == 2
+                and isinstance(end_time, list)
+                and len(end_time) == 2
+            ):
+                parse_as_bedtime = is_caeq or (
+                    is_uuid and device_info["bedtime_window"] is None
+                )
+                parse_as_schooltime = is_camq or (is_uuid and not parse_as_bedtime)
+
+                if parse_as_bedtime or parse_as_schooltime:
+                    is_active, window_data = _calculate_window_activity(
+                        now, start_time, end_time
                     )
 
-                if is_known_prefix or is_uuid:
-                    if len(item) == 6:
-                        # Daily limit: ["CAEQ*"/UUID, day, stateFlag, minutes, createdMs, updatedMs]
-                        day = item[1] if len(item) > 1 else None
-                        state_flag = item[2] if len(item) > 2 else None
-                        minutes = item[3] if len(item) > 3 else None
-
-                        _LOGGER.debug(
-                            "Device %s: Found daily limit at index %s: "
-                            "id=%s, day=%s, state_flag=%s, minutes=%s",
-                            device_id,
-                            idx,
-                            first_elem,
-                            day,
-                            state_flag,
-                            minutes,
-                        )
-
-                        # Daily limit is ACTIVE only if:
-                        # 1. It's for the CURRENT day
-                        # 2. Index < 10 (active section, not config/historical)
-                        # 3. state_flag == 2 (enabled)
-                        if (
-                            isinstance(day, int)
-                            and isinstance(state_flag, int)
-                            and isinstance(minutes, int)
-                        ):
-                            if day == current_day:
-                                is_active_position = idx < 10
-                                is_enabled_flag = state_flag == 2
-                                daily_enabled = is_active_position and is_enabled_flag
-
-                                device_info["daily_limit_enabled"] = daily_enabled
-                                device_info["daily_limit_minutes"] = minutes
-
-                                _LOGGER.debug(
-                                    "Device %s: CURRENT DAY (%s) daily_limit - index=%s, position_active=%s, state_flag=%s, enabled_flag=%s, FINAL enabled=%s, minutes=%s",
-                                    device_id,
-                                    day,
-                                    idx,
-                                    is_active_position,
-                                    state_flag,
-                                    is_enabled_flag,
-                                    daily_enabled,
-                                    minutes,
-                                )
-                    elif len(item) == 8:
-                        # Time window (8 elements): could be bedtime or schooltime
-                        # For CAEQ prefix -> bedtime
-                        # For CAMQ prefix -> schooltime
-                        # For UUID -> determine by structure: if bedtime not yet set, parse as bedtime; otherwise schooltime
-                        day = item[1] if len(item) > 1 else None
-                        state_flag = item[2] if len(item) > 2 else None
-                        start_time = item[3] if len(item) > 3 else None
-                        end_time = item[4] if len(item) > 4 else None
-
-                        parse_as_bedtime = is_caeq or (
-                            is_uuid and device_info["bedtime_window"] is None
-                        )
-                        parse_as_schooltime = is_camq or (
-                            is_uuid and not parse_as_bedtime
-                        )
-
-                        if parse_as_bedtime:
-                            window_type = "bedtime"
-                        elif parse_as_schooltime:
-                            window_type = "schooltime"
-                        else:
-                            window_type = "unknown"
-
-                        _LOGGER.debug(
-                            "Device %s: %s is %s window (8 elements) - day=%s, state_flag=%s, start=%s, end=%s",
-                            device_id,
-                            first_elem,
-                            window_type,
-                            day,
-                            state_flag,
-                            start_time,
-                            end_time,
-                        )
-
-                        # Parse time window if it's for current day and enabled
-                        if (
-                            isinstance(day, int)
-                            and day == current_day
-                            and isinstance(state_flag, int)
-                            and state_flag == 2
-                            and isinstance(start_time, list)
-                            and len(start_time) == 2
-                            and isinstance(end_time, list)
-                            and len(end_time) == 2
-                        ):
-                            # Convert [HH, MM] to epoch milliseconds for today
-                            now = dt_util.now()
-                            start_hour, start_min = (
-                                start_time[0],
-                                start_time[1],
-                            )
-                            end_hour, end_min = (
-                                end_time[0],
-                                end_time[1],
-                            )
-
-                            # Create datetime objects for start and end
-                            start_dt = now.replace(
-                                hour=start_hour,
-                                minute=start_min,
-                                second=0,
-                                microsecond=0,
-                            )
-                            end_dt = now.replace(
-                                hour=end_hour,
-                                minute=end_min,
-                                second=0,
-                                microsecond=0,
-                            )
-
-                            # If end time is before start time, it crosses midnight (e.g., 20:55 -> 10:00)
-                            if end_hour < start_hour or (
-                                end_hour == start_hour and end_min < start_min
-                            ):
-                                window_active = (now >= start_dt) or (now < end_dt)
-                            else:
-                                window_active = start_dt <= now < end_dt
-
-                            window_data = {
-                                "start_ms": int(start_dt.timestamp() * 1000),
-                                "end_ms": int(end_dt.timestamp() * 1000),
+                    if parse_as_bedtime:
+                        device_info.update(
+                            {
+                                "bedtime_window": window_data,
+                                "bedtime_active": is_active,
+                                "bedtime_enabled_today": True,
                             }
-
-                            if parse_as_bedtime:
-                                device_info["bedtime_window"] = window_data
-                                device_info["bedtime_active"] = window_active
-                                # An enabled bedtime rule exists for today on this
-                                # device — switch must show ON regardless of weekly
-                                # revision (issue #114).
-                                device_info["bedtime_enabled_today"] = True
-
-                                _LOGGER.debug(
-                                    "Device %s: Bedtime window parsed - start=%02d:%02d, end=%02d:%02d, current_time=%s, active=%s",
-                                    device_id,
-                                    start_hour,
-                                    start_min,
-                                    end_hour,
-                                    end_min,
-                                    now.strftime("%H:%M"),
-                                    window_active,
-                                )
-                            elif parse_as_schooltime:
-                                device_info["schooltime_window"] = window_data
-                                device_info["schooltime_active"] = window_active
-                                device_info["schooltime_enabled_today"] = True
-
-                                _LOGGER.debug(
-                                    "Device %s: Schooltime window parsed - start=%02d:%02d, end=%02d:%02d, current_time=%s, active=%s",
-                                    device_id,
-                                    start_hour,
-                                    start_min,
-                                    end_hour,
-                                    end_min,
-                                    now.strftime("%H:%M"),
-                                    window_active,
-                                )
-
-        # Look for window objects (arrays with 2 epoch timestamps)
-        elif isinstance(item, list) and len(item) == 2:
-            if all(isinstance(x, (int, str)) for x in item):
-                try:
-                    start_ms = int(item[0]) if isinstance(item[0], str) else item[0]
-                    end_ms = int(item[1]) if isinstance(item[1], str) else item[1]
-                    # Heuristic: if both are large epoch ms values
-                    if start_ms > 1000000000000 and end_ms > 1000000000000:
-                        # First window = bedtime, second = schooltime (heuristic)
-                        if device_info["bedtime_window"] is None:
-                            device_info["bedtime_window"] = {
-                                "start_ms": start_ms,
-                                "end_ms": end_ms,
+                        )
+                    else:
+                        device_info.update(
+                            {
+                                "schooltime_window": window_data,
+                                "schooltime_active": is_active,
+                                "schooltime_enabled_today": True,
                             }
-                            device_info["bedtime_active"] = True
-                            device_info["bedtime_enabled_today"] = True
-                            _LOGGER.debug(
-                                "Device %s: bedtime window %s-%s",
-                                device_id,
-                                start_ms,
-                                end_ms,
-                            )
-                        elif device_info["schooltime_window"] is None:
-                            device_info["schooltime_window"] = {
-                                "start_ms": start_ms,
-                                "end_ms": end_ms,
-                            }
-                            device_info["schooltime_active"] = True
-                            device_info["schooltime_enabled_today"] = True
-                            _LOGGER.debug(
-                                "Device %s: schooltime window %s-%s",
-                                device_id,
-                                start_ms,
-                                end_ms,
-                            )
-                except ValueError, TypeError:
-                    pass
+                        )
 
-    # Calculate total_allowed_minutes and remaining_minutes
-    # IMPORTANT: Bonus REPLACES normal time, it doesn't add to it!
-    # - If bonus > 0: remaining = bonus only
-    # - If bonus == 0: remaining = max(0, daily_limit - used)
-    # ALSO calculate daily_limit_remaining (without bonus) for Daily Limit Reached sensor
-    if device_info.get("daily_limit_enabled", False):
-        daily_limit_mins = device_info.get("daily_limit_minutes", 0)
-        bonus_mins = device_info.get("bonus_minutes", 0)
-        used_mins = device_info.get("used_minutes", 0)
+    # 4. Calculate Final Allowance Totals
+    if device_info["daily_limit_enabled"]:
+        daily_limit_mins = device_info["daily_limit_minutes"]
+        used_mins = device_info["used_minutes"]
 
         if daily_limit_mins > 0:
-            # ALWAYS calculate daily_limit_remaining (ignoring bonus)
-            # This is used by "Daily Limit Reached" binary sensor
             device_info["daily_limit_remaining"] = max(0, daily_limit_mins - used_mins)
 
             if bonus_mins > 0:
-                # Bonus is active: bonus REPLACES normal time
+                # Bonus REPLACES normal time when active
                 device_info["total_allowed_minutes"] = bonus_mins
                 device_info["remaining_minutes"] = bonus_mins
-                _LOGGER.debug(
-                    "Device %s: BONUS ACTIVE - bonus=%s min (from override), daily_limit=%s min, used=%s min, daily_limit_remaining=%s min",
-                    device_id,
-                    bonus_mins,
-                    daily_limit_mins,
-                    used_mins,
-                    device_info["daily_limit_remaining"],
-                )
             else:
-                # No bonus: use daily_limit - used
+                # Normal behavior
                 device_info["total_allowed_minutes"] = daily_limit_mins
                 device_info["remaining_minutes"] = max(0, daily_limit_mins - used_mins)
-                _LOGGER.debug(
-                    "Device %s: NO BONUS - daily_limit=%s, used=%s, remaining=%s",
-                    device_id,
-                    daily_limit_mins,
-                    used_mins,
-                    device_info["remaining_minutes"],
-                )
+
     return device_info
 
 
-def people_url(account_id: str, suffix: str) -> str:
-    """Build a /people/{account_id}/... URL with a validated account ID."""
-    validate_id(account_id, "account_id")
-    return f"{BASE_URL}/people/{account_id}/{suffix}"
+########### PARSING device_time_limits HELPERS #############
+
+
+def _extract_bonus_time(device_data: list) -> tuple[str | None, int]:
+    """Safely extracts bonus override ID and duration in minutes."""
+    if (
+        not device_data
+        or not isinstance(device_data[0], list)
+        or len(device_data[0]) <= 13
+    ):
+        return None, 0
+
+    override_data = device_data[0]
+    override_type = override_data[2] if len(override_data) > 2 else None
+
+    if override_type != OVERRIDE_TYPE_BONUS:
+        return None, 0
+
+    override_id = override_data[0]
+
+    # Safely extract the deeply nested bonus seconds
+    try:
+        bonus_seconds_str = override_data[13][0][0]
+        if isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit():
+            bonus_minutes = int(bonus_seconds_str) // 60
+            return override_id, bonus_minutes
+    except (IndexError, TypeError, ValueError):
+        pass
+
+    return override_id, 0
+
+
+def _extract_used_minutes(device_data: list) -> int:
+    """Extracts used daily limit time in minutes from index 20."""
+    if len(device_data) > 20:
+        used_ms_str = device_data[20]
+        if isinstance(used_ms_str, str) and used_ms_str.isdigit():
+            return int(used_ms_str) // 60_000
+    return 0
+
+
+def _calculate_window_activity(
+    now, start_time: list, end_time: list
+) -> tuple[bool, dict]:
+    """Calculates if a time window is currently active and generates the epoch data."""
+    start_hour, start_min = start_time[0], start_time[1]
+    end_hour, end_min = end_time[0], end_time[1]
+
+    start_dt = now.replace(hour=start_hour, minute=start_min, second=0, microsecond=0)
+    end_dt = now.replace(hour=end_hour, minute=end_min, second=0, microsecond=0)
+
+    # If end time is before start time, it crosses midnight (e.g., 20:55 -> 10:00)
+    if end_hour < start_hour or (end_hour == start_hour and end_min < start_min):
+        is_active = (now >= start_dt) or (now < end_dt)
+    else:
+        is_active = start_dt <= now < end_dt
+
+    window_data = {
+        "start_ms": int(start_dt.timestamp() * 1000),
+        "end_ms": int(end_dt.timestamp() * 1000),
+    }
+
+    return is_active, window_data

@@ -18,18 +18,8 @@ if TYPE_CHECKING:
     from ..FamilyLinkHTTPClient import FamilyLinkHTTPClient
     from ..FamilyManager import FamilyManager
 
-from custom_components.familylink.schedules import (
-    DAY_CODES,
-)
-
 
 class SlotResolver:
-    # Day-of-week → day_code used by Google's batchCreate payloads (bedtime
-    # overrides, daily limit overrides). ISO weekday: 1=Monday … 7=Sunday.
-    # Defined in schedules.py; aliased here so the existing self._DAY_CODES
-    # call sites keep working without a second copy of the table.
-    _DAY_CODES = DAY_CODES
-
     """Manages weekly schedule caching and slot ID lookups."""
 
     _WEEKLY_SLOT_CACHE_TTL = 60  # seconds
@@ -42,8 +32,46 @@ class SlotResolver:
         self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
         self.HTTPclient = http_client
 
-    # Slot-id protobuf field 1 ("rule type"): 1 = bedtime, 3 = school time.
-    _SLOT_TYPE_BEDTIME = 1
+    async def get_daily_limit_uuids(
+        self,
+        account_id: str,
+    ) -> dict[int, str]:
+        """Returns a dictionary of daily limit slot UUIDs."""
+        raw_data = await self._get_weekly_slot_cache(account_id)
+
+        if not raw_data or not isinstance(raw_data, list):
+            return {}
+
+        uuids = {}
+
+        def _search_nested(item: Any):
+            if isinstance(item, list):
+                # Daily limit shape: [uuid (str, len 36), day (1-7), state_flag (int), minutes (int)]
+                if (
+                    len(item) >= 4
+                    and isinstance(item[0], str)
+                    and len(item[0]) == 36
+                    and isinstance(item[1], int)
+                    and 1 <= item[1] <= 7
+                    and isinstance(item[2], int)
+                    and isinstance(item[3], int)
+                ):
+                    uuids[item[1]] = item[0]
+
+                for subitem in item:
+                    _search_nested(subitem)
+
+        _search_nested(raw_data)
+
+        _LOGGER.debug("Successfully extracted Daily Limit UUIDs: %s", uuids)
+
+        # Fallback to legacy DAY_CODES if nothing found
+        if not uuids:
+            from custom_components.familylink.schedules import DAY_CODES
+
+            return DAY_CODES
+
+        return uuids
 
     async def _get_weekly_slot_cache(self, account_id: str):
         now = time.time()
@@ -81,17 +109,11 @@ class SlotResolver:
         """
         if account_id is None:
             account_id = await self.family_manager.async_get_supervised_child_id()
-        url = people_url(account_id, "timeLimit")
 
-        try:
-            params = [
-                ("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME"),
-                ("timeLimitKey.type", "SUPERVISED_DEVICES"),
-            ]
+        data = await self._get_weekly_slot_cache(account_id)
 
-            _LOGGER.debug("Fetching time limit rules from %s", url)
-            data = await self.HTTPclient.async_request("GET", url, params=params)
-        except NetworkError:
+        if not data or not isinstance(data, list) or len(data) < 2:
+            _LOGGER.error("Failed to retrieve or parse time limit data from cache.")
             return {
                 "bedtime_enabled": False,
                 "school_time_enabled": False,
@@ -124,9 +146,7 @@ class SlotResolver:
             len(data) if isinstance(data, list) else "N/A",
         )
 
-        today_day_code = self._DAY_CODES.get(dt_util.now().isoweekday())
-
-        return parse_schedules(data, today_day_code)
+        return parse_schedules(data)
 
     async def async_get_applied_time_limits(
         self, account_id: str | None = None

@@ -936,16 +936,24 @@ async def handle_ring_device(call: ServiceCall) -> None:
 
 async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")
-    child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
+
+    BASE_URL = "https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1"
+
+    child_id, g_device_id = extract_ids_from_device(
+        call.hass, device_id, require_device_id=False
+    )
+
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
 
-    apps_data = await coordinator.client.async_get_apps_and_usage(child_id)
-    all_apps = apps_data.get("apps", [])
+    _LOGGER.debug("Trying main function")
 
-    pkg_list = [app.get("packageName") for app in all_apps if app.get("packageName")]
-    await coordinator.client.async_unblock_app(pkg_list, child_id)
+    result = await coordinator.client.daily_limit_manager.async_add_time_bonus(
+        bonus_minutes=10,
+        device_id=g_device_id,
+        account_id=child_id,
+    )
 
-    # _LOGGER.info(focus_mode_data)
+    _LOGGER.debug("Tried main function: %s", result)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:

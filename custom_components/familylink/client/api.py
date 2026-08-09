@@ -57,7 +57,7 @@ class FamilyLinkClient:
             hass, config, self.HTTPclient, self.family_manager
         )
         self.daily_limit_manager = DailyLimitManager(
-            hass, config, self.HTTPclient, self.family_manager
+            hass, config, self.HTTPclient, self.family_manager, self.slot_manager
         )
         self.focus_time_manager = FocusModeManager(
             hass, config, self.HTTPclient, self.family_manager, self.app_manager

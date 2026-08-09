@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .FamilyManager import FamilyManager
 
 from .const import BASE_URL
-from .utils import _validate_id, people_url
+from .utils import validate_id, people_url
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -101,7 +101,7 @@ class DeviceManager:
                 True if the ring command was accepted, False otherwise
         """
 
-        _validate_id(device_id, "device_id")
+        validate_id(device_id, "device_id")
 
         # Get supervised child account ID
         if child_id is None:
@@ -158,7 +158,7 @@ class DeviceManager:
         """
         if account_id is None:
             account_id = await self.family_manager.async_get_supervised_child_id()
-        _validate_id(account_id, "account_id")
+        validate_id(account_id, "account_id")
 
         url = f"{BASE_URL}/families/mine/location/{account_id}"
         params = [
