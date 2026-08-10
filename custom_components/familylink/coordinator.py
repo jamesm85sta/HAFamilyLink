@@ -12,12 +12,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from custom_components.familylink.client.models import DeviceStatus, FamilyStatus
+
 from .client.api import FamilyLinkClient
 from .const import (
+    DEVICE_LOCK_ACTION,
     CONF_ENABLE_LOCATION_TRACKING,
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
-    DEVICE_LOCK_ACTION,
     DOMAIN,
     LOGGER_NAME,
 )
@@ -34,7 +36,6 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
         self.entry = entry
         self.client: FamilyLinkClient | None = None
         self._devices: dict[str, dict[str, Any]] = {}
-        self._is_retrying_auth = False  # Prevent infinite retry loops
         self._auth_notification_sent = False  # Only send auth notification once
         self._pending_lock_states: dict[
             str, tuple[bool, float]
@@ -42,9 +43,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
         self._pending_time_limit_states: dict[
             str, dict[str, tuple[bool, float]]
         ] = {}  # child_id -> {"bedtime": (enabled, timestamp), "school_time": (enabled, timestamp), "daily_limit": (enabled, timestamp)}
-        self._last_known_data: dict[str, Any] | None = (
-            None  # Cache for last successful fetch
-        )
+        self._last_known_data: dict[str, Any] | None = None  # <-- ADD THIS LINE
 
         # Get settings from options (runtime changes) or fall back to data (initial config)
         self._location_tracking_enabled = entry.options.get(
@@ -76,447 +75,60 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Auth notification flag reset after successful data fetch"
                 )
-            self._last_known_data = result  # Store successful result
+
+            self._last_known_data = result
             return result
 
         except SessionExpiredError as err:
-            # Prevent infinite retry loops
-            if self._is_retrying_auth:
-                _LOGGER.error(
-                    "Session still expired after refresh - cookies are invalid"
-                )
-                await self._create_auth_notification()
-                raise UpdateFailed(
-                    "Session expired, please re-authenticate via Family Link Auth add-on"
-                ) from err
-
-            _LOGGER.warning("Session expired, attempting to refresh authentication")
-            self._is_retrying_auth = True
-
-            try:
-                await self._async_refresh_auth()
-
-                # Retry ONCE after refreshing authentication
-                _LOGGER.info("Retrying data fetch after authentication refresh...")
-                result = await self._async_fetch_data()
-                self._is_retrying_auth = False  # Reset flag on success
-                self._last_known_data = result  # Store successful result
-                return result
-
-            except SessionExpiredError:
-                # If it still fails after refresh, cookies are truly invalid
-                _LOGGER.error(
-                    "Session still expired after refresh - please re-authenticate via add-on"
-                )
-                await self._create_auth_notification()
-                raise UpdateFailed(
-                    "Session expired, please re-authenticate via Family Link Auth add-on"
-                ) from err
-            except Exception as retry_err:
-                _LOGGER.error(f"Retry after auth refresh failed: {retry_err}")
-                raise UpdateFailed(
-                    f"Failed after auth refresh: {retry_err}"
-                ) from retry_err
-            finally:
-                self._is_retrying_auth = False  # Always reset flag
+            # HTTP client already tried to refresh and failed; cookies are dead.
+            _LOGGER.error(
+                "Session expired and could not be refreshed - re-authentication required"
+            )
+            await self._create_auth_notification()
+            raise UpdateFailed(
+                "Session expired, please re-authenticate via Family Link Auth add-on"
+            ) from err
 
         except FamilyLinkException as err:
             _LOGGER.error("Error fetching Family Link data: %s", err)
             if self._last_known_data is not None:
-                _LOGGER.info(
-                    "Returning last known data due to FamilyLinkException: %s", err
-                )
+                _LOGGER.info("Returning last known data due to FamilyLinkException")
                 return self._last_known_data
             raise UpdateFailed(f"Error communicating with Family Link: {err}") from err
 
         except Exception as err:
             _LOGGER.exception("Unexpected error fetching Family Link data")
             if self._last_known_data is not None:
-                _LOGGER.info(
-                    "Returning last known data due to unexpected error: %s", err
-                )
+                _LOGGER.info("Returning last known data due to unexpected error")
                 return self._last_known_data
             raise UpdateFailed(f"Unexpected error: {err}") from err
 
-    async def _async_fetch_data(self) -> dict[str, Any]:
+    async def _async_fetch_data(self) -> FamilyStatus:
         """Perform the actual data fetch from Family Link API."""
         if self.client is None:
             await self._async_setup_client()
-
+        current_time = time.time()
         # Initialize empty device cache (will be populated per-child below)
+        family_status = await self.client.async_get_family_state()
         self._devices = {}
-
-        # Fetch family members info first to get all supervised children
-        family_members = None
-        supervised_children = []
-        try:
-            members_data = await self.client.async_get_family_members()
-            family_members = members_data.get("members", [])
-
-            # Find ALL supervised children (not just the first one)
-            for member in family_members:
-                supervision_info = member.get("memberSupervisionInfo")
-                if supervision_info and supervision_info.get("isSupervisedMember"):
-                    supervised_children.append(member)
-
-            _LOGGER.debug(
-                f"Fetched {len(family_members)} family members, {len(supervised_children)} supervised children"
-            )
-        except SessionExpiredError:
-            raise  # Re-raise to trigger auth notification
-        except Exception as err:
-            _LOGGER.warning(f"Failed to fetch family members: {err}")
-
-        if not supervised_children:
-            _LOGGER.warning(
-                "No supervised children found — entities will not be created. Check your Family Link account configuration."
-            )
-
-        # Fetch data for each supervised child
-        children_data = []
-        focus_mode_data = {}
-        for child in supervised_children:
-            child_id = child.get("userId")
-            if not child_id:
-                _LOGGER.warning("Skipping child with missing userId: %s", child)
-                continue
-            child_name = child.get("profile", {}).get("displayName", "Unknown")
-            focus_mode_data[
-                child_id
-            ] = await self.client.focus_time_manager.async_get_focus_mode_status(
-                child_id
-            )
-            _LOGGER.debug(f"Fetching data for child: {child_name} (ID: {child_id})")
-
-            # Fetch complete apps and usage data for this child
-            apps_usage_data = None
-            cached_devices = None  # Populated from cache only if the fetch fails
-            try:
-                apps_usage_data = await self.client.async_get_apps_and_usage(
-                    account_id=child_id
-                )
-                _LOGGER.debug(
-                    f"Fetched for {child_name}: {len(apps_usage_data.get('apps', []))} apps, "
-                    f"{len(apps_usage_data.get('deviceInfo', []))} devices, "
-                    f"{len(apps_usage_data.get('appUsageSessions', []))} usage sessions"
-                )
-            except SessionExpiredError:
-                raise  # Re-raise to trigger auth notification
-            except Exception as err:
-                _LOGGER.warning(
-                    f"Failed to fetch apps and usage data for {child_name}: {err}"
-                )
-                # Try to recover apps_usage_data from last known data cache.
-                # Note: deviceInfo is intentionally left out here — the cached
-                # child stores already-parsed `devices`, not raw deviceInfo, so
-                # we restore the device list directly below (cached_devices)
-                # rather than re-deriving it from an empty deviceInfo (which
-                # would otherwise wipe every device on a transient 503).
-                if self._last_known_data:
-                    for cached_child in self._last_known_data.get("children_data", []):
-                        if cached_child.get("child_id") == child_id:
-                            apps_usage_data = {
-                                "apps": cached_child.get("apps", []),
-                                "deviceInfo": [],
-                                "appUsageSessions": cached_child.get(
-                                    "app_usage_sessions", []
-                                ),
-                            }
-                            cached_devices = cached_child.get("devices")
-                            _LOGGER.debug(
-                                f"Using cached apps/usage data for {child_name}"
-                            )
-                            break
-
-            # Extract devices from apps_usage_data
-            devices = []
-            if apps_usage_data:
-                for device_info in apps_usage_data.get("deviceInfo", []):
-                    display_info = device_info.get("displayInfo", {})
-                    device = {
-                        "id": device_info.get("deviceId"),
-                        "name": display_info.get("friendlyName", "Unknown Device"),
-                        "model": display_info.get("model", "Unknown"),
-                        "last_activity": display_info.get("lastActivityTimeMillis"),
-                        "capabilities": device_info.get("capabilityInfo", {}).get(
-                            "capabilities", []
-                        ),
-                        "child_id": child_id,  # Link device to child
-                        "child_name": child_name,
-                    }
-                    devices.append(device)
-
-            # If the apps/usage fetch failed, deviceInfo is empty, so the loop
-            # above produced no devices. Fall back to the cached device list so
-            # a transient error doesn't make every device disappear.
-            if not devices and cached_devices:
-                devices = [dict(device) for device in cached_devices]
-                _LOGGER.debug(
-                    f"Restored {len(devices)} cached device(s) for {child_name}"
-                )
-
-            # Fetch time limit configuration (bedtime/school time schedules and enabled states)
-            bedtime_enabled = None
-            school_time_enabled = None
-            bedtime_schedule = None
-            school_time_schedule = None
-            # Today-effective bedtime state derived from the per-day type-9
-            # override in the timeLimit response (issue #113). This is the
-            # authoritative source for the bedtime switch — it reflects the
-            # "Only today" override Google actually applies — and takes
-            # precedence over the appliedTimeLimits heuristic below.
-            bedtime_enabled_today_from_rules = None
-
-            try:
-                time_limit_config = await self.client.slot_manager.async_get_time_limit(
-                    account_id=child_id
-                )
-                bedtime_enabled = time_limit_config.get("bedtime_enabled")
-                school_time_enabled = time_limit_config.get("school_time_enabled")
-                bedtime_enabled_today_from_rules = time_limit_config.get(
-                    "bedtime_enabled_today"
-                )
-                bedtime_schedule = time_limit_config.get("bedtime_schedule")
-                school_time_schedule = time_limit_config.get("school_time_schedule")
-                _LOGGER.debug(
-                    f"Fetched time limit config for {child_name}: "
-                    f"bedtime={bedtime_enabled}, bedtime_today={bedtime_enabled_today_from_rules}, "
-                    f"school_time={school_time_enabled}"
-                )
-            except SessionExpiredError:
-                raise  # Re-raise to trigger auth notification
-            except Exception as err:
-                _LOGGER.warning(
-                    f"Failed to fetch time limit config for {child_name}: {err}"
-                )
-                # Try to recover from last known data cache
-                if self._last_known_data:
-                    for cached_child in self._last_known_data.get("children_data", []):
-                        if cached_child.get("child_id") == child_id:
-                            bedtime_enabled = cached_child.get("bedtime_enabled")
-                            school_time_enabled = cached_child.get(
-                                "school_time_enabled"
-                            )
-                            bedtime_enabled_today_from_rules = cached_child.get(
-                                "bedtime_enabled_today"
-                            )
-                            bedtime_schedule = cached_child.get("bedtime_schedule")
-                            school_time_schedule = cached_child.get(
-                                "school_time_schedule"
-                            )
-                            _LOGGER.debug(
-                                f"Using cached time limit config for {child_name}"
-                            )
-                            break
-
-            # Fetch applied time limits (lock states and per-device time data)
-            device_lock_states = {}
-            devices_time_data = {}
-            # Today-effective flags from appliedTimeLimits — combine the weekly
-            # policy with any daily override that's been posted. The switches
-            # read these instead of the weekly revisions so they reflect what
-            # Google actually applies on the child device right now (issue #114).
-            bedtime_enabled_today = None
-            schooltime_enabled_today = None
-
-            try:
-                applied_limits_data = (
-                    await self.client.slot_manager.async_get_applied_time_limits(
-                        account_id=child_id
-                    )
-                )
-                device_lock_states = applied_limits_data.get("device_lock_states", {})
-                devices_time_data = applied_limits_data.get("devices", {})
-                bedtime_enabled_today = applied_limits_data.get("bedtime_enabled_today")
-                schooltime_enabled_today = applied_limits_data.get(
-                    "schooltime_enabled_today"
-                )
-                _LOGGER.debug(
-                    f"Fetched applied time limits for {child_name}: "
-                    f"{len(device_lock_states)} device lock states, "
-                    f"{len(devices_time_data)} devices with time data, "
-                    f"bedtime_today={bedtime_enabled_today}, schooltime_today={schooltime_enabled_today}"
-                )
-            except SessionExpiredError:
-                raise  # Re-raise to trigger auth notification
-            except Exception as err:
-                _LOGGER.warning(
-                    f"Failed to fetch applied time limits for {child_name}: {err}"
-                )
-                # Try to recover from last known data cache
-                if self._last_known_data:
-                    for cached_child in self._last_known_data.get("children_data", []):
-                        if cached_child.get("child_id") == child_id:
-                            devices_time_data = cached_child.get(
-                                "devices_time_data", {}
-                            )
-                            bedtime_enabled_today = cached_child.get(
-                                "bedtime_enabled_today"
-                            )
-                            schooltime_enabled_today = cached_child.get(
-                                "school_time_enabled_today"
-                            )
-                            _LOGGER.debug(
-                                f"Using cached applied time limits for {child_name}"
-                            )
-                            break
-
-            # The timeLimit response carries the authoritative per-day bedtime
-            # override (issue #113): action 2/1 for today's day_code directly
-            # states what Google applies. Prefer it over the appliedTimeLimits
-            # window heuristic, which can miss the effective state (e.g. an
-            # "Only today" OFF override leaves no enabled window to detect).
-            if bedtime_enabled_today_from_rules is not None:
-                bedtime_enabled_today = bedtime_enabled_today_from_rules
-
-            # Update device cache with real lock states from API
-            current_time = time.time()
-            for device in devices:
-                device_id = device["id"]
-
-                # Check if we have a pending lock state change (within last 5 seconds)
-                if device_id in self._pending_lock_states:
-                    pending_locked, timestamp = self._pending_lock_states[device_id]
-                    age = current_time - timestamp
-
-                    if age < 5.0:  # Use pending state for 5 seconds
-                        device["locked"] = pending_locked
-                        _LOGGER.debug(
-                            f"Using pending lock state for {device_id}: {pending_locked} "
-                            f"(age: {age:.1f}s, API says: {device_lock_states.get(device_id)})"
+        for child in family_status.children:
+            for device in child.devices:
+                self._devices[device.id] = device
+                if device.id in self._pending_lock_states:
+                    pending_locked, timestamp = self._pending_lock_states[device.id]
+                    if current_time - timestamp < 5.0:
+                        # Force the model state to match the user's click instantly
+                        device.status = (
+                            DeviceStatus.LOCKED
+                            if pending_locked
+                            else DeviceStatus.UNLOCKED
                         )
-                        continue
                     else:
-                        # Expired, remove from pending
-                        del self._pending_lock_states[device_id]
-
-                # Use real lock state from API if available, otherwise default to False
-                device["locked"] = device_lock_states.get(device_id, False)
-
-                # Enrich device with time data from devices_time_data
-                if device_id in devices_time_data:
-                    time_data = devices_time_data[device_id]
-                    device["total_allowed_minutes"] = time_data.get(
-                        "total_allowed_minutes"
-                    )
-                    device["used_minutes"] = time_data.get("used_minutes")
-                    device["remaining_minutes"] = time_data.get("remaining_minutes")
-                    device["daily_limit_enabled"] = time_data.get("daily_limit_enabled")
-                    device["daily_limit_minutes"] = time_data.get("daily_limit_minutes")
-                    device["daily_limit_remaining"] = time_data.get(
-                        "daily_limit_remaining"
-                    )
-                    device["bedtime_window"] = time_data.get("bedtime_window")
-                    device["schooltime_window"] = time_data.get("schooltime_window")
-                    device["bedtime_active"] = time_data.get("bedtime_active")
-                    device["schooltime_active"] = time_data.get("schooltime_active")
-                    device["bonus_minutes"] = time_data.get("bonus_minutes")
-                    device["bonus_override_id"] = time_data.get("bonus_override_id")
-
-            # Aggregate daily_limit_enabled from devices
-            # If ANY device has daily_limit enabled, consider it globally enabled
-            daily_limit_enabled = False
-            for device in devices:
-                if device.get("daily_limit_enabled"):
-                    daily_limit_enabled = True
-                    break
-            _LOGGER.debug(
-                f"Aggregated daily_limit_enabled for {child_name}: {daily_limit_enabled}"
-            )
-
-            # Compute daily screen time for this child from the already-fetched
-            # apps/usage data (avoids a duplicate appsandusage API call per child)
-            screen_time = None
-            try:
-                screen_time = await self.client.async_get_daily_screen_time(
-                    account_id=child_id, data=apps_usage_data
-                )
-                _LOGGER.debug(
-                    f"Successfully fetched screen time for {child_name}: {screen_time['formatted']} "
-                    f"({len(screen_time['app_breakdown'])} apps)"
-                )
-            except SessionExpiredError:
-                raise  # Re-raise to trigger auth notification
-            except Exception as err:
-                _LOGGER.warning(
-                    f"Failed to fetch screen time data for {child_name}: {err}"
-                )
-                # Try to recover from last known data cache
-                if self._last_known_data:
-                    for cached_child in self._last_known_data.get("children_data", []):
-                        if cached_child.get("child_id") == child_id:
-                            screen_time = cached_child.get("screen_time")
-                            if screen_time:
-                                _LOGGER.debug(
-                                    f"Using cached screen time for {child_name}"
-                                )
-                            break
-
-            # Fetch location data for this child (if enabled)
-            location = None
-            if self._location_tracking_enabled:
-                try:
-                    location = await self.client.async_get_location(account_id=child_id)
-                    if location:
-                        # Resolve source device name from device ID
-                        source_device_id = location.get("source_device_id")
-                        source_device_name = None
-                        if source_device_id:
-                            for device in devices:
-                                if device.get("id") == source_device_id:
-                                    source_device_name = device.get("name")
-                                    break
-                        location["source_device_name"] = source_device_name
-                        _LOGGER.debug(
-                            f"Fetched location for {child_name}: "
-                            f"({location['latitude']}, {location['longitude']}) "
-                            f"place={location.get('place_name') or 'unknown'}"
-                        )
-                except SessionExpiredError:
-                    raise  # Re-raise to trigger auth notification
-                except Exception as err:
-                    _LOGGER.warning(
-                        f"Failed to fetch location data for {child_name}: {err}"
-                    )
-
-            # Store data for this child
-            child_data = {
-                "child": child,
-                "child_id": child_id,
-                "child_name": child_name,
-                "devices": devices,
-                "screen_time": screen_time,
-                "location": location,
-                "apps": apps_usage_data.get("apps", []) if apps_usage_data else [],
-                "app_usage_sessions": apps_usage_data.get("appUsageSessions", [])
-                if apps_usage_data
-                else [],
-                "bedtime_enabled": bedtime_enabled,
-                "school_time_enabled": school_time_enabled,
-                # Effective state for today (issue #114) — read from
-                # appliedTimeLimits, which already merges weekly policy with
-                # daily overrides. The switches use these instead of the
-                # weekly-only revisions above.
-                "bedtime_enabled_today": bedtime_enabled_today,
-                "school_time_enabled_today": schooltime_enabled_today,
-                "bedtime_schedule": bedtime_schedule,
-                "school_time_schedule": school_time_schedule,
-                "daily_limit_enabled": daily_limit_enabled,
-                "devices_time_data": devices_time_data,
-            }
-            children_data.append(child_data)
-
-            # Update devices cache with child_id prefix to avoid conflicts
-            for device in devices:
-                self._devices[f"{child_id}_{device['id']}"] = device
+                        # Expired, clean up the pending state
+                        del self._pending_lock_states[device.id]
 
         _LOGGER.debug("Successfully updated all Family Link data")
-        return {
-            "family_members": family_members,
-            "supervised_children": supervised_children,
-            "children_data": children_data,
-            "focus_mode": focus_mode_data,
-        }
+        return family_status
 
     async def _async_setup_client(self) -> None:
         """Set up the Family Link client."""
@@ -536,29 +148,15 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             _LOGGER.error("Failed to setup Family Link client: %s", err)
             raise
 
-    async def _async_refresh_auth(self) -> None:
-        """Refresh authentication when session expires."""
-        if self.client is None:
-            return
-
-        try:
-            await self.client.HTTPclient.async_refresh_session()
-            _LOGGER.info("Successfully refreshed authentication")
-        except Exception as err:
-            _LOGGER.error("Failed to refresh authentication: %s", err)
-            # Clear client to force re-authentication on next update
-            self.client = None
-            raise
-
     async def async_control_device(
         self, device_id: str, action: str, child_id: str | None = None
     ) -> bool:
         """Control a Family Link device.
 
         Args:
-                        device_id: The device ID to control
-                        action: "lock" or "unlock"
-                        child_id: The child's user ID (optional, will be extracted from device data if not provided)
+            device_id: The device ID to control
+            action: "lock" or "unlock"
+            child_id: The child's user ID (optional, will be extracted from device data if not provided)
         """
         if self.client is None:
             await self._async_setup_client()
@@ -576,7 +174,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 _LOGGER.error(f"Could not determine child_id for device {device_id}")
                 return False
 
-            success = await self.client.device_manager.async_control_device(
+            success = await self.client.async_control_device(
                 device_id, action, child_id
             )
 

@@ -10,14 +10,14 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.const import DOMAIN, LOGGER_NAME
 
-from ..utils import people_url
+from custom_components.familylink.client.utils import people_url
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 if TYPE_CHECKING:
-    from ..AppUsageManager import AppUsageManager
-    from ..FamilyLinkHTTPClient import FamilyLinkHTTPClient
-    from ..FamilyManager import FamilyManager
+    from ..client.AppUsageManager import AppUsageManager
+    from ..client.FamilyLinkHTTPClient import FamilyLinkHTTPClient
+    from ..client.FamilyManager import FamilyManager
 
 
 class FocusModeManager:

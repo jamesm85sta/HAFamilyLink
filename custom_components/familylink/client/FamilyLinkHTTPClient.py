@@ -303,6 +303,62 @@ class FamilyLinkHTTPClient:
         finally:
             self._session_lock.release()
 
+    async def _async_request(
+        self,
+        method: str,
+        url: str,
+        data: str | None = None,
+        params: list[tuple[str, str]] | dict[str, str] | None = None,
+        content_type: str = "application/json+protobuf",
+        allow_404: bool = False,
+    ) -> Any:
+        """Internal worker to execute the HTTP request and parse the response."""
+
+        session = await self._get_session()
+        cookie_header = self._get_cookie_header()
+
+        headers = {
+            "Content-Type": content_type,
+            "Cookie": cookie_header,
+        }
+
+        _LOGGER.debug("API %s: %s, data: %s, params: %s, ", method, url, data, params)
+
+        # Use session.request to dynamically handle GET, POST, PUT, DELETE
+        async with session.request(
+            method,
+            url,
+            headers=headers,
+            data=data,
+            params=params,
+        ) as response:
+            # 1. Handle expired sessions immediately
+            if response.status == 401:
+                _LOGGER.warning("401 Unauthorized - Session expired for %s", url)
+                raise SessionExpiredError("Session expired")
+
+            if response.status == 404 and allow_404:
+                return None
+
+            if response.status != 200:
+                response_text = await response.text()
+                _LOGGER.error(
+                    "API Error %s for %s: %s",
+                    response.status,
+                    url,
+                    response_text[:500],
+                )
+                response.raise_for_status()
+
+            text = await response.text()
+            if not text:
+                return None
+
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                return text
+
     async def async_request(
         self,
         method: str,
@@ -313,74 +369,49 @@ class FamilyLinkHTTPClient:
         content_type: str = "application/json+protobuf",
         allow_404: bool = False,
     ) -> Any:
-        """Centralized helper for Family Link API HTTP requests.
+        """Centralized public helper for Family Link API HTTP requests.
 
-        Handles authentication checks, session management, cookie headers,
-        and standard error processing.
+        Manages authentication state and transparent session retries.
         """
         if not self.is_authenticated():
             raise AuthenticationError("Not authenticated")
 
         try:
-            session = await self._get_session()
-            cookie_header = self._get_cookie_header()
-
-            headers = {
-                "Content-Type": content_type,
-                "Cookie": cookie_header,
-            }
-
-            _LOGGER.debug(
-                "API %s: %s, data: %s, params: %s, ", method, url, data, params
+            # First attempt
+            return await self._async_request(
+                method, url, data, params, content_type, allow_404
             )
 
-            # Use session.request to dynamically handle GET, POST, PUT, DELETE
-            async with session.request(
-                method,
-                url,
-                headers=headers,
-                data=data,
-                params=params,
-            ) as response:
-                # 1. Handle expired sessions immediately
-                if response.status == 401:
-                    _LOGGER.error("401 Unauthorized - Session expired for %s", url)
-                    raise SessionExpiredError("Session expired, please re-authenticate")
+        except (SessionExpiredError, aiohttp.ClientResponseError) as err:
+            is_401 = isinstance(err, SessionExpiredError) or (
+                isinstance(err, aiohttp.ClientResponseError) and err.status == 401
+            )
 
-                # 2. Handle expected 404s (e.g., location endpoint when child can't be found)
-                if response.status == 404 and allow_404:
-                    return None
+            if not is_401:
+                # Standard network errors bubble up cleanly
+                status = getattr(err, "status", "unknown")
+                msg = getattr(err, "message", str(err))
+                raise NetworkError(f"HTTP error {status}: {msg}") from err
 
-                # 3. Handle unexpected errors
-                if response.status != 200:
-                    response_text = await response.text()
-                    _LOGGER.error(
-                        "API Error %s for %s: %s",
-                        response.status,
-                        url,
-                        response_text[:500],
-                    )
-                    response.raise_for_status()
+            _LOGGER.info("Attempting transparent session refresh and retry...")
+            try:
+                await self.async_refresh_session()
 
-                # 4. Parse and return the response (JSON if possible, otherwise raw text)
-                text = await response.text()
-                if not text:
-                    return None
-                # _LOGGER.debug("HTTP result: %s", text)
-                try:
-                    return json.loads(text)
-                except json.JSONDecodeError:
-                    return text
-
-        except SessionExpiredError:
-            raise  # Re-raise directly to trigger HA auth notification
-        except aiohttp.ClientResponseError as err:
-            if err.status == 401:
-                raise SessionExpiredError(
-                    "Session expired, please re-authenticate"
-                ) from err
-            raise NetworkError(f"HTTP error {err.status}: {err.message}") from err
+                # Second attempt
+                return await self._async_request(
+                    method, url, data, params, content_type, allow_404
+                )
+            except Exception as refresh_err:
+                _LOGGER.error(
+                    "Transparent auth refresh or retry failed: %s", refresh_err
+                )
+                raise AuthenticationError(
+                    "Authentication failed permanently after retry."
+                ) from refresh_err
         except Exception as err:
+            # Don't wrap our custom domain errors in another generic error
+            if isinstance(err, (NetworkError, AuthenticationError)):
+                raise
             _LOGGER.error("Unexpected error fetching %s: %s", url, err)
             raise NetworkError(f"Request failed: {err}") from err
 

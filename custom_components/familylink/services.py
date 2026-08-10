@@ -902,7 +902,10 @@ async def handle_dev_test(call: ServiceCall) -> None:
     # )
     # _LOGGER.debug("Tried get_applied time limits: %s", result)
     coordinator.client.slot_manager._clear_cache(child_id)
-    result = await coordinator.client.family_manager.async_get_all_supervised_children()
+    result = await coordinator.client.app_manager.async_get_apps_and_usage(child_id)
+    with open("result", "w") as f:
+        f.write(str(result))
+
     _LOGGER.debug("Tried active time bonus: %s", result)
 
 

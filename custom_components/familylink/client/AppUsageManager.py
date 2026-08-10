@@ -144,8 +144,7 @@ class AppUsageManager:
             if not app_breakdown:
                 _LOGGER.debug("No app usage data found for %s", target_date.date())
             else:
-                pass
-                # _LOGGER.debug("App breakdown: %s", app_breakdown)
+                _LOGGER.debug("App breakdown: %s", app_breakdown)
 
             return {
                 "total_seconds": total_seconds,
