@@ -122,7 +122,6 @@ enable_bedtime:
         device:
           integration: familylink
 
-
 disable_bedtime:
   name: Disable Bedtime
   description: Disable bedtime (downtime) restrictions for a child. You can either select an entity OR provide child_id manually.
@@ -134,7 +133,6 @@ disable_bedtime:
       selector:
         device:
           integration: familylink
-
 
 set_bedtime:
   name: Set Bedtime
@@ -278,7 +276,6 @@ disable_daily_limit:
       selector:
         text:
 
-
 set_daily_limit:
   name: Set Daily Limit
   description: Set daily time limit duration for a device (e.g., 120 minutes for 2 hours). You can either select a device entity OR provide device_id/child_id manually.
@@ -355,16 +352,16 @@ dev_test:
   name: Developer Test
   description: Why hasn't this be removed oops!
   fields:
-    my_value:
-      name: value
-      description: does nothing
-      number:
-          min: 0
-          max: 100
     entity_id:
       name: Device Entity
       description: Select a Family Link device entity
-      required: true
+      required: false
       selector:
         device:
           integration: familylink
+    my_value:
+      name: my_value
+      description: does nothing
+      number:
+        min: 0
+        max: 100

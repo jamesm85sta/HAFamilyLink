@@ -74,6 +74,7 @@ class SlotResolver:
         return uuids
 
     async def _get_weekly_slot_cache(self, account_id: str):
+
         now = time.time()
         cached = self._weekly_slot_cache.get(account_id)
         if cached and now - cached[0] < self._WEEKLY_SLOT_CACHE_TTL:
@@ -85,12 +86,33 @@ class SlotResolver:
                 ("timeLimitKey.type", "SUPERVISED_DEVICES"),
             ]
             data = await self.HTTPclient.async_request("GET", get_url, params=params)
-            self._weekly_slot_cache[account_id] = (now, data)
-            return data
+            if data:
+                self._weekly_slot_cache[account_id] = (now, data)
+                return data
 
         except NetworkError as err:
-            _LOGGER.error("Weekly bedtime slot lookup failed (network error): %s", err)
-            return None
+            _LOGGER.warning(
+                "Weekly slot lookup network error: (network error): %s", err
+            )
+        # FALLBACK: If the network call failed (or returned empty),
+        # return old cached version rather than crashing/returning None!
+        if cached:
+            _LOGGER.info(
+                "Using expired stale cache as fallback due to network failure for account %s",
+                account_id,
+            )
+            return cached[1]
+        _LOGGER.warning("No weekly slot data available.")
+        return None  # very last resort!
+
+    def _clear_cache(self, account_id: str) -> None:
+        """Forcefully invalidate the weekly slot cache for an account.
+        Should be called after every write operation."""
+        if account_id in self._weekly_slot_cache:
+            del self._weekly_slot_cache[account_id]
+            _LOGGER.debug(
+                "Cleared weekly slot cache for account %s due to mutation", account_id
+            )
 
     async def async_get_time_limit(
         self, account_id: str | None = None
@@ -124,7 +146,7 @@ class SlotResolver:
                 "schooltime_rule_id": None,
             }
 
-        _LOGGER.debug("Time limit rules response: %s", data)
+        # _LOGGER.debug("Time limit rules response: %s", data)
 
         # Unwrap the response: [[metadata], [real_data]] -> [real_data]
         if not isinstance(data, list) or len(data) < 2:

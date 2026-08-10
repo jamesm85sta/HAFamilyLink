@@ -366,7 +366,7 @@ class FamilyLinkHTTPClient:
                 text = await response.text()
                 if not text:
                     return None
-                _LOGGER.debug("HTTP result: %s", text)
+                # _LOGGER.debug("HTTP result: %s", text)
                 try:
                     return json.loads(text)
                 except json.JSONDecodeError:

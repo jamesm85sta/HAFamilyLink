@@ -153,57 +153,6 @@ DEV_TEST_SCHEMA = vol.Schema(
 )
 
 
-def extract_ids_from_device(
-    hass: HomeAssistant, ha_device_id: str, require_device_id: bool = True
-):
-    """Extract google_device_id and child_id from entity attributes.
-
-    Args:
-            hass: Home Assistant instance
-            ha_device_id: A device id from home assistant NOT the google device id,
-            require_device_id: If True, raises error if device_id not found False if you only need the child id.
-
-    Returns:
-            Tuple of (device_id, child_id) - either or both may be None
-
-    Raises:#TODO
-    """
-
-    if not ha_device_id:
-        raise ServiceValidationError("Please select a device.")
-
-    # 2. Look up the device in the Home Assistant Device Registry
-    dev_reg = dr.async_get(hass)
-    device_entry = dev_reg.async_get(ha_device_id)
-    if not device_entry:
-        raise ServiceValidationError("Selected device not found in the registry.")
-
-    # 3. Extract the Google device_id and child_id from the hidden identifiers
-    google_device_id = None
-    child_id = None
-    for identifier in device_entry.identifiers:
-        if identifier[0] == DOMAIN:
-            _LOGGER.info(identifier)
-            parts = identifier[1].split("_", 1)
-            if len(parts) == 2:
-                child_id, google_device_id = parts
-            elif len(parts) == 1:
-                child_id = parts[0]
-            break
-    if not child_id:
-        raise ServiceValidationError(
-            f"Could not extract a Family Link Child ID from device '{device_entry.name}'. "
-            "Is it a valid Family Link device?"
-        )
-
-    if require_device_id and not google_device_id:
-        raise ServiceValidationError(
-            f"The selected device '{device_entry.name}' is an account-level device - probably a child."
-            "This specific service requires you to select a physical device (e.g., a phone or tablet)."
-        )
-    return child_id, google_device_id
-
-
 def extract_ids_from_entity(
     hass: HomeAssistant,
     entity_id: str | None,
@@ -266,7 +215,7 @@ async def async_setup_services(
     """Set up services for Family Link."""
     services = [
         # (SERVICE_BLOCK_APP, handle_block_app, SCHEMA_BLOCK_APP),
-        (SERVICE_UNBLOCK_APP, handle_unblock_app, SCHEMA_UNBLOCK_APP),
+        # (SERVICE_UNBLOCK_APP, handle_unblock_app, SCHEMA_UNBLOCK_APP),
         # (
         #     SERVICE_SET_APP_DAILY_LIMIT,
         #     handle_set_app_daily_limit,
@@ -298,7 +247,7 @@ async def async_setup_services(
         # (SERVICE_SET_DAILY_LIMIT, handle_set_daily_limit, SCHEMA_SET_DAILY_LIMIT),
         # (SERVICE_SET_BEDTIME, handle_set_bedtime, SCHEMA_SET_BEDTIME),
         # (SERVICE_REFRESH_LOCATION, handle_refresh_location, SCHEMA_REFRESH_LOCATION),
-        (SERVICE_RING_DEVICE, handle_ring_device, SCHEMA_RING_DEVICE),
+        # (SERVICE_RING_DEVICE, handle_ring_device, SCHEMA_RING_DEVICE),
         ("dev_test", handle_dev_test, DEV_TEST_SCHEMA),
     ]
     for service_name, handler, schema in services:
@@ -488,30 +437,30 @@ def _get_coordinator_for_target(
 #         raise
 
 
-async def handle_unblock_app(call: ServiceCall) -> None:
-    """Handle unblock_app service call."""
-    app_list = call.data["app_list"]
-    device_id = call.data.get("entity_id")
-    coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
-    try:
-        if not device_id:
-            child_id = None
-        else:
-            child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
+# async def handle_unblock_app(call: ServiceCall) -> None:
+#     """Handle unblock_app service call."""
+#     app_list = call.data["app_list"]
+#     device_id = call.data.get("entity_id")
+#     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+#     try:
+#         if not device_id:
+#             child_id = None
+#         else:
+#             child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
 
-        success = await coordinator.client.async_unblock_app(
-            app_names=app_list, child_id=child_id
-        )
+#         success = await coordinator.client.async_unblock_app(
+#             app_names=app_list, child_id=child_id
+#         )
 
-        await coordinator.async_request_refresh()
+#         await coordinator.async_request_refresh()
 
-        if not success:
-            _LOGGER.error(
-                "Problem unblocking apps",
-            )
-    except Exception as err:
-        _LOGGER.error("Error unblocking app: %s", err)
-        raise
+#         if not success:
+#             _LOGGER.error(
+#                 "Problem unblocking apps",
+#             )
+#     except Exception as err:
+#         _LOGGER.error("Error unblocking app: %s", err)
+#         raise
 
 
 # async def handle_set_app_daily_limit(call: ServiceCall) -> None:
@@ -903,35 +852,35 @@ async def handle_unblock_app(call: ServiceCall) -> None:
 #         raise
 
 
-async def handle_ring_device(call: ServiceCall) -> None:
-    """Handle ring_device service call - make the device sound."""
-    # await _verify_admin_service(call)
-    device_id = call.data.get("entity_id")
-    hass = call.hass
+# async def handle_ring_device(call: ServiceCall) -> None:
+#     """Handle ring_device service call - make the device sound."""
+#     # await _verify_admin_service(call)
+#     device_id = call.data.get("entity_id")
+#     hass = call.hass
 
-    coordinator = _get_coordinator_for_target(hass, device_id=device_id)
+#     coordinator = _get_coordinator_for_target(hass, device_id=device_id)
 
-    if not device_id:
-        raise ValueError(
-            "device_id is required. Either select an entity or provide device_id manually."
-        )
+#     if not device_id:
+#         raise ValueError(
+#             "device_id is required. Either select an entity or provide device_id manually."
+#         )
 
-    child_id, g_device_id = extract_ids_from_device(hass, device_id)
+#     child_id, g_device_id = extract_ids_from_device(hass, device_id)
 
-    _LOGGER.info(f"Service called: ring_device for device {device_id}")
+#     _LOGGER.info(f"Service called: ring_device for device {device_id}")
 
-    try:
-        success = await coordinator.client.device_manager.async_ring_device(
-            device_id=g_device_id,
-            child_id=child_id,
-        )
-        if success:
-            _LOGGER.info(f"Successfully rang device {device_id}")
-        else:
-            _LOGGER.error(f"Failed to ring device {device_id}")
-    except Exception as err:
-        _LOGGER.error(f"Error ringing device: {err}")
-        raise
+#     try:
+#         success = await coordinator.client.device_manager.async_ring_device(
+#             device_id=g_device_id,
+#             child_id=child_id,
+#         )
+#         if success:
+#             _LOGGER.info(f"Successfully rang device {device_id}")
+#         else:
+#             _LOGGER.error(f"Failed to ring device {device_id}")
+#     except Exception as err:
+#         _LOGGER.error(f"Error ringing device: {err}")
+#         raise
 
 
 async def handle_dev_test(call: ServiceCall) -> None:
@@ -939,21 +888,22 @@ async def handle_dev_test(call: ServiceCall) -> None:
 
     BASE_URL = "https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1"
 
-    child_id, g_device_id = extract_ids_from_device(
-        call.hass, device_id, require_device_id=False
-    )
-
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
 
     _LOGGER.debug("Trying main function")
+    from custom_components.familylink.client.utils import extract_ids_from_device
 
-    result = await coordinator.client.daily_limit_manager.async_add_time_bonus(
-        bonus_minutes=10,
-        device_id=g_device_id,
-        account_id=child_id,
-    )
+    child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
+    # result = await coordinator.client.slot_manager._get_weekly_slot_cache(child_id)
+    # _LOGGER.debug("Tried get_weekly_slot_cache: %s", result)
 
-    _LOGGER.debug("Tried main function: %s", result)
+    # result = await coordinator.client.slot_manager.async_get_applied_time_limits(
+    #     child_id
+    # )
+    # _LOGGER.debug("Tried get_applied time limits: %s", result)
+    coordinator.client.slot_manager._clear_cache(child_id)
+    result = await coordinator.client.family_manager.async_get_all_supervised_children()
+    _LOGGER.debug("Tried active time bonus: %s", result)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
