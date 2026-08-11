@@ -21,12 +21,10 @@ class SchoolTimeManager:
     def __init__(
         self,
         hass: HomeAssistant,
-        config: dict[str, Any],
         http_client: FamilyLinkHTTPClient,
         family_manager: FamilyManager,
     ):
         self.hass = hass
-        self.config = config
         self._focus_timers = family_manager
         self._focus_timers: dict[str, Any] = {}
 

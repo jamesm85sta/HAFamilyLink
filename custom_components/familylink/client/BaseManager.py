@@ -1,0 +1,292 @@
+"""Device manager for Google Family Link integration."""
+
+from __future__ import annotations
+import asyncio
+import logging
+import inspect
+from collections.abc import Callable, Coroutine
+from typing import Any
+from homeassistant.core import HomeAssistant
+from custom_components.familylink.const import (
+    LOGGER_NAME,
+)
+from custom_components.familylink.exceptions import NetworkError
+from homeassistant.exceptions import ServiceValidationError
+from custom_components.familylink.const import DOMAIN
+from homeassistant.helpers import device_registry as dr
+
+from custom_components.familylink.client import FamilyManager, FamilyLinkHTTPClient
+
+_LOGGER = logging.getLogger(LOGGER_NAME)
+
+##################################################
+# TEMPLATES
+#################################################
+# async def account_level_function(self, device_ids: str | list[str]) -> bool:
+#     """ account level template"""
+#     async def _action(account_id: str):
+#         action_func
+
+#     return await self._async_process_accounts(
+#         device_ids,
+#         "Successfully enabled daily limit for devices: %s",
+#         _action,
+#         wrap_up_func,
+#     )
+
+# async def device_function(self,device_ids: str | list[str]) -> bool:
+#     """device level template"""
+#     async def _action(account_id: str, g_device_id: str):
+#         action_func
+#     return await self._async_process_devices(
+#         device_ids,
+#         "Successfully applied daily limit for today: %s",
+#         _action,
+#         wrap_up_func,
+#     )
+
+
+class BaseManager:
+    """Base manager providing shared execution wrappers for target resolution and error handling."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        http_client: FamilyLinkHTTPClient,
+        family_manager: FamilyManager,
+    ):
+        self.hass = hass
+        self.HTTPclient = http_client
+        self.family_manager = family_manager
+
+    async def _async_process_accounts(
+        self,
+        device_ids: str | list[str],
+        success_msg: str,
+        action_func: Callable[[str], Coroutine[Any, Any, None]],
+        post_action: Callable[[str], Any] | None = None,
+    ) -> bool:
+        """Private wrapper to handle account iteration, error handling, cache clearing, and throttling."""
+        account_iterator = await self.async_resolve_account_ids(
+            self.hass, self.family_manager, device_ids
+        )
+        is_success = True
+        for i, account_id in enumerate(account_iterator):
+            try:
+                await action_func(account_id)
+            except NetworkError as err:
+                _LOGGER.error("Operation failed for account_id %s: %s", account_id, err)
+                is_success = False
+            finally:
+                if post_action:
+                    if inspect.iscoroutinefunction(post_action):
+                        await post_action(account_id)
+                    else:
+                        post_action(account_id)
+
+            if i != len(account_iterator) - 1:
+                await asyncio.sleep(0.1)
+        if is_success:
+            _LOGGER.info(success_msg, device_ids)
+        return is_success
+
+    async def _async_process_devices(
+        self,
+        device_ids: str | list[str],
+        success_msg: str,
+        action_func: Callable[[str, str], Coroutine[Any, Any, None]],
+        post_action: Callable[[str], Any] | None = None,
+    ) -> bool:
+        """Private wrapper to handle device iteration, error handling, cache clearing, and throttling."""
+        device_iterator = await self.async_resolve_device_ids(
+            self.hass, self.family_manager, device_ids
+        )
+        is_success = True
+        for i, device in enumerate(device_iterator):
+            account_id, g_device_id = device[0], device[1]
+            try:
+                await action_func(account_id, g_device_id)
+            except NetworkError as err:
+                _LOGGER.error("Operation failed for device %s: %s", g_device_id, err)
+                is_success = False
+            finally:
+                if post_action:
+                    if inspect.iscoroutinefunction(post_action):
+                        await post_action(account_id)
+                    else:
+                        post_action(account_id)
+
+            if i != len(device_iterator) - 1:
+                await asyncio.sleep(0.1)
+        if is_success:
+            _LOGGER.info(success_msg, device_ids)
+        return is_success
+
+    async def async_resolve_device_ids(
+        self, hass, family_manager, device_ids: str | list[str] | None
+    ) -> list[list[str]]:
+        """Resolve a device ID, comma-separated IDs, list of IDs, or 'all'
+        into a unique list of [account_id, google_device_id] pairs.
+        """
+        if not device_ids:
+            raise ServiceValidationError("A device ID must be supplied.")
+
+        if isinstance(device_ids, str):
+            device_id_list = [d.strip() for d in device_ids.split(",") if d.strip()]
+        elif isinstance(device_ids, list):
+            device_id_list = [str(d).strip() for d in device_ids if str(d).strip()]
+        else:
+            raise ServiceValidationError(
+                "Device IDs must be a string, comma-separated string, or a list."
+            )
+
+        if not device_id_list:
+            raise ServiceValidationError("No valid device IDs provided.")
+
+        # Use a set of tuples to automatically handle deduplication
+        resolved_pairs = set()
+
+        # Check for the 'all' keyword
+        if any(item.lower() == "all" for item in device_id_list):
+            children = await family_manager.async_get_all_supervised_children()
+            for child in children:
+                child_id = child["id"]
+                childs_devices = self.get_google_device_ids_from_child_id(
+                    hass, child_id
+                )
+                for g_device_id in childs_devices:
+                    resolved_pairs.add((child_id, g_device_id))
+        else:
+            for device in device_id_list:
+                account_id, g_device_id = self.extract_ids_from_device(
+                    hass, device, require_device_id=False
+                )
+                if not g_device_id:  # Assume this is a child, find all of their devices
+                    childs_devices = self.get_google_device_ids_from_child_id(
+                        hass, account_id
+                    )
+                    for g_dev in childs_devices:
+                        resolved_pairs.add((account_id, g_dev))
+                else:
+                    resolved_pairs.add((account_id, g_device_id))
+
+        if not resolved_pairs:
+            raise ServiceValidationError(
+                "Could not resolve any valid account IDs from the selected devices."
+            )
+        # Convert back to list of lists for downstream consumption
+        return [list(pair) for pair in resolved_pairs]
+
+    async def async_resolve_account_ids(
+        self, hass, family_manager, device_ids: str | list[str] | None
+    ) -> list[str]:
+        """Resolve a device ID, comma-separated IDs, list of IDs, or 'all' into a unique list of account IDs.
+
+        Can be called by any manager or service handler across the entire integration.
+        """
+        if not device_ids:
+            raise ServiceValidationError(
+                "A device or child ID must be supplied, or use 'all' to apply to all children."
+            )
+
+        if isinstance(device_ids, str):
+            device_id_list = [d.strip() for d in device_ids.split(",") if d.strip()]
+        elif isinstance(device_ids, list):
+            device_id_list = [str(d).strip() for d in device_ids if str(d).strip()]
+        else:
+            raise ServiceValidationError(
+                "Device IDs must be a string, comma-separated string, or a list."
+            )
+
+        if not device_id_list:
+            raise ServiceValidationError("No valid device IDs provided.")
+
+        # Check for the 'all' keyword
+        if any(item.lower() == "all" for item in device_id_list):
+            children = await family_manager.async_get_all_supervised_children()
+            return [child["id"] for child in children]
+
+        account_ids = []
+        for device in device_id_list:
+            account_id, _ = self.extract_ids_from_device(
+                hass, device, require_device_id=False
+            )
+            if account_id and account_id not in account_ids:
+                account_ids.append(account_id)
+
+        if not account_ids:
+            raise ServiceValidationError(
+                "Could not resolve any valid account IDs from the selected devices."
+            )
+
+        return account_ids
+
+    def extract_ids_from_device(
+        self, hass: HomeAssistant, ha_device_id: str, require_device_id: bool = True
+    ):
+        """Extract google_device_id and child_id from entity attributes.
+
+        Args:
+                hass: Home Assistant instance
+                ha_device_id: A device id from home assistant NOT the google device id,
+                require_device_id: If True, raises error if device_id not found False if you only need the child id.
+
+        Returns:
+                Tuple of (device_id, child_id) - either or both may be None
+
+        Raises:#TODO
+        """
+
+        if not ha_device_id:
+            raise ServiceValidationError("Please select a device.")
+
+        # 2. Look up the device in the Home Assistant Device Registry
+        dev_reg = dr.async_get(hass)
+        device_entry = dev_reg.async_get(ha_device_id)
+        if not device_entry:
+            raise ServiceValidationError("Selected device not found in the registry.")
+
+        # 3. Extract the Google device_id and child_id from the hidden identifiers
+        google_device_id = None
+        child_id = None
+        for identifier in device_entry.identifiers:
+            if identifier[0] == DOMAIN:
+                _LOGGER.info(identifier)
+                parts = identifier[1].split("_", 1)
+                if len(parts) == 2:
+                    child_id, google_device_id = parts
+                elif len(parts) == 1:
+                    child_id = parts[0]
+                break
+        if not child_id:
+            raise ServiceValidationError(
+                f"Could not extract a Family Link Child ID from device '{device_entry.name}'. "
+                "Is it a valid Family Link device?"
+            )
+
+        if require_device_id and not google_device_id:
+            raise ServiceValidationError(
+                f"The selected device '{device_entry.name}' is an account-level device - probably a child."
+                "This specific service requires you to select a physical device (e.g., a phone or tablet)."
+            )
+        return child_id, google_device_id
+
+    def get_google_device_ids_from_child_id(
+        self, hass: HomeAssistant, child_id: str
+    ) -> list[str]:
+        """Extract all Google device IDs associated with a specific child ID
+        from the local Home Assistant Device Registry.
+        """
+        dev_reg = dr.async_get(hass)
+        google_device_ids = []
+
+        for dev_entry in dev_reg.devices.values():
+            for identifier in dev_entry.identifiers:
+                if identifier[0] == DOMAIN:
+                    parts = identifier[1].split("_", 1)
+                    # Check if this identifier belongs to the target child and has a physical device part
+                    if parts[0] == child_id and len(parts) == 2:
+                        google_device_ids.append(parts[1])
+                        break
+
+        return google_device_ids

@@ -65,7 +65,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             f"Coordinator initialized with update_interval={update_interval}s, location_tracking={self._location_tracking_enabled}"
         )
 
-    async def _async_update_data(self) -> dict[str, Any]:
+    async def _async_update_data(self) -> FamilyStatus:
         """Fetch data from Family Link API."""
         try:
             result = await self._async_fetch_data()
@@ -138,7 +138,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
         try:
             self.client = FamilyLinkClient(
                 hass=self.hass,
-                config=self.entry.data,
+                config=self.entry,
             )
 
             await self.client.HTTPclient.async_authenticate()

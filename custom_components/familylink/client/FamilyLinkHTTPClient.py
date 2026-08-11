@@ -16,6 +16,7 @@ from custom_components.familylink.exceptions import (
 )
 from homeassistant.core import HomeAssistant
 from custom_components.familylink.auth.addon_client import AddonCookieClient
+from homeassistant.config_entries import ConfigEntry
 
 from custom_components.familylink.exceptions import (
     AuthenticationError,
@@ -32,12 +33,11 @@ class FamilyLinkHTTPClient:
     # SAPISIDHASH timestamp must stay fresh for Google API authentication
     SESSION_MAX_AGE = 1800  # 30 minutes
 
-    def __init__(self, hass: HomeAssistant, config: dict[str, Any]) -> None:
+    def __init__(self, hass: HomeAssistant, config: ConfigEntry) -> None:
 
         # Get auth_url from config if available (for Docker standalone mode)
-        auth_url = config.get("auth_url")
+        auth_url = config.data.get("auth_url")
         self.hass = hass
-        self.config = config
         self.addon_client = AddonCookieClient(hass, auth_url=auth_url)
         self._session: aiohttp.ClientSession | None = None
         self._session_lock = asyncio.Lock()

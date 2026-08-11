@@ -34,6 +34,7 @@ from .restrictions import (
     SchoolTimeManager,
     SlotResolver,
 )
+from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -41,7 +42,7 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 class FamilyLinkClient:
     """Facade class for interacting with Google Family Link API."""
 
-    def __init__(self, hass: HomeAssistant, config: dict[str, Any]) -> None:
+    def __init__(self, hass: HomeAssistant, config: ConfigEntry) -> None:
         """Initialize the Family Link client."""
 
         self.hass = hass
@@ -56,15 +57,15 @@ class FamilyLinkClient:
 
         self.slot_manager = SlotResolver(self.HTTPclient, self.family_manager)
         self.bedtime_manager = BedtimeManager(
-            hass, config, self.HTTPclient, self.family_manager
+            hass, self.HTTPclient, self.family_manager
         )
         self.school_time_manager = SchoolTimeManager(
-            hass, config, self.HTTPclient, self.family_manager
+            hass, self.HTTPclient, self.family_manager
         )
         self.daily_limit_manager = DailyLimitManager(
-            hass, config, self.HTTPclient, self.family_manager, self.slot_manager
+            hass, self.HTTPclient, self.family_manager, self.slot_manager
         )
-        self.location_tracking_enabled = config.options.get(
+        self.location_tracking_enabled = self.config.options.get(
             CONF_ENABLE_LOCATION_TRACKING,
             config.data.get(CONF_ENABLE_LOCATION_TRACKING, False),
         )

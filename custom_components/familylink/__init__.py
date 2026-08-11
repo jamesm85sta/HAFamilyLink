@@ -42,13 +42,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.setdefault(DOMAIN, {})
         hass.data[DOMAIN][entry.entry_id] = coordinator
 
-        if coordinator.data and "children_data" in coordinator.data:
+        if coordinator.data and coordinator.data.children:
             device_registry = dr.async_get(hass)
-            for child_data in coordinator.data["children_data"]:
+            for child in coordinator.data.children:
                 device_registry.async_get_or_create(
                     config_entry_id=entry.entry_id,
-                    identifiers={(DOMAIN, child_data["child_id"])},
-                    name=f"{child_data['child_name']} (Family Link)",
+                    identifiers={(DOMAIN, child.id)},
+                    name=f"{child.name} (Family Link)",
                     manufacturer="Google",
                     model="Family Link Account",
                 )
