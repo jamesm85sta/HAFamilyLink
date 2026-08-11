@@ -886,27 +886,17 @@ def _get_coordinator_for_target(
 async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")
 
-    BASE_URL = "https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1"
-
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+    child_id, g_device_id = coordinator.client.app_manager.extract_ids_from_device(
+        call.hass, device_id
+    )
+    import re
 
     _LOGGER.debug("Trying main function")
-    from custom_components.familylink.client.utils import extract_ids_from_device
-
-    child_id, g_device_id = extract_ids_from_device(call.hass, device_id)
-    # result = await coordinator.client.slot_manager._get_weekly_slot_cache(child_id)
-    # _LOGGER.debug("Tried get_weekly_slot_cache: %s", result)
-
-    # result = await coordinator.client.slot_manager.async_get_applied_time_limits(
-    #     child_id
-    # )
-    # _LOGGER.debug("Tried get_applied time limits: %s", result)
-    coordinator.client.slot_manager._clear_cache(child_id)
-    result = await coordinator.client.app_manager.async_get_apps_and_usage(child_id)
-    with open("result", "w") as f:
-        f.write(str(result))
-
-    _LOGGER.debug("Tried active time bonus: %s", result)
+    notifications = await coordinator.client.app_manager.async_list_all_apps(
+        child_id, short_name=True
+    )
+    _LOGGER.debug(notifications)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:

@@ -1,27 +1,37 @@
+"""HTTP client and session manager for the Google Family Link integration.
+
+This module provides the core HTTP communication layer for interacting with
+Google's undocumented Family Link APIs. It handles loading authentication
+cookies from the companion Home Assistant add-on, generating required
+SAPISIDHASH authorization headers, and managing aiohttp session lifecycles.
+
+Crucially, it abstracts away token expiration by intercepting 401 Unauthorized
+responses, transparently refreshing the authentication state, and retrying
+the failed request without bubbling the error up to the integration's API managers.
+"""
+
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
 from typing import Any
 
 import aiohttp
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from custom_components.familylink.auth.addon_client import AddonCookieClient
 from custom_components.familylink.const import (
     LOGGER_NAME,
 )
 from custom_components.familylink.exceptions import (
+    AuthenticationError,
     NetworkError,
     SessionExpiredError,
 )
-from homeassistant.core import HomeAssistant
-from custom_components.familylink.auth.addon_client import AddonCookieClient
-from homeassistant.config_entries import ConfigEntry
-
-from custom_components.familylink.exceptions import (
-    AuthenticationError,
-)
-import hashlib
 
 from .const import API_KEY, ORIGIN
 
@@ -29,12 +39,21 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
 class FamilyLinkHTTPClient:
-    # Maximum session age before recreating (seconds)
-    # SAPISIDHASH timestamp must stay fresh for Google API authentication
+    """Client for handling authenticated HTTP requests to the Google Family Link API.
+
+    Manages session lifecycles, cookie parsing, SAPISIDHASH generation, and
+    transparent request retries for seamless API communication.
+    """
+
     SESSION_MAX_AGE = 1800  # 30 minutes
 
     def __init__(self, hass: HomeAssistant, config: ConfigEntry) -> None:
+        """Initialize the Family Link HTTP client.
 
+        Args:
+            hass: The Home Assistant instance.
+            config: The configuration entry containing authentication settings.
+        """
         # Get auth_url from config if available (for Docker standalone mode)
         auth_url = config.data.get("auth_url")
         self.hass = hass
@@ -50,8 +69,11 @@ class FamilyLinkHTTPClient:
         """Generate SAPISIDHASH token for Google API authorization.
 
         Args:
+            sapisid: The raw SAPISID cookie value.
+            origin: The origin URL to be included in the hash.
 
         Returns:
+            A formatted SAPISIDHASH string for the Authorization header.
         """
         timestamp = int(time.time())  # Unix timestamp in seconds
         to_hash = f"{timestamp} {sapisid} {origin}"
@@ -65,13 +87,15 @@ class FamilyLinkHTTPClient:
         return sapisidhash
 
     def _get_cookies_dict(self) -> dict[str, str]:
-        """Get cookies as a simple dict for passing to requests.
+        """Get cookies as a simple dictionary for passing to requests.
 
         CookieJar doesn't work properly with cross-domain cookies from Playwright,
-        so we pass cookies directly in each request instead.
+        so we pass cookies directly in each request instead. When multiple cookies
+        have the same name from different domains, we prioritize .google.com over
+        regional TLDs like .google.com.au.
 
-        When multiple cookies have the same name from different domains,
-        we prioritize .google.com over regional TLDs like .google.com.au
+        Returns:
+            A dictionary mapping cookie names to their sanitized values.
         """
         if self._cookie_dict is None:
             self._cookie_dict = {}
@@ -95,9 +119,7 @@ class FamilyLinkHTTPClient:
                             def domain_priority(d):
                                 if d == "google.com":
                                     return 0
-                                elif d.startswith("google.com.") or d.startswith(
-                                    "google.co."
-                                ):
+                                elif d.startswith(("google.com.", "google.co.")):
                                     return 2  # Regional TLDs
                                 else:
                                     return 1
@@ -133,10 +155,14 @@ class FamilyLinkHTTPClient:
         return self._cookie_dict
 
     def _get_cookie_header(self) -> str:
-        """Build Cookie header string manually to avoid aiohttp adding quotes.
+        """Build the Cookie header string manually to avoid aiohttp adding quotes.
 
-        aiohttp automatically adds quotes around cookie values containing special chars like /,
-        but Google/Playwright don't use this - they send raw values without quotes.
+        aiohttp automatically adds quotes around cookie values containing special
+        chars like /, but Google/Playwright don't use this - they expect raw
+        values without quotes.
+
+        Returns:
+            A properly formatted raw cookie header string.
         """
         if self._cookie_header is None:
             cookies_dict = self._get_cookies_dict()
@@ -156,9 +182,12 @@ class FamilyLinkHTTPClient:
         return self._cookies is not None and len(self._cookies) > 0
 
     async def async_authenticate(self) -> None:
-        """Authenticate with Family Link."""
-        # Load cookies from add-on (single round-trip; load_cookies already
-        # tries API then file fallback)
+        """Authenticate with Family Link by loading cookies from the Auth Add-on.
+
+        Raises:
+            AuthenticationError: If cookies cannot be loaded, or if the server
+                rejects the request (e.g., missing API key).
+        """
         _LOGGER.debug("Loading cookies from Family Link Auth add-on")
 
         self._cookies = await self.addon_client.load_cookies()
@@ -178,7 +207,18 @@ class FamilyLinkHTTPClient:
         _LOGGER.info("Successfully loaded %d cookies from add-on", len(self._cookies))
 
     async def _get_session(self) -> aiohttp.ClientSession:
-        """Get or create HTTP session with proper headers."""
+        """Get or create an HTTP session with proper authentication headers.
+
+        Automatically manages SAPISIDHASH expiration and recreates the session
+        if the token becomes stale (>30 minutes old).
+
+        Returns:
+            An active aiohttp.ClientSession.
+
+        Raises:
+            AuthenticationError: If the SAPISID cookie is missing or invalid.
+            TimeoutError: If the session lock cannot be acquired.
+        """
         try:
             await asyncio.wait_for(self._session_lock.acquire(), timeout=60)
         except TimeoutError:
@@ -312,8 +352,23 @@ class FamilyLinkHTTPClient:
         content_type: str = "application/json+protobuf",
         allow_404: bool = False,
     ) -> Any:
-        """Internal worker to execute the HTTP request and parse the response."""
+        """Internal worker to execute the HTTP request and parse the response.
 
+        Args:
+            method: The HTTP method (e.g., 'GET', 'POST').
+            url: The target URL.
+            data: Optional string payload for the request body.
+            params: Optional query parameters.
+            content_type: The Content-Type header value.
+            allow_404: If True, returns None instead of raising an error on a 404 response.
+
+        Returns:
+            Parsed JSON dictionary if applicable, otherwise raw response text.
+
+        Raises:
+            SessionExpiredError: If the request returns a 401 Unauthorized.
+            aiohttp.ClientResponseError: If the request fails with another HTTP error.
+        """
         session = await self._get_session()
         cookie_header = self._get_cookie_header()
 
@@ -371,7 +426,24 @@ class FamilyLinkHTTPClient:
     ) -> Any:
         """Centralized public helper for Family Link API HTTP requests.
 
-        Manages authentication state and transparent session retries.
+        Manages authentication state and transparent session retries. If a request
+        fails due to an expired session, it automatically attempts to refresh
+        the tokens and retry the request exactly once.
+
+        Args:
+            method: The HTTP method (e.g., 'GET', 'POST').
+            url: The target URL.
+            data: Optional string payload for the request body.
+            params: Optional query parameters.
+            content_type: The Content-Type header value.
+            allow_404: If True, returns None instead of raising an error on a 404 response.
+
+        Returns:
+            The parsed JSON response or raw text.
+
+        Raises:
+            AuthenticationError: If the client is not authenticated or the retry fails permanently.
+            NetworkError: If a general network or HTTP error occurs.
         """
         if not self.is_authenticated():
             raise AuthenticationError("Not authenticated")
@@ -416,8 +488,11 @@ class FamilyLinkHTTPClient:
             raise NetworkError(f"Request failed: {err}") from err
 
     async def async_refresh_session(self) -> None:
-        """Refresh the authentication session."""
-        # Clear current cookies and reload from add-on
+        """Transparently refresh the authentication session.
+
+        Clears all cached cookies, headers, and active sessions, then forces
+        a reload from the Auth Add-on to establish a fresh connection.
+        """
         self._cookies = None
 
         # CRITICAL: Also clear cached cookie dict and header to force rebuild
@@ -432,11 +507,11 @@ class FamilyLinkHTTPClient:
         await self.async_authenticate()
 
     async def async_cleanup(self) -> None:
-        """Clean up client resources."""
+        """Clean up client resources and safely close active HTTP sessions."""
         if self._session:
             try:
                 await self._session.close()
-            except Exception as e:  # pylint: disable=broad-except
+            except Exception as e:  # pylint: disable=broad-except # noqa: BLE001
                 _LOGGER.debug("Error closing session during cleanup: %s", e)
             self._session = None
         # Clear cached cookie data

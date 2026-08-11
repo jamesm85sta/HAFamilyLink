@@ -1,8 +1,11 @@
+"""Data models and data classes representing the Google Family Link ecosystem state[cite: 2]."""
+
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from datetime import datetime, date
-from enum import Enum
+from datetime import date, datetime
+from enum import Enum, IntEnum
 from typing import Any
 
 
@@ -63,6 +66,7 @@ class Device:
         )
 
 
+###############REMOVE
 @dataclass
 class ScreenTime:
     """Representation of daily screen time usage."""
@@ -71,6 +75,103 @@ class ScreenTime:
     total_seconds: int
     formatted_time: str
     app_breakdown: dict[str, int] = field(default_factory=dict)
+
+
+########################################
+
+
+class ApprovalStatus(IntEnum):
+    PENDING = 2
+    APPROVED = 3
+    DENIED = 4
+    UNKNOWN = 99
+
+
+@dataclass
+class AppApprovalDetails:
+    """Rich metadata for an app approval request from playApprovals."""
+
+    transaction_id: str
+    child_id: str
+    device_mud_id: str | None
+    status: ApprovalStatus
+    title: str
+    full_desc: str
+    package_name: str
+    developer_name: str
+    category: str
+    pegi_rating: str | None
+    pegi_reason: str | None
+    contains_ads: bool
+    has_in_app_purchases: bool
+    iap_price_range: str | None
+    star_rating: float | None
+    download_count: str | None
+    icon_url: str | None
+    privacy_policy_url: str | None
+    permissions: list[dict[str, str]]  # Name, Description, Icon
+
+
+class NotificationType(IntEnum):
+    """Notification event types from Family Link."""
+
+    PENDING_APPROVAL = 1
+    INFO_ALERT = 2
+    UNKNOWN = 99
+
+
+@dataclass
+class FamilyNotification:
+    """Represents a parsed notification event from Family Link."""
+
+    notification_id: str  # The 128-char or 16-char hash
+    child_id: str
+    notification_type: NotificationType
+    title: str  # Cleaned string (e.g. "TikTok: Videos, Music & LIVE")
+    subtitle: str | None  # Cleaned string (e.g. "App • Free")
+    timestamp: datetime
+    icon_url: str | None = None
+    transaction_id: str | None = None  # Only present for PENDING_APPROVAL
+    approval_details: AppApprovalDetails | None = None  # Appended when available
+
+    @property
+    def is_pending_approval(self) -> bool:
+        """Check if this notification requires parent approval."""
+        return (
+            self.notification_type == NotificationType.PENDING_APPROVAL
+            and self.transaction_id is not None
+        )
+
+    @property
+    def package_name(self) -> str | None:
+        """Extract the Android package name from the transaction ID if present.
+
+        Example transaction_id: '3-1-com.zhiliaoapp.musically-1786460957897'
+        Returns: 'com.zhiliaoapp.musically'
+        """
+        if not self.transaction_id:
+            return None
+
+        # Regex matches the package name between '3-1-' and the trailing timestamp
+        match = re.search(r"^3-1-(.+)-\d+$", self.transaction_id)
+        if match:
+            return match.group(1)
+        return None
+
+
+@dataclass
+class DailyUsage:
+    total_seconds: float = 0.0
+    app_breakdown: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
+class ScreenTimeReport:
+    start_date: date
+    end_date: date
+    total_seconds: float = 0.0
+    app_breakdown: dict[str, float] = field(default_factory=dict)
+    daily_data: dict[date, DailyUsage] = field(default_factory=dict)
 
 
 @dataclass

@@ -1,22 +1,23 @@
 """Shared slot cache and protobuf ID resolver for Family Link restrictions."""
 
 from __future__ import annotations
-from homeassistant.util import dt as dt_util
 
 import logging
 import time
 from typing import TYPE_CHECKING, Any
-from custom_components.familylink.exceptions import NetworkError
+
+from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.utils import (
     parse_device_time_limits,
     parse_schedules,
     people_url,
 )
+from custom_components.familylink.exceptions import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 if TYPE_CHECKING:
-    from ..FamilyLinkHTTPClient import FamilyLinkHTTPClient
-    from ..FamilyManager import FamilyManager
+    from ..family_link_http_client import FamilyLinkHTTPClient
+    from ..family_manager import FamilyManager
 
 
 class SlotResolver:
@@ -27,10 +28,17 @@ class SlotResolver:
     def __init__(
         self, http_client: FamilyLinkHTTPClient, family_manager: FamilyManager
     ) -> None:
+        self.http_client = http_client
         self.family_manager = family_manager
         # account_id -> (fetched_at, raw timeLimit response)
-        self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
-        self.HTTPclient = http_client
+        self._weekly_slot_cache = APICache(
+            http_client=self.http_client,
+            params=[
+                ("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME"),
+                ("timeLimitKey.type", "SUPERVISED_DEVICES"),
+            ],
+            default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+        )
 
     async def get_daily_limit_uuids(
         self,
@@ -74,45 +82,14 @@ class SlotResolver:
         return uuids
 
     async def _get_weekly_slot_cache(self, account_id: str):
+        url = people_url(account_id, "timeLimit")
+        return await self._weekly_slot_cache.get(url)
 
-        now = time.time()
-        cached = self._weekly_slot_cache.get(account_id)
-        if cached and now - cached[0] < self._WEEKLY_SLOT_CACHE_TTL:
-            return cached[1]
-        try:
-            get_url = people_url(account_id, "timeLimit")
-            params = [
-                ("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME"),
-                ("timeLimitKey.type", "SUPERVISED_DEVICES"),
-            ]
-            data = await self.HTTPclient.async_request("GET", get_url, params=params)
-            if data:
-                self._weekly_slot_cache[account_id] = (now, data)
-                return data
-
-        except NetworkError as err:
-            _LOGGER.warning(
-                "Weekly slot lookup network error: (network error): %s", err
-            )
-        # FALLBACK: If the network call failed (or returned empty),
-        # return old cached version rather than crashing/returning None!
-        if cached:
-            _LOGGER.info(
-                "Using expired stale cache as fallback due to network failure for account %s",
-                account_id,
-            )
-            return cached[1]
-        _LOGGER.warning("No weekly slot data available.")
-        return None  # very last resort!
-
-    def _clear_cache(self, account_id: str) -> None:
+    def clear_cache(self, account_id: str) -> None:
         """Forcefully invalidate the weekly slot cache for an account.
         Should be called after every write operation."""
-        if account_id in self._weekly_slot_cache:
-            del self._weekly_slot_cache[account_id]
-            _LOGGER.debug(
-                "Cleared weekly slot cache for account %s due to mutation", account_id
-            )
+        url = people_url(account_id, "timeLimit")
+        self._weekly_slot_cache.clear(url)
 
     async def async_get_time_limit(
         self, account_id: str | None = None
@@ -120,7 +97,7 @@ class SlotResolver:
         """Get time limit rules and schedules (bedtime/schooltime).
 
         Args:
-                account_id: User ID of the supervised child (optional)
+                account_id: User ID of the supervised child (required)
 
         Returns:
                 Dictionary with:
@@ -130,7 +107,7 @@ class SlotResolver:
                 - school_time_schedule: List of {day, start, end} dicts
         """
         if account_id is None:
-            account_id = await self.family_manager.async_get_supervised_child_id()
+            _LOGGER.error("no account id provided in get time limits")
 
         data = await self._get_weekly_slot_cache(account_id)
 
@@ -202,8 +179,11 @@ class SlotResolver:
         url = people_url(account_id, "appliedTimeLimits")
         params = [("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")]
 
-        _LOGGER.debug("Fetching applied time limits from %s", url)
-        data = await self.HTTPclient.async_request("GET", url, params=params)
+        try:
+            _LOGGER.debug("Fetching applied time limits from %s", url)
+            data = await self.http_client.async_request("GET", url, params=params)
+        except NetworkError as err:
+            _LOGGER.warning("Data retrieval error for %s: %s", url, err)
 
         _LOGGER.debug(
             "Applied time limits response (first 500 chars): %s",
@@ -276,4 +256,87 @@ class SlotResolver:
             # only the weekly revision.
             "bedtime_enabled_today": bedtime_enabled_today,
             "schooltime_enabled_today": schooltime_enabled_today,
+        }
+
+    async def async_resolve_active_bonus(
+        self, account_id: str, device_id: str
+    ) -> dict[str, Any] | None:
+        """Locate the most recent active bonus time grant for a device from the cache.
+
+        Crawls the raw Google cache payload to isolate the latest Type 10 override
+        for the given device token. Calculates the remaining time based on the origin
+        timestamp and the device's clock.
+        """
+        raw_data = await self._get_weekly_slot_cache(account_id)
+        if not raw_data or len(raw_data) < 2:
+            return None
+
+        data = raw_data[1]
+
+        most_recent_item = []
+        highest_epoch = -1
+
+        # 1. Recursively hunt for Type 10 overrides matching the device ID
+        def _search(item):
+            nonlocal most_recent_item, highest_epoch
+            if isinstance(item, list):
+                # Type 10 = Bonus Time override
+                # item[3] is the device_id, item[1] is the millisecond epoch timestamp
+                if len(item) >= 4 and item[2] == 10 and item[3] == device_id:
+                    try:
+                        epoch_val = int(item[1])
+                        if epoch_val > highest_epoch:
+                            highest_epoch = epoch_val
+                            most_recent_item = item
+                    except (ValueError, TypeError):
+                        pass
+                for subitem in item:
+                    _search(subitem)
+
+        _search(data)
+
+        if not most_recent_item:
+            return None
+
+        # 2. Extract timestamp and calculate applied epoch seconds
+        timestamp_ms_str = most_recent_item[1]
+        applied_epoch_sec = int(timestamp_ms_str) / 1000.0
+
+        # 3. Extract bonus duration and nanos from the inner payload
+        bonus_payload = most_recent_item[-1]
+        bonus_seconds = 0.0
+        nanos = 0
+
+        try:
+            if isinstance(bonus_payload, list) and len(bonus_payload) > 0:
+                inner = bonus_payload[0]
+                if isinstance(inner, list) and len(inner) > 0:
+                    bonus_seconds = float(inner[0])
+                    if len(inner) > 1 and inner[1] is not None:
+                        nanos = int(inner[1])
+                        bonus_seconds += nanos / 1_000_000_000
+        except (ValueError, TypeError):
+            pass
+
+        # 4. Calculate expiration and active state
+        now = time.time()
+        expiration_epoch_sec = applied_epoch_sec + bonus_seconds
+        is_active = now < expiration_epoch_sec
+
+        # 5. Compute remaining time tuple [mins, seconds] if active, else None
+        if is_active:
+            remaining_sec = expiration_epoch_sec - now
+            mins = int(remaining_sec // 60)
+            secs = int(remaining_sec % 60)
+            remaining_time = [mins, secs]
+        else:
+            remaining_time = None
+
+        return {
+            "override_id": most_recent_item[0],
+            "timestamp_ms": timestamp_ms_str,
+            "bonus_seconds": bonus_seconds,
+            "nanos": nanos,
+            "remaining_time": remaining_time,
+            "is_active": is_active,
         }

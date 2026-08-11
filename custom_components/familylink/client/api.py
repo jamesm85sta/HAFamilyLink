@@ -3,38 +3,37 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.familylink.const import (
-    LOGGER_NAME,
     CONF_ENABLE_LOCATION_TRACKING,
-)
-
-from .models import (
-    FamilyStatus,
-    Child,
-    Device,
-    DeviceStatus,
-    ScreenTime,
-    TimeLimits,
-    Location,
-    Parent,
+    LOGGER_NAME,
 )
 
 from .AppUsageManager import AppUsageManager
-from .DeviceManager import DeviceManager
-from .FamilyLinkHTTPClient import FamilyLinkHTTPClient
-from .FamilyManager import FamilyManager
+from .device_manager import DeviceManager
+from .notifications import NotificationManager
+from .family_link_http_client import FamilyLinkHTTPClient
+from .family_manager import FamilyManager
+from .models import (
+    Child,
+    Device,
+    DeviceStatus,
+    FamilyStatus,
+    Location,
+    Parent,
+    ScreenTime,
+    TimeLimits,
+)
 from .restrictions import (
     BedtimeManager,
     DailyLimitManager,
     SchoolTimeManager,
     SlotResolver,
 )
-from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -50,20 +49,25 @@ class FamilyLinkClient:
         # account_id -> (fetched_at, raw timeLimit response) for weekly slot ids
         self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
 
-        self.HTTPclient = FamilyLinkHTTPClient(hass, config)
-        self.family_manager = FamilyManager(self.HTTPclient)
-        self.device_manager = DeviceManager(self.HTTPclient, self.family_manager)
-        self.app_manager = AppUsageManager(self.HTTPclient, self.family_manager)
+        self.http_client = FamilyLinkHTTPClient(hass, config)
+        self.family_manager = FamilyManager(self.http_client)
+        self.device_manager = DeviceManager(self.http_client, self.family_manager)
+        self.app_manager = AppUsageManager(
+            self.hass, self.http_client, self.family_manager
+        )
+        self.notif_manager = NotificationManager(
+            hass, self.http_client, self.family_manager
+        )
 
-        self.slot_manager = SlotResolver(self.HTTPclient, self.family_manager)
+        self.slot_manager = SlotResolver(self.http_client, self.family_manager)
         self.bedtime_manager = BedtimeManager(
-            hass, self.HTTPclient, self.family_manager
+            hass, self.http_client, self.family_manager
         )
         self.school_time_manager = SchoolTimeManager(
-            hass, self.HTTPclient, self.family_manager
+            hass, self.http_client, self.family_manager
         )
         self.daily_limit_manager = DailyLimitManager(
-            hass, self.HTTPclient, self.family_manager, self.slot_manager
+            hass, self.http_client, self.family_manager, self.slot_manager
         )
         self.location_tracking_enabled = self.config.options.get(
             CONF_ENABLE_LOCATION_TRACKING,
@@ -95,17 +99,19 @@ class FamilyLinkClient:
             apps_usage_data = await self.app_manager.async_get_apps_and_usage(child_id)
 
             # Compute daily screen time using the already-fetched apps data
-            screen_time_raw = await self.app_manager.async_get_daily_screen_time(
-                account_id=child_id, data=apps_usage_data
-            )
+            # screen_time_raw = await self.app_manager.async_get_daily_screen_time(
+            #    account_id=child_id
+            # )
+            from datetime import datetime
+
             screen_time = (
                 ScreenTime(
-                    date=screen_time_raw["date"],
-                    total_seconds=screen_time_raw["total_seconds"],
-                    formatted_time=screen_time_raw["formatted"],
-                    app_breakdown=screen_time_raw["app_breakdown"],
+                    date=datetime.now(),  # screen_time_raw.start_date,
+                    total_seconds=20,  # screen_time_raw.total_seconds,
+                    formatted_time="HOLDING WHILST THIS IS STRIPPED OUT!",
+                    app_breakdown={},  # screen_time_raw.app_breakdown,
                 )
-                if screen_time_raw
+                if True  # screen_time_raw
                 else None
             )
 
@@ -216,7 +222,6 @@ class FamilyLinkClient:
         enabled: bool,
         device_ids: str | list[str],
         minutes: int = 0,
-        account_id: str | None = None,
     ) -> bool:
         """Create a 'Today Only' override for a specific device's daily limit."""
         return await self.daily_limit_manager.async_set_today_daily_limit_override(
@@ -231,7 +236,7 @@ class FamilyLinkClient:
         minutes: int | None = None,
     ) -> bool:
         """Update the permanent weekly policy for daily limits."""
-        return await self.daily_limit_manager.async_set_weekly_daily_limit(
+        return await self.daily_limit_manager.async_set_weekly_daily_limits(
             device_ids, days, enabled, minutes
         )
 
@@ -256,11 +261,11 @@ class FamilyLinkClient:
         return await self.daily_limit_manager.async_cancel_time_bonus(device_ids)
 
     async def async_get_active_bonus_info(
-        self, target_device_id: str, target_child_id: str | None = None
+        self, target_device_id: str
     ) -> dict[str, Any] | None:
         """Locate the most recent active bonus time grant for a device from the cache."""
         return await self.daily_limit_manager.async_get_active_bonus_info(
-            target_device_id, target_child_id
+            target_device_id
         )
 
     # ==========================================

@@ -1,15 +1,28 @@
+"""Manager for Google Family Link daily time limits and bonus time.
+
+This module provides the `DailyLimitManager` class, which is responsible for
+translating Home Assistant service calls into complex Google API payloads. It
+handles enabling or disabling standard daily limits, applying "today only"
+overrides, updating permanent weekly limit schedules, and managing temporary
+bonus time grants.
+"""
+
 import json
 import logging
-from typing import TYPE_CHECKING, Any
-import time
+from typing import Any
+
 from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
-from custom_components.familylink.exceptions import NetworkError
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
 
+from custom_components.familylink.client import (
+    base_manager,
+    family_link_http_client,
+    family_manager,
+)
+from custom_components.familylink.client.restrictions import slot_resolver
 from custom_components.familylink.const import LOGGER_NAME
-
-from custom_components.familylink.client.BaseManager import BaseManager
+from custom_components.familylink.exceptions import NetworkError
 
 from ..utils import (
     people_url,
@@ -18,22 +31,19 @@ from ..utils import (
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
-if TYPE_CHECKING:
-    from ..FamilyLinkHTTPClient import FamilyLinkHTTPClient
-    from ..FamilyManager import FamilyManager
-    from .slot_resolver import SlotResolver
 
+class DailyLimitManager(base_manager.BaseManager):
+    """Manager class for handling Family Link daily limits and bonus time overrides."""
 
-class DailyLimitManager(BaseManager):
     def __init__(
         self,
         hass: HomeAssistant,
-        http_client: FamilyLinkHTTPClient,
-        family_manager: FamilyManager,
-        slot_resolver: SlotResolver,
+        http_client: family_link_http_client.FamilyLinkHTTPClient,
+        family_mng: family_manager.FamilyManager,
+        slot_res: slot_resolver.SlotResolver,
     ):
-        super().__init__(hass, http_client, family_manager)
-        self.slot_resolver = slot_resolver
+        super().__init__(hass, http_client, family_mng)
+        self.slot_res = slot_res
 
     async def async_enable_daily_limit(self, device_ids: str | list[str]) -> bool:
         """Enable the standard daily time limit policy.
@@ -53,7 +63,7 @@ class DailyLimitManager(BaseManager):
             payload = json.dumps(
                 [None, account_id, [None, [[2, None, None, None]]], None, [1]]
             )
-            await self.HTTPclient.async_request(
+            await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
             )
 
@@ -61,7 +71,7 @@ class DailyLimitManager(BaseManager):
             device_ids,
             "Successfully enabled daily limit for devices: %s",
             _action,
-            post_action=self.slot_resolver._clear_cache,
+            post_action=self.slot_res.clear_cache,
         )
 
     async def async_disable_daily_limit(self, device_ids: str | list[str]) -> bool:
@@ -82,7 +92,7 @@ class DailyLimitManager(BaseManager):
             payload = json.dumps(
                 [None, account_id, [None, [[1, None, None, None]]], None, [1]]
             )
-            await self.HTTPclient.async_request(
+            await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
             )
 
@@ -90,7 +100,7 @@ class DailyLimitManager(BaseManager):
             device_ids,
             "Successfully disabled daily limit for devices: %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def async_set_today_daily_limit_override(
@@ -115,7 +125,7 @@ class DailyLimitManager(BaseManager):
 
         async def _action(account_id: str, g_device_id: str):
             url = people_url(account_id, "timeLimitOverrides:batchCreate")
-            day_uuids = await self.slot_resolver.get_daily_limit_uuids(account_id)
+            day_uuids = await self.slot_res.get_daily_limit_uuids(account_id)
             slot_id = day_uuids.get(current_day)
             if not slot_id:
                 raise ServiceValidationError(
@@ -124,7 +134,8 @@ class DailyLimitManager(BaseManager):
             # fmt: off
             payload = json.dumps(
                 [None,account_id,
-                [[None,None,8,g_device_id,None,None,None,None,None,None,None,[state_flag, minutes, slot_id],]]
+                [[None,None,8,g_device_id,None,None,None,None,None,None,None,
+                  [state_flag, minutes, slot_id],]]
                 ,[1],]
             )
 
@@ -132,13 +143,13 @@ class DailyLimitManager(BaseManager):
                 "Setting today's daily limit override to %s mins (Enabled: %s) for device %s",
                 minutes,enabled,g_device_id,)
             # fmt: on
-            await self.HTTPclient.async_request("POST", url, data=payload)
+            await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_devices(
             device_ids,
             "Successfully applied daily limit for today: %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def async_set_weekly_daily_limits(
@@ -164,7 +175,7 @@ class DailyLimitManager(BaseManager):
 
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
-            day_uuids = await self.slot_resolver.get_daily_limit_uuids(account_id)
+            day_uuids = await self.slot_res.get_daily_limit_uuids(account_id)
             # Build the payload arrays
             state_updates = []
             time_updates = []
@@ -187,7 +198,7 @@ class DailyLimitManager(BaseManager):
                 minutes,
                 enabled,
             )
-            await self.HTTPclient.async_request(
+            await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
             )
 
@@ -195,7 +206,7 @@ class DailyLimitManager(BaseManager):
             device_ids,
             "Successfully set new weekly limit data for: %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def _async_execute_bonus_set(
@@ -211,7 +222,7 @@ class DailyLimitManager(BaseManager):
         )
         # fmt: on
         url = people_url(account_id, "timeLimitOverrides:batchCreate")
-        await self.HTTPclient.async_request("POST", url, data=payload)
+        await self.http_client.async_request("POST", url, data=payload)
 
     async def async_set_time_bonus(
         self, device_ids: str | list[str], total_bonus_minutes: int = 30
@@ -233,7 +244,9 @@ class DailyLimitManager(BaseManager):
         async def _action(account_id: str, g_device_id: str):
             # Grab existing data
             old_override_id = None
-            bonus_data = await self.async_get_active_bonus_info(g_device_id, account_id)
+            bonus_data = await self.slot_res.async_get_active_bonus_info(
+                g_device_id, account_id
+            )
             if bonus_data and bonus_data.get("is_active"):
                 old_override_id = bonus_data.get("override_id")
             await self._async_execute_bonus_set(
@@ -245,7 +258,7 @@ class DailyLimitManager(BaseManager):
                         people_url(account_id, f"timeLimitOverride/{old_override_id}")
                         + "?$httpMethod=DELETE"
                     )
-                    await self.HTTPclient.async_request("POST", url)
+                    await self.http_client.async_request("POST", url)
                     _LOGGER.debug("Cleaned up old bonus override %s", old_override_id)
                 except NetworkError as err:
                     _LOGGER.warning(
@@ -256,7 +269,7 @@ class DailyLimitManager(BaseManager):
             device_ids,
             "Successfully applied bonus time to: %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def async_add_time_bonus(
@@ -276,7 +289,9 @@ class DailyLimitManager(BaseManager):
 
         async def _action(account_id: str, g_device_id: str):
             # Grab existing data
-            bonus_data = await self.async_get_active_bonus_info(g_device_id, account_id)
+            bonus_data = await self.slot_res.async_get_active_bonus_info(
+                g_device_id, account_id
+            )
             current_bonus_mins = 0
             old_override_id = None
             if bonus_data and bonus_data.get("is_active"):
@@ -293,7 +308,7 @@ class DailyLimitManager(BaseManager):
                         people_url(account_id, f"timeLimitOverride/{old_override_id}")
                         + "?$httpMethod=DELETE"
                     )
-                    await self.HTTPclient.async_request("POST", url)
+                    await self.http_client.async_request("POST", url)
                     _LOGGER.debug("Cleaned up old bonus override %s", old_override_id)
                 except NetworkError as err:
                     _LOGGER.warning(
@@ -304,7 +319,7 @@ class DailyLimitManager(BaseManager):
             device_ids,
             "Successfully applied new bonus: %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def async_cancel_time_bonus(self, device_ids: str | list[str]) -> bool:
@@ -318,7 +333,7 @@ class DailyLimitManager(BaseManager):
         """
 
         async def _action(account_id: str, g_device_id: str):
-            applied_limits = await self.slot_resolver.async_get_applied_time_limits(
+            applied_limits = await self.slot_res.async_get_applied_time_limits(
                 account_id
             )
             devices_time_data = applied_limits.get("devices", {})
@@ -337,115 +352,36 @@ class DailyLimitManager(BaseManager):
                 account_id,
             )
             # Use POST with $httpMethod=DELETE query parameter (Google API convention)
+            # TODO: can this be handelled by params? need to test
             url = (
                 people_url(account_id, f"timeLimitOverride/{override_id}")
                 + "?$httpMethod=DELETE"
             )
-            await self.HTTPclient.async_request("POST", url)
+            await self.http_client.async_request("POST", url)
 
         return await self._async_process_devices(
             device_ids,
             "Successfully cancelled time bonus for %s",
             _action,
-            self.slot_resolver._clear_cache,
+            self.slot_res.clear_cache,
         )
 
     async def async_get_active_bonus_info(
-        self, target_device_id: str, target_child_id: str | None
+        self, target_device_id: str
     ) -> dict[str, Any] | None:
-        """Locate the most recent active bonus time grant for a device from the cache.
-
-        Crawls the raw Google cache payload to isolate the latest Type 10 override
-        for the given device token. Calculates the remaining time based on the origin
-        timestamp and the device's clock.
+        """Finds the most recent active bonus time grant for a device from the cache.
 
         Args:
-            target_device_id: The Google device token string (or HA entity ID).
-            target_child_id: The Google account ID of the child.
+            target_device_id:  HA device ID.
 
         Returns:
             A dict containing the 'override_id', 'timestamp_ms', 'bonus_seconds',
             a 'remaining_time' tuple of [mins, secs] (or None), and an 'is_active' bool.
             Returns None if no bonus info is found in the cache.
         """
-        if not target_child_id:
-            account_id, g_device_id = self.extract_ids_from_device(
-                self.hass, target_device_id
-            )
-        else:
-            account_id = target_child_id
-            g_device_id = target_device_id
 
-        raw_data = await self.slot_resolver._get_weekly_slot_cache(account_id)
-        if not raw_data:
-            return None
+        account_id, g_device_id = self.extract_ids_from_device(
+            self.hass, target_device_id
+        )
 
-        data = raw_data[1]
-
-        most_recent_item = []
-        highest_epoch = -1
-
-        # 1. Recursively hunt for Type 10 overrides matching the device ID
-        def _search(item):
-            nonlocal most_recent_item, highest_epoch
-            if isinstance(item, list):
-                # Type 10 = Bonus Time override
-                # item[3] is the device_id, item[1] is the millisecond epoch timestamp
-                if len(item) >= 4 and item[2] == 10 and item[3] == g_device_id:
-                    try:
-                        epoch_val = int(item[1])
-                        if epoch_val > highest_epoch:
-                            highest_epoch = epoch_val
-                            most_recent_item = item
-                    except (ValueError, TypeError):
-                        pass
-                for subitem in item:
-                    _search(subitem)
-
-        _search(data)
-
-        if not most_recent_item:
-            return None
-
-        # 2. Extract timestamp and calculate applied epoch seconds
-        timestamp_ms_str = most_recent_item[1]
-        applied_epoch_sec = int(timestamp_ms_str) / 1000.0
-
-        # 3. Extract bonus duration and nanos from the inner payload (e.g., [['869', 842000000]] or [['300']])
-        bonus_payload = most_recent_item[-1]
-        bonus_seconds = 0.0
-        nanos = 0
-
-        try:
-            if isinstance(bonus_payload, list) and len(bonus_payload) > 0:
-                inner = bonus_payload[0]
-                if isinstance(inner, list) and len(inner) > 0:
-                    bonus_seconds = float(inner[0])
-                    if len(inner) > 1 and inner[1] is not None:
-                        nanos = int(inner[1])
-                        bonus_seconds += nanos / 1_000_000_000
-        except (ValueError, TypeError):
-            pass
-
-        # 4. Calculate expiration and active state
-        now = time.time()
-        expiration_epoch_sec = applied_epoch_sec + bonus_seconds
-        is_active = now < expiration_epoch_sec
-
-        # 5. Compute remaining time tuple [mins, seconds] if active, else None
-        if is_active:
-            remaining_sec = expiration_epoch_sec - now
-            mins = int(remaining_sec // 60)
-            secs = int(remaining_sec % 60)
-            remaining_time = [mins, secs]
-        else:
-            remaining_time = None
-
-        return {
-            "override_id": most_recent_item[0],
-            "timestamp_ms": timestamp_ms_str,
-            "bonus_seconds": bonus_seconds,
-            "nanos": nanos,
-            "remaining_time": remaining_time,
-            "is_active": is_active,
-        }
+        return await self.slot_res.async_resolve_active_bonus(account_id, g_device_id)

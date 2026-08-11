@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from .logging_config import setup_logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -14,6 +13,7 @@ from homeassistant.helpers import device_registry as dr
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .exceptions import FamilyLinkException
+from .logging_config import setup_logging
 from .services import async_setup_services, async_unload_services
 
 _LOGGER = logging.getLogger(LOGGER_NAME)

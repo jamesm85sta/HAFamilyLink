@@ -16,8 +16,8 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 if TYPE_CHECKING:
     from ..client.AppUsageManager import AppUsageManager
-    from ..client.FamilyLinkHTTPClient import FamilyLinkHTTPClient
-    from ..client.FamilyManager import FamilyManager
+    from ..client.family_link_http_client import FamilyLinkHTTPClient
+    from ..client.family_manager import FamilyManager
 
 
 class FocusModeManager:

@@ -16,10 +16,10 @@ from custom_components.familylink.client.models import DeviceStatus, FamilyStatu
 
 from .client.api import FamilyLinkClient
 from .const import (
-    DEVICE_LOCK_ACTION,
     CONF_ENABLE_LOCATION_TRACKING,
     CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
+    DEVICE_LOCK_ACTION,
     DOMAIN,
     LOGGER_NAME,
 )
@@ -62,7 +62,9 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             update_interval=timedelta(seconds=update_interval),
         )
         _LOGGER.debug(
-            f"Coordinator initialized with update_interval={update_interval}s, location_tracking={self._location_tracking_enabled}"
+            "Coordinator initialized with update_interval=%s s, location_tracking=%s",
+            update_interval,
+            self._location_tracking_enabled,
         )
 
     async def _async_update_data(self) -> FamilyStatus:
@@ -141,7 +143,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 config=self.entry,
             )
 
-            await self.client.HTTPclient.async_authenticate()
+            await self.client.http_client.async_authenticate()
             _LOGGER.debug("Successfully set up Family Link client")
 
         except Exception as err:
@@ -165,21 +167,21 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             # If child_id not provided, find it from device data
             if child_id is None:
                 # Look for device in cache
-                for cached_key, device in self._devices.items():
+                for device in self._devices.values():
                     if device["id"] == device_id:
                         child_id = device.get("child_id")
                         break
 
             if child_id is None:
-                _LOGGER.error(f"Could not determine child_id for device {device_id}")
+                _LOGGER.error("Could not determine child_id for device %s", device_id)
                 return False
-
             success = await self.client.async_control_device(
                 device_id, action, child_id
             )
 
             if success:
-                _LOGGER.info(f"Successfully {action}ed device {device_id}")
+                action_past = action + "ed"
+                _LOGGER.info("Successfully %s device %s", action_past, device_id)
 
                 # Store the expected lock state temporarily (for 5 seconds)
                 # This ensures the UI reflects the change immediately, even if the API
@@ -187,7 +189,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 expected_locked = action == DEVICE_LOCK_ACTION
                 self._pending_lock_states[device_id] = (expected_locked, time.time())
                 _LOGGER.debug(
-                    f"Set pending lock state for {device_id}: {expected_locked}"
+                    "Set pending lock state for %s: %s", device_id, expected_locked
                 )
 
                 # Schedule a data refresh to get latest state from API
@@ -206,21 +208,23 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
         """Set a pending time limit state to reflect UI changes immediately.
 
         Args:
-                        child_id: The child's user ID
-                        limit_type: One of "bedtime", "school_time", or "daily_limit"
-                        enabled: Whether the limit is being enabled (True) or disabled (False).
-                                        None clears any pending state (e.g. after a failed API call).
+            child_id: The child's user ID
+            limit_type: One of "bedtime", "school_time", or "daily_limit"
+            enabled: Whether the limit is being enabled (True) or disabled (False).
+                    None clears any pending state (e.g. after a failed API call).
         """
         if enabled is None:
             self._pending_time_limit_states.get(child_id, {}).pop(limit_type, None)
-            _LOGGER.debug(f"Cleared pending {limit_type} state for child {child_id}")
+            _LOGGER.debug("Cleared pending %s state for child %s", limit_type, child_id)
             return
 
         if child_id not in self._pending_time_limit_states:
             self._pending_time_limit_states[child_id] = {}
 
         self._pending_time_limit_states[child_id][limit_type] = (enabled, time.time())
-        _LOGGER.debug(f"Set pending {limit_type} state for child {child_id}: {enabled}")
+        _LOGGER.debug(
+            "Set pending %s state for child %s: %s", limit_type, child_id, enabled
+        )
 
     def get_pending_time_limit_state(
         self, child_id: str, limit_type: str
@@ -282,7 +286,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
     async def async_cleanup(self) -> None:
         """Clean up coordinator resources."""
         if self.client is not None:
-            await self.client.HTTPclient.async_cleanup()
+            await self.client.http_client.async_cleanup()
             self.client = None
 
         _LOGGER.debug("Coordinator cleanup completed")

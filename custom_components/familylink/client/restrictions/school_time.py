@@ -12,8 +12,8 @@ from ..utils import people_url, validate_id
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
-from ..FamilyLinkHTTPClient import FamilyLinkHTTPClient
-from ..FamilyManager import FamilyManager
+from ..family_link_http_client import FamilyLinkHTTPClient
+from ..family_manager import FamilyManager
 from .slot_resolver import SlotResolver
 
 

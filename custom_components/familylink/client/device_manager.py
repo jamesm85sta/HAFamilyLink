@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
+
+from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.const import (
     DEVICE_LOCK_ACTION,
@@ -16,11 +17,11 @@ from custom_components.familylink.const import (
 from custom_components.familylink.exceptions import DeviceControlError, NetworkError
 
 if TYPE_CHECKING:
-    from .FamilyLinkHTTPClient import FamilyLinkHTTPClient
-    from .FamilyManager import FamilyManager
+    from .family_link_http_client import FamilyLinkHTTPClient
+    from .family_manager import FamilyManager
 
 from .const import BASE_URL
-from .utils import validate_id, people_url
+from .utils import people_url, validate_id
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -241,7 +242,9 @@ class DeviceManager:
         timestamp_iso = None
         if timestamp_ms:
             try:
-                timestamp_iso = datetime.fromtimestamp(timestamp_ms / 1000).isoformat()
+                timestamp_iso = dt_util.utc_from_timestamp(
+                    timestamp_ms / 1000
+                ).isoformat()
             except (ValueError, OSError) as e:
                 _LOGGER.debug("Invalid location timestamp %s: %s", timestamp_ms, e)
 

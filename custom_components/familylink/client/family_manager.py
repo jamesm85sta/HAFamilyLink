@@ -1,15 +1,14 @@
-from typing import Any, TYPE_CHECKING
-import time
 import logging
-from custom_components.familylink.exceptions import NetworkError
+from typing import Any
 
+from custom_components.familylink.client.api_cache import APICache
+from custom_components.familylink.client.const import BASE_URL
+from custom_components.familylink.client.family_link_http_client import (
+    FamilyLinkHTTPClient,
+)
 from custom_components.familylink.const import (
     LOGGER_NAME,
 )
-from .const import BASE_URL
-
-if TYPE_CHECKING:
-    from .FamilyLinkHTTPClient import FamilyLinkHTTPClient
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -17,7 +16,7 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 class FamilyManager:
     """Manages Family Link family members, roles, and profile extraction."""
 
-    _WEEKLY_SLOT_CACHE_TTL = 1800  # half an hour
+    _FAMILY_CACHE_TTL = 1800  # half an hour
 
     def __init__(self, api_client: FamilyLinkHTTPClient) -> None:
         """Initialize the family manager.
@@ -27,7 +26,11 @@ class FamilyManager:
         """
         self.api_client = api_client
         # self._account_id: str | None = None  # Cached supervised child ID
-        self._family_members_cache: tuple[float, dict[str, Any]] | None = None
+        self._family_members_cache = APICache(
+            http_client=self.api_client,
+            default_ttl=self._FAMILY_CACHE_TTL,
+            content_type="application/json",
+        )
 
     async def async_get_family_members(self) -> dict[str, Any] | None:
         """Fetch all family members with local TTL caching and network fallback.
@@ -36,36 +39,13 @@ class FamilyManager:
             A dictionary containing the family members' data, or None if the
             network fails and no cache is available.
         """
-        now = time.time()
-        cached = self._family_members_cache
-        if cached and now - cached[0] < self._WEEKLY_SLOT_CACHE_TTL:
-            return cached[1]
-
-        try:
-            url = f"{BASE_URL}/families/mine/members"
-            data = await self.api_client.async_request(
-                "GET", url, content_type="application/json"
-            )
-            if data:
-                self._family_members_cache = (now, data)
-                return data
-
-        except NetworkError as err:
-            _LOGGER.warning("Family members lookup network error: %s", err)
-        # FALLBACK: If the network call failed (or returned empty),
-        # return old cached version rather than crashing/returning None!
-        if cached:
-            _LOGGER.info(
-                "Using expired stale cache of family data as fallback due to network failure"
-            )
-            return cached[1]
-        _LOGGER.warning("No family data available.")
-        return None  # very last resort!
+        url = f"{BASE_URL}/families/mine/members"
+        return await self._family_members_cache.get(url)
 
     def clear_cache(self) -> None:
         """Forcefully clear the family members cache to allow fresh data retrieval."""
-        self._family_members_cache = None
-        _LOGGER.debug("Cleared FamilyManager cache")
+        url = f"{BASE_URL}/families/mine/members"
+        self._family_members_cache.clear(url)
 
     # DEPRECATED: do not do this. Get all children and deal with it! taking a random child is bad!
     async def async_get_supervised_child_id(self) -> str:
@@ -82,13 +62,13 @@ class FamilyManager:
         for member in members_data.get("members", []):
             supervision_info = member.get("memberSupervisionInfo")
             if supervision_info and supervision_info.get("isSupervisedMember"):
-                self._account_id = member["userId"]
+                # self._account_id = member["userId"]
                 _LOGGER.info(
                     "Found supervised child: %s (ID: %s)",
                     member["profile"]["displayName"],
-                    self._account_id,
+                    member["userId"],
                 )
-                return self._account_id
+                return member["userId"]
 
         raise ValueError("No supervised child found in family")
 
