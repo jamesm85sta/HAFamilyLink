@@ -64,7 +64,7 @@ class FamilyLinkClient:
             hass, self.http_client, self.family_manager
         )
         self.school_time_manager = SchoolTimeManager(
-            hass, self.http_client, self.family_manager
+            hass, self.http_client, self.family_manager, self.slot_manager
         )
         self.daily_limit_manager = DailyLimitManager(
             hass, self.http_client, self.family_manager, self.slot_manager
@@ -90,110 +90,110 @@ class FamilyLinkClient:
 
         children = []
 
-        # 2. Iterate through children and gather their specific subsystem data
-        for child_info in supervised_children_raw:
-            child_id = child_info["id"]
-            child_name = child_info["name"]
+        # # 2. Iterate through children and gather their specific subsystem data
+        # for child_info in supervised_children_raw:
+        #     child_id = child_info["id"]
+        #     child_name = child_info["name"]
 
-            # Fetch apps and usage data (which includes raw device info)
-            apps_usage_data = await self.app_manager.async_get_apps_and_usage(child_id)
+        #     # Fetch apps and usage data (which includes raw device info)
+        #     apps_usage_data = await self.app_manager.async_get_apps_and_usage(child_id)
 
-            # Compute daily screen time using the already-fetched apps data
-            # screen_time_raw = await self.app_manager.async_get_daily_screen_time(
-            #    account_id=child_id
-            # )
-            from datetime import datetime
+        #     # Compute daily screen time using the already-fetched apps data
+        #     # screen_time_raw = await self.app_manager.async_get_daily_screen_time(
+        #     #    account_id=child_id
+        #     # )
+        #     from datetime import datetime
 
-            screen_time = (
-                ScreenTime(
-                    date=datetime.now(),  # screen_time_raw.start_date,
-                    total_seconds=20,  # screen_time_raw.total_seconds,
-                    formatted_time="HOLDING WHILST THIS IS STRIPPED OUT!",
-                    app_breakdown={},  # screen_time_raw.app_breakdown,
-                )
-                if True  # screen_time_raw
-                else None
-            )
+        #     screen_time = (
+        #         ScreenTime(
+        #             date=datetime.now(),  # screen_time_raw.start_date,
+        #             total_seconds=20,  # screen_time_raw.total_seconds,
+        #             formatted_time="HOLDING WHILST THIS IS STRIPPED OUT!",
+        #             app_breakdown={},  # screen_time_raw.app_breakdown,
+        #         )
+        #         if True  # screen_time_raw
+        #         else None
+        #     )
 
-            # Fetch time limit configurations & applied limits
-            time_limit_config = await self.slot_manager.async_get_time_limit(
-                account_id=child_id
-            )
-            applied_limits = await self.slot_manager.async_get_applied_time_limits(
-                account_id=child_id
-            )
+        #     # Fetch time limit configurations & applied limits
+        #     time_limit_config = await self.slot_manager.async_get_time_limit(
+        #         account_id=child_id
+        #     )
+        #     applied_limits = await self.slot_manager.async_get_applied_time_limits(
+        #         account_id=child_id
+        #     )
 
-            device_lock_states = applied_limits.get("device_lock_states", {})
-            devices_time_data = applied_limits.get("devices", {})
+        #     #device_lock_states = applied_limits.get("device_lock_states", {})
+        #     #devices_time_data = applied_limits.get("devices", {})
 
-            # Resolve bedtime/schooltime effective states
-            bedtime_today = (
-                time_limit_config.get("bedtime_enabled_today")
-                if time_limit_config.get("bedtime_enabled_today") is not None
-                else applied_limits.get("bedtime_enabled_today", False)
-            )
+        #     # Resolve bedtime/schooltime effective states
+        #     bedtime_today = (
+        #         time_limit_config.get("bedtime_enabled_today")
+        #         if time_limit_config.get("bedtime_enabled_today") is not None
+        #         else applied_limits.get("bedtime_enabled_today", False)
+        #     )
 
-            school_time_today = applied_limits.get("schooltime_enabled_today", False)
+        #     school_time_today = applied_limits.get("schooltime_enabled_today", False)
 
-            time_limits = TimeLimits(
-                bedtime_enabled=time_limit_config.get("bedtime_enabled", False),
-                bedtime_enabled_today=bedtime_today,
-                bedtime_schedule=time_limit_config.get("bedtime_schedule"),
-                school_time_enabled=time_limit_config.get("school_time_enabled", False),
-                school_time_enabled_today=school_time_today,
-                school_time_schedule=time_limit_config.get("school_time_schedule"),
-            )
+        #     time_limits = TimeLimits(
+        #         bedtime_enabled=time_limit_config.get("bedtime_enabled", False),
+        #         bedtime_enabled_today=bedtime_today,
+        #         bedtime_schedule=time_limit_config.get("bedtime_schedule"),
+        #         school_time_enabled=time_limit_config.get("school_time_enabled", False),
+        #         school_time_enabled_today=school_time_today,
+        #         school_time_schedule=time_limit_config.get("school_time_schedule"),
+        #     )
 
-            # Build Device objects
-            devices = []
-            for dev_info in apps_usage_data.get("deviceInfo", []):
-                dev_id = dev_info.get("deviceId")
-                display_info = dev_info.get("displayInfo", {})
+        #     # Build Device objects
+        #     devices = []
+        #     for dev_info in apps_usage_data.get("deviceInfo", []):
+        #         dev_id = dev_info.get("deviceId")
+        #         display_info = dev_info.get("displayInfo", {})
 
-                # Determine lock status from applied limits
-                is_locked = device_lock_states.get(dev_id, False)
-                status = DeviceStatus.LOCKED if is_locked else DeviceStatus.UNLOCKED
+        #         # Determine lock status from applied limits
+        #         is_locked = device_lock_states.get(dev_id, False)
+        #         status = DeviceStatus.LOCKED if is_locked else DeviceStatus.UNLOCKED
 
-                device = Device(
-                    id=dev_id,
-                    name=display_info.get("friendlyName", "Unknown Device"),
-                    status=status,
-                    device_type=display_info.get("model", "Unknown"),
-                )
-                devices.append(device)
+        #         device = Device(
+        #             id=dev_id,
+        #             name=display_info.get("friendlyName", "Unknown Device"),
+        #             status=status,
+        #             device_type=display_info.get("model", "Unknown"),
+        #         )
+        #         devices.append(device)
 
-            # Fetch location (if enabled)
-            location = None
-            if (
-                self.location_tracking_enabled
-            ):  # Pass or check your tracking config flag
-                loc_raw = await self.device_manager.async_get_location(
-                    account_id=child_id
-                )
-                if loc_raw:
-                    # Resolve source device name internally
-                    source_dev_id = loc_raw.get("source_device_id")
-                    source_dev_name = next(
-                        (d.name for d in devices if d.id == source_dev_id), None
-                    )
-                    location = Location(
-                        latitude=loc_raw.get("latitude"),
-                        longitude=loc_raw.get("longitude"),
-                        place_name=loc_raw.get("place_name"),
-                        source_device_id=source_dev_id,
-                        source_device_name=source_dev_name,
-                    )
+        #     # Fetch location (if enabled)
+        #     location = None
+        #     if (
+        #         self.location_tracking_enabled
+        #     ):  # Pass or check your tracking config flag
+        #         loc_raw = await self.device_manager.async_get_location(
+        #             account_id=child_id
+        #         )
+        #         if loc_raw:
+        #             # Resolve source device name internally
+        #             source_dev_id = loc_raw.get("source_device_id")
+        #             source_dev_name = next(
+        #                 (d.name for d in devices if d.id == source_dev_id), None
+        #             )
+        #             location = Location(
+        #                 latitude=loc_raw.get("latitude"),
+        #                 longitude=loc_raw.get("longitude"),
+        #                 place_name=loc_raw.get("place_name"),
+        #                 source_device_id=source_dev_id,
+        #                 source_device_name=source_dev_name,
+        #             )
 
-            # Assemble the Child model
-            child = Child(
-                id=child_id,
-                name=child_name,
-                devices=devices,
-                screen_time=screen_time,
-                time_limits=time_limits,
-                location=location,
-            )
-            children.append(child)
+        #     # Assemble the Child model
+        #     child = Child(
+        #         id=child_id,
+        #         name=child_name,
+        #         devices=devices,
+        #         screen_time=screen_time,
+        #         time_limits=time_limits,
+        #         location=location,
+        #     )
+        #     children.append(child)
 
         return FamilyStatus(parents=parents, children=children)
 

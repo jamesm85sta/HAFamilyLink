@@ -308,9 +308,11 @@ def _get_today_bedtime_override(
 ########### END PARSING SCHEDULE HELPERS #############
 
 
-def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any]:
+def parse_device_time_limits(device_data: list) -> dict[str, Any]:
     """Parses Google Family Link device time limits and current usage."""
     device_info = {
+        "is_locked": False,
+        "bonus_active": False,
         "total_allowed_minutes": 0,
         "used_minutes": 0,
         "remaining_minutes": 0,
@@ -322,18 +324,37 @@ def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any
         "schooltime_active": False,
         "bonus_minutes": 0,
         "bonus_override_id": None,
-        "bedtime_enabled_today": False,
-        "schooltime_enabled_today": False,
     }
 
     if not device_data:
         return device_info
 
-    # 1. Parse Overrides and Used Time
-    bonus_id, bonus_mins = _extract_bonus_time(device_data)
-    device_info["bonus_override_id"] = bonus_id
-    device_info["bonus_minutes"] = bonus_mins
+    # Parse lock state
+    is_locked = False
+    bonus_active = False
+    has_lock_state = device_data[0] is not None and isinstance(device_data[0], list)
+    if has_lock_state and len(device_data[0]) > 2:
+        action_code = device_data[0][2]
+        if action_code == 10:
+            bonus_active = True
+            device_info["bonus_minutes"] = _extract_bonus_time(device_data[0])
+        elif action_code == 1:
+            is_locked = True
+        else:
+            _LOGGER.debug(
+                "unknown action code detected in parse_device_time_limits: %s",
+                action_code,
+            )
+        is_locked = action_code == 1
+    device_info["is_locked"] = is_locked
+    device_info["bonus_active"] = bonus_active
+
+    # Used Time
     device_info["used_minutes"] = _extract_used_minutes(device_data)
+
+    # 16 is toggle for daily limit schedule None = off, 1 = on
+    # 23 is toggle for downtime schedule and bedtime schedules
+    # both of :None, only down:1 , only school: 4 , both:4,
 
     # 2. Setup loop requirements
     now = dt_util.now()
@@ -377,7 +398,7 @@ def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any
             except (
                 ValueError,
                 TypeError,
-            ):  # BUG FIX: Modern tuple syntax for exceptions
+            ):
                 pass
             continue
 
@@ -464,7 +485,7 @@ def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any
 
         if daily_limit_mins > 0:
             device_info["daily_limit_remaining"] = max(0, daily_limit_mins - used_mins)
-
+            bonus_mins = device_info.get("bonus_minutes")
             if bonus_mins > 0:
                 # Bonus REPLACES normal time when active
                 device_info["total_allowed_minutes"] = bonus_mins
@@ -480,33 +501,18 @@ def parse_device_time_limits(device_id: str, device_data: list) -> dict[str, Any
 ########### PARSING device_time_limits HELPERS #############
 
 
-def _extract_bonus_time(device_data: list) -> tuple[str | None, int]:
+def _extract_bonus_time(override_data: list) -> tuple[str | None, int]:
     """Safely extracts bonus override ID and duration in minutes."""
-    if (
-        not device_data
-        or not isinstance(device_data[0], list)
-        or len(device_data[0]) <= 13
-    ):
+    if not override_data:
         return None, 0
-
-    override_data = device_data[0]
-    override_type = override_data[2] if len(override_data) > 2 else None
-
-    if override_type != OVERRIDE_TYPE_BONUS:
-        return None, 0
-
-    override_id = override_data[0]
-
     # Safely extract the deeply nested bonus seconds
     try:
         bonus_seconds_str = override_data[13][0][0]
         if isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit():
-            bonus_minutes = int(bonus_seconds_str) // 60
-            return override_id, bonus_minutes
+            return int(bonus_seconds_str) // 60000
     except (IndexError, TypeError, ValueError):
-        pass
-
-    return override_id, 0
+        _LOGGER.debug("error attempting to extract the bonus seconds/")
+    return 0
 
 
 def _extract_used_minutes(device_data: list) -> int:

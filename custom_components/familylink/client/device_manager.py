@@ -43,9 +43,7 @@ class DeviceManager(base_manager.BaseManager):
         """Initialize device manager."""
         super().__init__(hass, http_client, family_mng)
 
-    async def async_control_device(
-        self, device_ids: str | list[str], action: str
-    ) -> bool:
+    async def async_lock_device(self, device_ids: str | list[str], lock: bool) -> bool:
         """Control a Family Link device (lock/unlock).
 
         Args:
@@ -55,15 +53,20 @@ class DeviceManager(base_manager.BaseManager):
         Returns:
             True if successful, False otherwise.
         """
-        if action not in [DEVICE_LOCK_ACTION, DEVICE_UNLOCK_ACTION]:
-            raise DeviceControlError(f"Invalid action: {action}")
-
-        action_code = 1 if action == DEVICE_LOCK_ACTION else 4
+        if lock is None:
+            raise DeviceControlError(
+                f"Error in lock device you must provide a lock state."
+            )
+        toggle = 4
+        action = "unlock"
+        if lock:
+            toggle = 1 if lock == True else 4
+            action = "lock"
 
         async def _action(account_id: str, g_device_id: str):
             url = people_url(account_id, "timeLimitOverrides:batchCreate")
             payload = json.dumps(
-                [None, account_id, [[None, None, action_code, g_device_id]], [1]]
+                [None, account_id, [[None, None, toggle, g_device_id]], [1]]
             )
             await self.http_client.async_request("POST", url, data=payload)
 

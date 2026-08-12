@@ -5,14 +5,15 @@ from __future__ import annotations
 import logging
 import time
 from typing import TYPE_CHECKING, Any
+from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.utils import (
     parse_device_time_limits,
     parse_schedules,
     people_url,
+    _extract_revisions,
 )
-from custom_components.familylink.exceptions import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 if TYPE_CHECKING:
@@ -24,13 +25,13 @@ class SlotResolver:
     """Manages weekly schedule caching and slot ID lookups."""
 
     _WEEKLY_SLOT_CACHE_TTL = 60  # seconds
+    _ACTIVE_CACHE_TTL = 60
 
     def __init__(
         self, http_client: FamilyLinkHTTPClient, family_manager: FamilyManager
     ) -> None:
         self.http_client = http_client
         self.family_manager = family_manager
-        # account_id -> (fetched_at, raw timeLimit response)
         self._weekly_slot_cache = APICache(
             http_client=self.http_client,
             params=[
@@ -39,6 +40,49 @@ class SlotResolver:
             ],
             default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
         )
+
+        self._applied_time_data_cache = APICache(
+            self.http_client,
+            params=[("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")],
+            default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+        )
+
+    async def get_schooltime_slot_ids(self, account_id: str) -> dict[int, list[str]]:
+        """Returns a dictionary mapping days (1-7) to a list of School Time slot IDs."""
+        raw_data = await self._get_weekly_slot_cache(account_id)
+
+        if not raw_data or not isinstance(raw_data, list):
+            return {}
+
+        slot_ids: dict[int, list[str]] = {}
+
+        def _search_nested(item: Any):
+            if isinstance(item, list):
+                if (
+                    len(item) >= 5
+                    and isinstance(item[0], str)
+                    and item[0].startswith("CAMQ")
+                    and isinstance(item[1], int)
+                    and 1 <= item[1] <= 7
+                    and isinstance(
+                        item[3], list
+                    )  # Ensure it has the [h, m] schedule list
+                ):
+                    day = item[1]
+                    slot_id = item[0]
+
+                    if day not in slot_ids:
+                        slot_ids[day] = []
+                    if slot_id not in slot_ids[day]:
+                        slot_ids[day].append(slot_id)
+
+                for subitem in item:
+                    _search_nested(subitem)
+
+        _search_nested(raw_data)
+
+        _LOGGER.debug("Successfully extracted School Time IDs: %s", slot_ids)
+        return slot_ids
 
     async def get_daily_limit_uuids(
         self,
@@ -81,6 +125,10 @@ class SlotResolver:
 
         return uuids
 
+    async def _get_applied_time_limits_cache(self, account_id: str):
+        url = people_url(account_id, "appliedTimeLimits")
+        return await self._applied_time_data_cache.get(url)
+
     async def _get_weekly_slot_cache(self, account_id: str):
         url = people_url(account_id, "timeLimit")
         return await self._weekly_slot_cache.get(url)
@@ -90,6 +138,8 @@ class SlotResolver:
         Should be called after every write operation."""
         url = people_url(account_id, "timeLimit")
         self._weekly_slot_cache.clear(url)
+        url = people_url(account_id, "appliedTimeLimits")
+        self._applied_time_data_cache.clear()
 
     async def async_get_time_limit(
         self, account_id: str | None = None
@@ -158,48 +208,16 @@ class SlotResolver:
                 account_id: User ID of the supervised child (optional)
 
         Returns:
-                Dictionary with:
-                - device_lock_states: Dict mapping device_id to locked state
-                - devices: Dict mapping device_id to device time limit data:
-                - total_allowed_minutes: Total allowed today
-                - used_minutes: Time used today
-                - remaining_minutes: Time remaining
-                - daily_limit_enabled: Boolean
-                - daily_limit_minutes: Configured daily limit
-                - bedtime_window: {start_ms, end_ms} or None
-                - schooltime_window: {start_ms, end_ms} or None
-                - bedtime_active: Boolean
-                - schooltime_active: Boolean
-                - bedtime_enabled_today: True if any device has an enabled bedtime
-                rule for the current weekday (combines weekly + daily overrides;
-                used by the bedtime switch for issue #114).
-                - schooltime_enabled_today: same for school time.
         """
         if account_id is None:
             account_id = await self.family_manager.async_get_supervised_child_id()
 
-        url = people_url(account_id, "appliedTimeLimits")
-        params = [("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")]
-
-        try:
-            _LOGGER.debug("Fetching applied time limits from %s", url)
-            data = await self.http_client.async_request("GET", url, params=params)
-        except NetworkError as err:
-            _LOGGER.warning("Data retrieval error for %s: %s", url, err)
-
+        data = await self._get_applied_time_limits_cache(account_id)
         _LOGGER.debug(
-            "Applied time limits response (first 500 chars): %s",
-            str(data)[:500],
+            "Applied time limits response : %s",  # (first 500 chars)
+            str(data),  # [:500],
         )
-
-        device_lock_states = {}
         devices = {}
-        # Today-effective flags computed from the per-device rule entries.
-        # Used by the switches to reflect the actual locked/unlocked state on
-        # the child device for today (issue #114) — combines weekly policy
-        # with any daily override that's been applied. See doc note in
-        # GOOGLE_FAMILY_LINK_API_ANALYSIS.md ("appliedTimeLimits effective
-        # state for today").
         bedtime_enabled_today = False
         schooltime_enabled_today = False
 
@@ -207,55 +225,43 @@ class SlotResolver:
             for device_data in data[1]:
                 if not isinstance(device_data, list) or len(device_data) < 25:
                     continue
-
                 # Extract device ID
-                device_id = None
-                if (
-                    device_data[0]
+                if len(device_data) > 25 and isinstance(device_data[25], str):
+                    device_id = device_data[25]
+                # Fallback: Position 0 contains the override/lock block which mirrors
+                # the ID hopefully never needed
+                elif (
+                    len(device_data) > 0
                     and isinstance(device_data[0], list)
                     and len(device_data[0]) > 3
+                    and isinstance(device_data[0][3], str)
                 ):
                     device_id = device_data[0][3]
-                elif len(device_data) > 25 and device_data[25]:
-                    device_id = device_data[25]
 
                 if not device_id:
+                    _LOGGER.debug(
+                        "Could not extract device ID from payload block. Skipping."
+                    )
                     continue
 
-                # Parse lock state
-                has_lock_override = device_data[0] is not None and isinstance(
-                    device_data[0], list
-                )
-                if has_lock_override and len(device_data[0]) > 2:
-                    action_code = device_data[0][2]
-                    is_locked = action_code == 1
-                else:
-                    is_locked = False
-                device_lock_states[device_id] = is_locked
+                devices[device_id] = parse_device_time_limits(device_data)
 
-                device_info = parse_device_time_limits(device_id, device_data)
-                if device_info.get("bedtime_enabled_today"):
+                if devices[device_id].get("bedtime_enabled_today"):
                     bedtime_enabled_today = True
-                if device_info.get("schooltime_enabled_today"):
+                if devices[device_id].get("schooltime_enabled_today"):
                     schooltime_enabled_today = True
                 # Log final daily_limit values for this device
                 _LOGGER.debug(
                     "Device %s: daily_limit_enabled=%s, daily_limit_minutes=%s",
                     device_id,
-                    device_info.get("daily_limit_enabled", False),
-                    device_info.get("daily_limit_minutes", 0),
+                    devices[device_id].get("daily_limit_enabled", False),
+                    devices[device_id].get("daily_limit_minutes", 0),
                 )
 
-                devices[device_id] = device_info
-                _LOGGER.debug("Device %s parsed: %s", device_id, device_info)
+                _LOGGER.debug("Device %s parsed: %s", device_id, devices[device_id])
 
         return {
-            "device_lock_states": device_lock_states,
             "devices": devices,
-            # Today-effective flags (issue #114): combine weekly policy
-            # with daily overrides so the HA switches show what Google
-            # actually applies on the child device right now, instead of
-            # only the weekly revision.
             "bedtime_enabled_today": bedtime_enabled_today,
             "schooltime_enabled_today": schooltime_enabled_today,
         }
@@ -341,4 +347,71 @@ class SlotResolver:
             "nanos": nanos,
             "remaining_time": remaining_time,
             "is_active": is_active,
+        }
+
+    async def async_resolve_school_time_override(
+        self,
+        account_id: str,
+    ) -> dict[str, Any] | None:
+        """Locate the most recent Type 9 school time override for a specific rule UUID."""
+
+        raw_data = await self._get_weekly_slot_cache(account_id)
+        if not raw_data or len(raw_data) < 2:
+            return None
+        data = raw_data[1]
+
+        (_, _, _, schooltime_rule_id) = _extract_revisions(data)
+        rule_uuid = schooltime_rule_id
+        most_recent_item = None
+        highest_epoch = -1
+
+        def _search(item):
+            nonlocal most_recent_item, highest_epoch
+            if isinstance(item, list):
+                # Type 9 = Schedule override (Bedtime or School time)
+                if len(item) >= 3 and item[2] == 9:
+                    try:
+                        epoch_val = int(item[1])
+
+                        matches_rule = False
+                        matched_weekday = None
+
+                        # Helper to recursively look for the [weekday, rule_uuid] reference tuple
+                        def _contains_rule_school(sub):
+                            nonlocal matches_rule, matched_weekday
+                            if isinstance(sub, list):
+                                if (
+                                    len(sub) == 2
+                                    and isinstance(sub[0], int)
+                                    and 1 <= sub[0] <= 7
+                                    and isinstance(sub[1], str)
+                                    and rule_uuid in sub[1]
+                                ):
+                                    matches_rule = True
+                                    matched_weekday = sub[0]
+                                else:
+                                    for elem in sub:
+                                        if isinstance(elem, str) and rule_uuid in elem:
+                                            matches_rule = True
+                                        _contains_rule_school(elem)
+
+                        _contains_rule_school(item)
+
+                        if matches_rule:
+                            if epoch_val > highest_epoch:
+                                highest_epoch = epoch_val
+                                most_recent_item = item
+                    except (ValueError, TypeError):
+                        pass
+
+                for subitem in item:
+                    _search(subitem)
+
+        _search(data)
+
+        if not most_recent_item:
+            return None
+
+        return {
+            "override_id": most_recent_item[0],
         }

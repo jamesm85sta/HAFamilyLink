@@ -6,6 +6,7 @@ YAGNI"""
 import time
 import logging
 from typing import Any
+from collections.abc import Callable
 from custom_components.familylink.exceptions import NetworkError
 from custom_components.familylink.client import (
     family_link_http_client,
@@ -23,12 +24,14 @@ class APICache:
         params: list[tuple[str, str]] | dict[str, str] | None = None,
         default_ttl: int = 60,
         content_type: str = "application/json+protobuf",
+        parser: Callable[[Any], Any] | None = None,
     ):
         self.default_ttl = default_ttl
         self.http_client = http_client
         self._store: dict[str, tuple[float, Any]] = {}
         self.params = params
         self.content_type = content_type
+        self.parser = parser
         self.cache = {}
 
     async def get(self, url: str) -> Any | None:
@@ -39,14 +42,19 @@ class APICache:
         if cached and now - cached[0] < self.default_ttl:
             return cached[1]
         try:
-            data = await self.http_client.async_request(
+            raw_data = await self.http_client.async_request(
                 "GET", url, params=self.params, content_type=self.content_type
             )
-            if data:
-                self.cache[url] = (now, data)
-                return data
         except NetworkError as err:
             _LOGGER.warning("Data retrieval error for %s: %s", url, err)
+        try:
+            if raw_data is not None:
+                data = self.parser(raw_data) if self.parser else raw_data
+                self.cache[url] = (now, data)
+                return data
+        except Exception as err:
+            _LOGGER.error("Failed to parse data from %s: %s", url, err, exc_info=True)
+
         # FALLBACK: If the network call failed (or returned empty),
         # return old cached version rather than crashing/returning None!
         if cached:

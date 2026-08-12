@@ -890,10 +890,22 @@ async def handle_dev_test(call: ServiceCall) -> None:
     child_id, g_device_id = coordinator.client.app_manager.extract_ids_from_device(
         device_id
     )
-
+    coordinator.client.school_time_manager.slot_res.clear_cache(child_id)
     _LOGGER.debug("Trying main function")
-    notifications = await coordinator.client.device_manager.async_get_location(child_id)
+    notifications = await coordinator.client.school_time_manager.slot_res.async_get_applied_time_limits(
+        child_id
+    )
     _LOGGER.debug(notifications)
+    notifications = (
+        await coordinator.client.school_time_manager.slot_res._get_weekly_slot_cache(
+            child_id
+        )
+    )
+    _LOGGER.debug(notifications)
+    result = await coordinator.client.slot_manager.async_resolve_school_time_override(
+        child_id
+    )
+    _LOGGER.debug(result)
 
 
 async def async_unload_services(hass: HomeAssistant) -> None:
