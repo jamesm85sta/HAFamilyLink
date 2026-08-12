@@ -105,6 +105,8 @@ class SlotResolver:
                 - school_time_enabled: Boolean
                 - bedtime_schedule: List of {day, start, end} dicts
                 - school_time_schedule: List of {day, start, end} dicts
+                - always_allow_downtime: Boolean
+                - always_allow_schooltime: Boolean
         """
         if account_id is None:
             _LOGGER.error("no account id provided in get time limits")

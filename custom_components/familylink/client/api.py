@@ -13,7 +13,7 @@ from custom_components.familylink.const import (
     LOGGER_NAME,
 )
 
-from .AppUsageManager import AppUsageManager
+from .app_manager import AppUsageManager
 from .device_manager import DeviceManager
 from .notifications import NotificationManager
 from .family_link_http_client import FamilyLinkHTTPClient
@@ -51,7 +51,7 @@ class FamilyLinkClient:
 
         self.http_client = FamilyLinkHTTPClient(hass, config)
         self.family_manager = FamilyManager(self.http_client)
-        self.device_manager = DeviceManager(self.http_client, self.family_manager)
+        self.device_manager = DeviceManager(hass, self.http_client, self.family_manager)
         self.app_manager = AppUsageManager(
             self.hass, self.http_client, self.family_manager
         )
@@ -209,13 +209,13 @@ class FamilyLinkClient:
     # DAILY LIMIT MANAGER PASS-THROUGHS
     # ==========================================
 
-    async def async_enable_daily_limit(self, device_ids: str | list[str]) -> bool:
+    async def async_toggle_daily_limit(
+        self, device_ids: str | list[str], enable: bool
+    ) -> bool:
         """Enable the standard daily time limit policy."""
-        return await self.daily_limit_manager.async_enable_daily_limit(device_ids)
-
-    async def async_disable_daily_limit(self, device_ids: str | list[str]) -> bool:
-        """Disable the standard daily time limit policy."""
-        return await self.daily_limit_manager.async_disable_daily_limit(device_ids)
+        return await self.daily_limit_manager.async_toggle_daily_limit(
+            device_ids, enable=enable
+        )
 
     async def async_set_today_daily_limit_override(
         self,
@@ -271,37 +271,3 @@ class FamilyLinkClient:
     # ==========================================
     # END
     # ==========================================
-
-    # pass though functions - Devices
-    async def async_control_device(
-        self, device_id: str, action: str, child_id: str | None = None
-    ) -> bool:
-        """Delegate device control to DeviceManager."""
-        return await self.device_manager.async_control_device(
-            device_id, action, child_id
-        )
-
-    async def async_ring_device(
-        self, device_id: str, child_id: str | None = None
-    ) -> bool:
-        """Delegate device ring to DeviceManager."""
-        return await self.device_manager.async_ring_device(device_id, child_id)
-
-    async def async_block_app(
-        self, app_name: str | list[str], account_id: str | None = None
-    ) -> bool:
-        return await self.app_manager.async_block_app(app_name, account_id)
-
-    async def async_unblock_app(
-        self, app_names: str | list[str], child_id: str | list | None = None
-    ) -> bool:
-        return await self.app_manager.async_unblock_app(app_names, child_id)
-
-    async def async_set_app_daily_limit(
-        self, package_name: str, minutes: int, account_id: str | None = None
-    ) -> bool:
-        return await self.app_manager.async_set_app_daily_limit(
-            package_name, minutes, account_id
-        )
-
-    ##############################################

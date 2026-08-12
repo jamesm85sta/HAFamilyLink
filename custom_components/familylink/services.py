@@ -888,14 +888,11 @@ async def handle_dev_test(call: ServiceCall) -> None:
 
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
     child_id, g_device_id = coordinator.client.app_manager.extract_ids_from_device(
-        call.hass, device_id
+        device_id
     )
-    import re
 
     _LOGGER.debug("Trying main function")
-    notifications = await coordinator.client.app_manager.async_list_all_apps(
-        child_id, short_name=True
-    )
+    notifications = await coordinator.client.device_manager.async_get_location(child_id)
     _LOGGER.debug(notifications)
 
 

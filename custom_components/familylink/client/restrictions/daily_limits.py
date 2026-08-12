@@ -45,7 +45,9 @@ class DailyLimitManager(base_manager.BaseManager):
         super().__init__(hass, http_client, family_mng)
         self.slot_res = slot_res
 
-    async def async_enable_daily_limit(self, device_ids: str | list[str]) -> bool:
+    async def async_toggle_daily_limit(
+        self, device_ids: str | list[str], enable: bool
+    ) -> bool:
         """Enable the standard daily time limit policy.
 
         Args:
@@ -55,13 +57,19 @@ class DailyLimitManager(base_manager.BaseManager):
         Returns:
             True if the request was successful for all targeted accounts, False otherwise.
         """
+        if enable is None:
+            _LOGGER.error(
+                "must provide a value for an enable value async_toggle_daily_limit"
+            )
+            return False
 
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
-            # Payload format: [null, account_id, [null, [[2, null, null, null]]], null, [1]]
-            # Status 2 = enabled
+            toggle = 1
+            if enable:
+                toggle = 2
             payload = json.dumps(
-                [None, account_id, [None, [[2, None, None, None]]], None, [1]]
+                [None, account_id, [None, [[toggle, None, None, None]]], None, [1]]
             )
             await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
@@ -72,35 +80,6 @@ class DailyLimitManager(base_manager.BaseManager):
             "Successfully enabled daily limit for devices: %s",
             _action,
             post_action=self.slot_res.clear_cache,
-        )
-
-    async def async_disable_daily_limit(self, device_ids: str | list[str]) -> bool:
-        """Disable the standard daily time limit policy.
-
-        Args:
-            device_ids: A Home Assistant device ID, a comma-separated string of IDs,
-                a list of IDs, or the keyword 'all' to apply to all supervised children.
-
-        Returns:
-            True if the request was successful for all targeted accounts, False otherwise.
-        """
-
-        async def _action(account_id: str):
-            url = people_url(account_id, "timeLimit:update")
-            # Payload format: [null, account_id, [null, [[1, null, null, null]]], null, [1]]
-            # Status 1 = disabled
-            payload = json.dumps(
-                [None, account_id, [None, [[1, None, None, None]]], None, [1]]
-            )
-            await self.http_client.async_request(
-                "POST", url, data=payload, params={"$httpMethod": "PUT"}
-            )
-
-        return await self._async_process_accounts(
-            device_ids,
-            "Successfully disabled daily limit for devices: %s",
-            _action,
-            self.slot_res.clear_cache,
         )
 
     async def async_set_today_daily_limit_override(

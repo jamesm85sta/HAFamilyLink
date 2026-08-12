@@ -15,7 +15,7 @@ from custom_components.familylink.client.utils import people_url
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 if TYPE_CHECKING:
-    from ..client.AppUsageManager import AppUsageManager
+    from ..client.app_manager import AppUsageManager
     from ..client.family_link_http_client import FamilyLinkHTTPClient
     from ..client.family_manager import FamilyManager
 

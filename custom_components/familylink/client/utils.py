@@ -116,9 +116,24 @@ def parse_schedules(data: list) -> dict:
         data, today_slot_id, default_enabled=bedtime_enabled
     )
 
+    always_allow_downtime = False
+    always_allow_schooltime = False
+    if data:
+        toggle_array = data[-1]
+        if isinstance(toggle_array, list):
+            for toggle in toggle_array:
+                if isinstance(toggle, list) and len(toggle) >= 2:
+                    is_enabled = bool(toggle[0])
+                    mode = toggle[1]
+                    if mode == 1:
+                        always_allow_downtime = is_enabled
+                    elif mode == 2:
+                        always_allow_schooltime = is_enabled
+
     _LOGGER.info(
         "Time limit rules: bedtime_enabled=%s (rule_id=%s, %d schedules), "
-        "bedtime_enabled_today=%s, school_time_enabled=%s (rule_id=%s, %d schedules)",
+        "bedtime_enabled_today=%s, school_time_enabled=%s (rule_id=%s, %d schedules), "
+        "always_allow_downtime=%s, always_allow_schooltime=%s",
         bedtime_enabled,
         bedtime_rule_id,
         len(bedtime_schedule),
@@ -126,6 +141,8 @@ def parse_schedules(data: list) -> dict:
         school_time_enabled,
         schooltime_rule_id,
         len(school_time_schedule),
+        always_allow_downtime,
+        always_allow_schooltime,
     )
 
     return {
@@ -136,6 +153,8 @@ def parse_schedules(data: list) -> dict:
         "school_time_schedule": school_time_schedule,
         "bedtime_rule_id": bedtime_rule_id,
         "schooltime_rule_id": schooltime_rule_id,
+        "always_allow_downtime": always_allow_downtime,
+        "always_allow_schooltime": always_allow_schooltime,
     }
 
 
