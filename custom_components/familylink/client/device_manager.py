@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -14,16 +14,15 @@ from custom_components.familylink.client import (
     family_link_http_client,
     family_manager,
 )
+from custom_components.familylink.client.time_data_parser import TimeDataParser
 from custom_components.familylink.const import (
-    DEVICE_LOCK_ACTION,
     DEVICE_RING_ACTION_CODE,
-    DEVICE_UNLOCK_ACTION,
     LOGGER_NAME,
 )
 from custom_components.familylink.exceptions import DeviceControlError
 
 from .const import BASE_URL
-from .utils import people_url, validate_id
+from .utils import people_url
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -34,16 +33,27 @@ class DeviceManager(base_manager.BaseManager):
     LOCATION_REFRESH_MODE_DO_NOT_REFRESH = "1"
     LOCATION_REFRESH_MODE_REFRESH = "2"
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        http_client: family_link_http_client.FamilyLinkHTTPClient,
-        family_mng: family_manager.FamilyManager,
-    ) -> None:
-        """Initialize device manager."""
-        super().__init__(hass, http_client, family_mng)
+    async def async_get_device_lock_status(
+        self, account_id: str, g_device_id: str
+    ) -> bool | None:
+        """
+        Check if a physical device is currently locked based on applied limits/overrides.
+        """
+        applied_data = await self.time_data.get_applied_limits(account_id)
+        if not applied_data or not applied_data.devices:
+            return None
 
-    async def async_lock_device(self, device_ids: str | list[str], lock: bool) -> bool:
+        device = next(
+            (d for d in applied_data.devices if d.device_id == g_device_id), None
+        )
+        if not device:
+            return None
+
+        return getattr(device, "is_locked", False)
+
+    async def async_toggle_device_lock(
+        self, device_ids: str | list[str], lock: bool
+    ) -> bool:
         """Control a Family Link device (lock/unlock).
 
         Args:
@@ -55,7 +65,7 @@ class DeviceManager(base_manager.BaseManager):
         """
         if lock is None:
             raise DeviceControlError(
-                f"Error in lock device you must provide a lock state."
+                "Error in lock_device: you must provide a lock state."
             )
         toggle = 4
         action = "unlock"
@@ -117,7 +127,6 @@ class DeviceManager(base_manager.BaseManager):
         Returns:
             Dictionary with location data or None if not available.
         """
-        validate_id(account_id, "account_id")
 
         url = f"{BASE_URL}/families/mine/location/{account_id}"
         params = [

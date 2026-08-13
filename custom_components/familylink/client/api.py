@@ -15,10 +15,8 @@ from custom_components.familylink.const import (
 
 from .app_manager import AppUsageManager
 from .device_manager import DeviceManager
-from .notifications import NotificationManager
 from .family_link_http_client import FamilyLinkHTTPClient
 from .family_manager import FamilyManager
-from .new_schedule_parsers import TimeDataParser
 from .models import (
     Child,
     Device,
@@ -29,12 +27,13 @@ from .models import (
     ScreenTime,
     TimeLimits,
 )
+from .notifications import NotificationManager
 from .restrictions import (
     BedtimeManager,
     DailyLimitManager,
     SchoolTimeManager,
-    SlotResolver,
 )
+from .time_data_parser import TimeDataParser
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -48,34 +47,55 @@ class FamilyLinkClient:
         self.hass = hass
         self.config = config
         # account_id -> (fetched_at, raw timeLimit response) for weekly slot ids
-        self._weekly_slot_cache: dict[str, tuple[float, Any]] = {}
 
-        self.http_client = FamilyLinkHTTPClient(hass, config)
-        self.family_manager = FamilyManager(self.http_client)
-        self.device_manager = DeviceManager(hass, self.http_client, self.family_manager)
+        self.http_client = FamilyLinkHTTPClient(hass=hass, config=config)
+        self.time_data = TimeDataParser(http_client=self.http_client)
+
+        self.family_manager = FamilyManager(api_client=self.http_client)
+        self.device_manager = DeviceManager(
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
+        )
+
         self.app_manager = AppUsageManager(
-            self.hass, self.http_client, self.family_manager
-        )
-        self.notif_manager = NotificationManager(
-            hass, self.http_client, self.family_manager
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
         )
 
-        self.slot_manager = SlotResolver(self.http_client, self.family_manager)
+        self.notif_manager = NotificationManager(
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
+        )
+
         self.bedtime_manager = BedtimeManager(
-            hass, self.http_client, self.family_manager
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
         )
         self.school_time_manager = SchoolTimeManager(
-            hass, self.http_client, self.family_manager, self.slot_manager
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
         )
         self.daily_limit_manager = DailyLimitManager(
-            hass, self.http_client, self.family_manager, self.slot_manager
+            hass=self.hass,
+            http_client=self.http_client,
+            time_parser=self.time_data,
+            family_mng=self.family_manager,
         )
         self.location_tracking_enabled = self.config.options.get(
             CONF_ENABLE_LOCATION_TRACKING,
             config.data.get(CONF_ENABLE_LOCATION_TRACKING, False),
         )
         ###########################
-        self.time_data = TimeDataParser(self.http_client, self.family_manager)
 
     async def async_get_family_state(self) -> FamilyStatus:
         """Fetch and aggregate the entire family ecosystem state into strong models."""
@@ -200,77 +220,77 @@ class FamilyLinkClient:
 
         return FamilyStatus(parents=parents, children=children)
 
-    # ==========================================
-    # FAMILY MANAGER PASS-THROUGHS
-    # ==========================================
+    # # ==========================================
+    # # FAMILY MANAGER PASS-THROUGHS
+    # # ==========================================
 
-    async def async_is_valid_child(self, account_id: str) -> bool:
-        """Quickly verify if a given account ID belongs to a supervised child."""
-        return await self.family_manager.async_is_valid_child(account_id)
+    # async def async_is_valid_child(self, account_id: str) -> bool:
+    #     """Quickly verify if a given account ID belongs to a supervised child."""
+    #     return await self.family_manager.async_is_valid_child(account_id)
 
-    # ==========================================
-    # DAILY LIMIT MANAGER PASS-THROUGHS
-    # ==========================================
+    # # ==========================================
+    # # DAILY LIMIT MANAGER PASS-THROUGHS
+    # # ==========================================
 
-    async def async_toggle_daily_limit(
-        self, device_ids: str | list[str], enable: bool
-    ) -> bool:
-        """Enable the standard daily time limit policy."""
-        return await self.daily_limit_manager.async_toggle_daily_limit(
-            device_ids, enable=enable
-        )
+    # async def async_toggle_daily_limit(
+    #     self, device_ids: str | list[str], enable: bool
+    # ) -> bool:
+    #     """Enable the standard daily time limit policy."""
+    #     return await self.daily_limit_manager.async_toggle_daily_limit(
+    #         device_ids, enable=enable
+    #     )
 
-    async def async_set_today_daily_limit_override(
-        self,
-        enabled: bool,
-        device_ids: str | list[str],
-        minutes: int = 0,
-    ) -> bool:
-        """Create a 'Today Only' override for a specific device's daily limit."""
-        return await self.daily_limit_manager.async_set_today_daily_limit_override(
-            enabled, device_ids, minutes
-        )
+    # async def async_set_today_daily_limit_override(
+    #     self,
+    #     enabled: bool,
+    #     device_ids: str | list[str],
+    #     minutes: int = 0,
+    # ) -> bool:
+    #     """Create a 'Today Only' override for a specific device's daily limit."""
+    #     return await self.daily_limit_manager.async_set_today_daily_limit_override(
+    #         enabled, device_ids, minutes
+    #     )
 
-    async def async_set_weekly_daily_limit(
-        self,
-        device_ids: str | list[str],
-        days: list[int],
-        enabled: bool,
-        minutes: int | None = None,
-    ) -> bool:
-        """Update the permanent weekly policy for daily limits."""
-        return await self.daily_limit_manager.async_set_weekly_daily_limits(
-            device_ids, days, enabled, minutes
-        )
+    # async def async_set_weekly_daily_limit(
+    #     self,
+    #     device_ids: str | list[str],
+    #     days: list[int],
+    #     enabled: bool,
+    #     minutes: int | None = None,
+    # ) -> bool:
+    #     """Update the permanent weekly policy for daily limits."""
+    #     return await self.daily_limit_manager.async_set_weekly_daily_limits(
+    #         device_ids, days, enabled, minutes
+    #     )
 
-    async def async_set_time_bonus(
-        self, device_ids: str | list[str], total_bonus_minutes: int = 30
-    ) -> bool:
-        """Set an absolute amount of bonus time for a device."""
-        return await self.daily_limit_manager.async_set_time_bonus(
-            device_ids, total_bonus_minutes
-        )
+    # async def async_set_time_bonus(
+    #     self, device_ids: str | list[str], total_bonus_minutes: int = 30
+    # ) -> bool:
+    #     """Set an absolute amount of bonus time for a device."""
+    #     return await self.daily_limit_manager.async_set_time_bonus(
+    #         device_ids, total_bonus_minutes
+    #     )
 
-    async def async_add_time_bonus(
-        self, additional_minutes: int, device_ids: str | list[str]
-    ) -> bool:
-        """Add additional bonus time incrementally to an existing active bonus."""
-        return await self.daily_limit_manager.async_add_time_bonus(
-            additional_minutes, device_ids
-        )
+    # async def async_add_time_bonus(
+    #     self, additional_minutes: int, device_ids: str | list[str]
+    # ) -> bool:
+    #     """Add additional bonus time incrementally to an existing active bonus."""
+    #     return await self.daily_limit_manager.async_add_time_bonus(
+    #         additional_minutes, device_ids
+    #     )
 
-    async def async_cancel_time_bonus(self, device_ids: str | list[str]) -> bool:
-        """Cancel and revoke any active bonus time for the specified devices."""
-        return await self.daily_limit_manager.async_cancel_time_bonus(device_ids)
+    # async def async_cancel_time_bonus(self, device_ids: str | list[str]) -> bool:
+    #     """Cancel and revoke any active bonus time for the specified devices."""
+    #     return await self.daily_limit_manager.async_cancel_time_bonus(device_ids)
 
-    async def async_get_active_bonus_info(
-        self, target_device_id: str
-    ) -> dict[str, Any] | None:
-        """Locate the most recent active bonus time grant for a device from the cache."""
-        return await self.daily_limit_manager.async_get_active_bonus_info(
-            target_device_id
-        )
+    # async def async_get_active_bonus_info(
+    #     self, target_device_id: str
+    # ) -> dict[str, Any] | None:
+    #     """Locate the most recent active bonus time grant for a device from the cache."""
+    #     return await self.daily_limit_manager.async_get_active_bonus_info(
+    #         target_device_id
+    #     )
 
-    # ==========================================
-    # END
-    # ==========================================
+    # # ==========================================
+    # # END
+    # # ==========================================

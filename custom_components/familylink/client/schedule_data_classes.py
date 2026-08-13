@@ -13,6 +13,22 @@ class TimeWindow:
     slot_id: str  # The string at index 0 (CAMQ... or UUID)
     parent_rule_id: str | None  # The string at index 7 (UUID)
 
+    def to_dict(self, include_id: bool = False) -> dict[str, Any]:
+        """
+        Convert the dataclass to a dictionary, optionally filtering out
+        internal backend IDs for front-end consumption.
+        """
+        data = {
+            "day": self.day,
+            "enabled": self.enabled,
+            "start": self.start,
+            "end": self.end,
+        }
+        if include_id:
+            data["slot_id"] = self.slot_id
+            data["parent_rule_id"] = self.parent_rule_id
+        return data
+
 
 @dataclass
 class DailyLimit:
@@ -22,6 +38,20 @@ class DailyLimit:
     day: int  # 1-7
     enabled: bool  # True if state_flag == 2
     minutes: int  # Allowed time in minutes
+
+    def to_dict(self, include_id: bool = False) -> dict[str, Any]:
+        """
+        Convert the dataclass to a dictionary, optionally filtering out
+        internal backend IDs for front-end consumption.
+        """
+        data = {
+            "day": self.day,
+            "enabled": self.enabled,
+            "minutes": self.minutes,
+        }
+        if include_id:
+            data["id"] = self.id
+        return data
 
 
 @dataclass

@@ -47,33 +47,6 @@ class FamilyManager:
         url = f"{BASE_URL}/families/mine/members"
         self._family_members_cache.clear(url)
 
-    # DEPRECATED: do not do this. Get all children and deal with it! taking a random child is bad!
-    async def async_get_supervised_child_id(self) -> str:
-        """Get the user ID of the first supervised child.
-
-        Returns:
-                User ID of the supervised child.
-
-        Raises:
-                ValueError: If no supervised child is found.
-        """
-        members_data = await self.async_get_family_members()
-
-        for member in members_data.get("members", []):
-            supervision_info = member.get("memberSupervisionInfo")
-            if supervision_info and supervision_info.get("isSupervisedMember"):
-                # self._account_id = member["userId"]
-                _LOGGER.info(
-                    "Found supervised child: %s (ID: %s)",
-                    member["profile"]["displayName"],
-                    member["userId"],
-                )
-                return member["userId"]
-
-        raise ValueError("No supervised child found in family")
-
-    ###############################################
-
     async def async_get_all_supervised_children(self) -> list[dict[str, str]]:
         """Retrieve a list of all supervised children in the family group.
 

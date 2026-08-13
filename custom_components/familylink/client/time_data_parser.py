@@ -17,10 +17,31 @@ from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.family_link_http_client import (
     FamilyLinkHTTPClient,
 )
-from custom_components.familylink.client.utils import (
+from custom_components.familylink.deprecated.utils import (
     people_url,
 )
 
+from .const import (
+    DEVICE_IDX_DEVICE_ID,
+    DEVICE_IDX_LOCK_STATE,
+    DEVICE_IDX_USED_MIN,
+    KNOWN_OVERRIDES,
+    LOCK_NODE_ACTION_IDX,
+    LOCK_NODE_DEVICE_ID_IDX,
+    OVERRIDE_TYPE_BONUSTIME,
+    OVERRIDE_TYPE_DAILYLIMIT,
+    OVERRIDE_TYPE_LOCK,
+    OVERRIDE_TYPE_SCHEDULE,
+    PAYLOAD_IDX_BONUS_TIME,
+    PAYLOAD_IDX_DATA,
+    STATE_OFF,
+    STATE_ON,
+    TOGGLE_ALWAYS_ALLOW_DOWNTIME,
+    TOGGLE_ALWAYS_ALLOW_SCHOOLTIME,
+    TYPE_BEDTIME,
+    TYPE_SCHOOLTIME,
+    UUID_LENGTH,
+)
 from .schedule_data_classes import (
     AppliedTimeLimitsData,
     DailyLimit,
@@ -31,38 +52,6 @@ from .schedule_data_classes import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-UUID_LENGTH = 36
-
-DEVICE_IDX_LOCK_STATE = 0
-DEVICE_IDX_USED_MIN = 20
-DEVICE_IDX_DEVICE_ID = 25
-
-PAYLOAD_IDX_DATA = 1
-PAYLOAD_IDX_BONUS_TIME = 13
-LOCK_NODE_ACTION_IDX = 2
-LOCK_NODE_DEVICE_ID_IDX = 3
-
-# Type Flags
-TYPE_BEDTIME = 1
-TYPE_SCHOOLTIME = 2
-
-# State Flags
-STATE_ON = 2
-STATE_OFF = 1
-
-OVERRIDE_TYPE_LOCK = 1
-OVERRIDE_TYPE_DAILYLIMIT = 8
-OVERRIDE_TYPE_SCHEDULE = 9
-OVERRIDE_TYPE_BONUSTIME = 10
-KNOWN_OVERRIDES = (
-    OVERRIDE_TYPE_LOCK,
-    OVERRIDE_TYPE_DAILYLIMIT,
-    OVERRIDE_TYPE_SCHEDULE,
-    OVERRIDE_TYPE_BONUSTIME,
-)
-TOGGLE_ALWAYS_ALLOW_DOWNTIME = 1
-TOGGLE_ALWAYS_ALLOW_SCHOOLTIME = 2
 
 
 class TimeDataParser:

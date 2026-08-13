@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.const import DOMAIN, LOGGER_NAME
 
-from custom_components.familylink.client.utils import people_url
+from custom_components.familylink.deprecated.utils import people_url
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 

@@ -15,10 +15,9 @@ from homeassistant.util import dt as dt_util
 from custom_components.familylink.client import (
     base_manager,
     family_link_http_client,
+    time_data_parser,
 )
-from custom_components.familylink.client import (
-    family_manager as fm,
-)
+from custom_components.familylink.client import family_manager as fm
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.models import DailyUsage, ScreenTimeReport
 from custom_components.familylink.const import LOGGER_NAME
@@ -42,6 +41,7 @@ class AppUsageManager(base_manager.BaseManager):
         self,
         hass: HomeAssistant,
         http_client: family_link_http_client.FamilyLinkHTTPClient,
+        time_parser: time_data_parser.TimeDataParser,
         family_manager: fm.FamilyManager,
     ) -> None:
         """Initialize the AppUsageManager.
@@ -51,7 +51,12 @@ class AppUsageManager(base_manager.BaseManager):
             http_client: Low-level client for network requests.
             family_manager: HTTP client for family management endpoints.
         """
-        super().__init__(hass, http_client, family_manager)
+        super().__init__(
+            hass=hass,
+            http_client=http_client,
+            time_parser=time_parser,
+            family_mng=family_manager,
+        )
 
         self._app_data_cache = APICache(
             http_client=self.http_client,

@@ -18,6 +18,7 @@ from custom_components.familylink.client import (
     base_manager,
     family_link_http_client,
     family_manager,
+    time_data_parser,
 )
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.const import BASE_URL
@@ -48,10 +49,16 @@ class NotificationManager(base_manager.BaseManager):
         self,
         hass: HomeAssistant,
         http_client: family_link_http_client.FamilyLinkHTTPClient,
+        time_parser: time_data_parser.TimeDataParser,
         family_mng: family_manager.FamilyManager,
     ):
         """Initialize the NotificationManager."""
-        super().__init__(hass, http_client, family_mng)
+        super().__init__(
+            hass=hass,
+            http_client=http_client,
+            time_parser=time_parser,
+            family_mng=family_mng,
+        )
         self._notification_cache = APICache(
             http_client=self.http_client,
             params={
@@ -89,9 +96,7 @@ class NotificationManager(base_manager.BaseManager):
         """
         child_id_filter = None
         if device_id:
-            child_id_filter, _ = self.extract_ids_from_device(
-                self.hass, device_id, False
-            )
+            child_id_filter, _ = self.extract_ids_from_device(device_id, False)
         url = f"{BASE_URL}/people/me/notificationElements"
         raw_data = await self._notification_cache.get(url)
 
