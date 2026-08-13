@@ -1,5 +1,7 @@
 from ..client.const import BASE_URL
 import re
+import base64
+import uuid
 
 
 def people_url(account_id: str, suffix: str) -> str:

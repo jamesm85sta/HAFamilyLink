@@ -36,7 +36,7 @@ class BedtimeManager(base_manager.BaseManager):
         """
         applied_data = await self.time_data.get_applied_limits(account_id)
         schedule_data = await self.time_data.get_schedule(account_id)
-        if not schedule_data or schedule_data.bedtime_rule_id:
+        if not schedule_data or not schedule_data.bedtime_rule_id:
             return None
         rule_id = schedule_data.bedtime_rule_id
         # 2. Filter for today's ISO weekday (1-7)
@@ -53,7 +53,8 @@ class BedtimeManager(base_manager.BaseManager):
                     and time_window.day == today
                     and time_window.parent_rule_id == rule_id
                 ):
-                    current_bedtimes.append(time_window)
+                    if time_window not in current_bedtimes:
+                        current_bedtimes.append(time_window)
         _LOGGER.debug(
             "Temporary testing in async_get_applied_daily_limit_for_today %s",
             current_bedtimes,
@@ -78,7 +79,7 @@ class BedtimeManager(base_manager.BaseManager):
             toggle = STATE_ON if enable else STATE_OFF
             time_limit_data = await self.time_data.get_schedule(account_id)
             if not time_limit_data:
-                _LOGGER.error(
+                _LOGGER.debug(
                     "async_toggle_bedtime_weekly_schedule: unable to fetch schedule for account %s",
                     account_id,
                 )
@@ -113,7 +114,7 @@ class BedtimeManager(base_manager.BaseManager):
     async def async_update_bedtime_schedule(
         self,
         device_ids: str | list[str],
-        days: list[int],
+        days: list[int] | None,
         enabled: bool,
         start: tuple[int, int] | None = None,
         end: tuple[int, int] | None = None,
@@ -121,7 +122,10 @@ class BedtimeManager(base_manager.BaseManager):
     ):
         toggle = STATE_ON if enabled else STATE_OFF
         if not days:
-            days = [1, 2, 3, 4, 5, 6, 7]
+            days = list(range(1, 8))
+        if start and end and start == end:
+            _LOGGER.error("Bedtime start and end times cannot be identical.")
+            return False
         if start and end and start[0] < end[0]:
             start, end = end, start
 
@@ -130,6 +134,9 @@ class BedtimeManager(base_manager.BaseManager):
             slot_times = None
             url = people_url(account_id, "timeLimit:update")
             for day in days:
+                if day not in range(1, 8):
+                    _LOGGER.error("Invalid day: %s given", day)
+                    continue
                 slot_id = await self.get_uuid_for_day(account_id, day)
                 if not slot_id:
                     continue
@@ -139,7 +146,7 @@ class BedtimeManager(base_manager.BaseManager):
                     if slot_times is None:
                         slot_times = []
                     slot_times.append([slot_id, list(start), list(end)])
-            if not slot_toggles:
+            if not slot_toggles and not slot_times:
                 _LOGGER.error(
                     "No valid bedtime slots found to update for account %s", account_id
                 )

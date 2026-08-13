@@ -37,7 +37,9 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 class DailyLimitManager(base_manager.BaseManager):
     """Manager class for handling Family Link daily limits and bonus time overrides."""
 
-    async def async_get_all_daily_limits(self, account_id: str) -> list[DailyLimit]:
+    async def async_get_daily_limits_schedule(
+        self, account_id: str
+    ) -> list[DailyLimit]:
         """
         Retrieves the full list of DailyLimit objects for the week.
         """
@@ -128,7 +130,7 @@ class DailyLimitManager(base_manager.BaseManager):
             self.time_data.clear_cache,
         )
 
-    async def async_set_weekly_daily_limits(
+    async def async_update_daily_limits_schedule(
         self,
         device_ids: str | list[str],
         days: list[int] | None,
