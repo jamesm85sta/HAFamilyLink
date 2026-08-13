@@ -18,6 +18,7 @@ from .device_manager import DeviceManager
 from .notifications import NotificationManager
 from .family_link_http_client import FamilyLinkHTTPClient
 from .family_manager import FamilyManager
+from .new_schedule_parsers import TimeDataParser
 from .models import (
     Child,
     Device,
@@ -73,6 +74,8 @@ class FamilyLinkClient:
             CONF_ENABLE_LOCATION_TRACKING,
             config.data.get(CONF_ENABLE_LOCATION_TRACKING, False),
         )
+        ###########################
+        self.time_data = TimeDataParser(self.http_client, self.family_manager)
 
     async def async_get_family_state(self) -> FamilyStatus:
         """Fetch and aggregate the entire family ecosystem state into strong models."""

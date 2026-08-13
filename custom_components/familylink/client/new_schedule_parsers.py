@@ -1,45 +1,88 @@
+"""
+Pure parsing layer for Google Family Link time limits and schedules.
+
+This module extracts structured data from the chaotic, deeply-nested JSON
+payloads returned by Google's `timeLimit` and `appliedTimeLimits` endpoints.
+Instead of relying on hardcoded array indices, it uses order-agnostic,
+shape-hunting predicates to recursively find and extract data nodes into
+safely-typed Python dataclasses.
+"""
+
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from custom_components.familylink.client.api_cache import APICache
+from custom_components.familylink.client.family_link_http_client import (
+    FamilyLinkHTTPClient,
+)
 from custom_components.familylink.client.utils import (
     people_url,
 )
+
 from .schedule_data_classes import (
     AppliedTimeLimitsData,
-    DeviceLimits,
-    DeviceData,
-    TimeWindow,
     DailyLimit,
+    DeviceData,
+    OverrideEvent,
+    TimeLimitData,
+    TimeWindow,
 )
 
 _LOGGER = logging.getLogger(__name__)
-if TYPE_CHECKING:
-    from ..family_link_http_client import FamilyLinkHTTPClient
-    from ..family_manager import FamilyManager
+
+UUID_LENGTH = 36
 
 DEVICE_IDX_LOCK_STATE = 0
 DEVICE_IDX_USED_MIN = 20
 DEVICE_IDX_DEVICE_ID = 25
 
 PAYLOAD_IDX_DATA = 1
+PAYLOAD_IDX_BONUS_TIME = 13
 LOCK_NODE_ACTION_IDX = 2
 LOCK_NODE_DEVICE_ID_IDX = 3
 
+# Type Flags
+TYPE_BEDTIME = 1
+TYPE_SCHOOLTIME = 2
 
-class SlotResolver:
-    """Manages weekly schedule caching and slot ID lookups."""
+# State Flags
+STATE_ON = 2
+STATE_OFF = 1
+
+OVERRIDE_TYPE_LOCK = 1
+OVERRIDE_TYPE_DAILYLIMIT = 8
+OVERRIDE_TYPE_SCHEDULE = 9
+OVERRIDE_TYPE_BONUSTIME = 10
+KNOWN_OVERRIDES = (
+    OVERRIDE_TYPE_LOCK,
+    OVERRIDE_TYPE_DAILYLIMIT,
+    OVERRIDE_TYPE_SCHEDULE,
+    OVERRIDE_TYPE_BONUSTIME,
+)
+TOGGLE_ALWAYS_ALLOW_DOWNTIME = 1
+TOGGLE_ALWAYS_ALLOW_SCHOOLTIME = 2
+
+
+class TimeDataParser:
+    """
+    Manages the retrieval and caching of Family Link schedule and time limit data.
+
+    Acts as the bridge between the HTTP client and the pure parsers. By injecting
+    the parsers directly into the APICache, raw payloads are parsed exactly once
+    upon retrieval, ensuring fast, memory-efficient access to the structured
+    dataclasses for subsequent calls.
+    """
 
     _WEEKLY_SLOT_CACHE_TTL = 60  # seconds
     _ACTIVE_CACHE_TTL = 60
 
     def __init__(
-        self, http_client: FamilyLinkHTTPClient, family_manager: FamilyManager
+        self,
+        http_client: FamilyLinkHTTPClient,
     ) -> None:
         self.http_client = http_client
-        self.family_manager = family_manager
         self._weekly_slot_cache = APICache(
             http_client=self.http_client,
             params=[
@@ -47,34 +90,117 @@ class SlotResolver:
                 ("timeLimitKey.type", "SUPERVISED_DEVICES"),
             ],
             default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+            parser=parse_time_limits_payload,
         )
         self._applied_time_data_cache = APICache(
             self.http_client,
             params=[("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")],
             default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+            parser=parse_applied_limits_payload,
         )
 
     async def get_applied_limits(self, account_id: str) -> AppliedTimeLimitsData | None:
-        # TODO: consider moving caching to the parsed data.
+        """
+        Fetches and parses the applied time limits for a given account.
+
+        This includes device-specific data such as current lock state, active
+        bonus time, and minutes used today.
+        """
         if account_id is None:
             _LOGGER.error("You must supply and account id")
             return None
         url = people_url(account_id, "appliedTimeLimits")
         data = await self._applied_time_data_cache.get(url)
-        return parse_applied_limits_payload(data)
+        return data
+
+    async def get_schedule(self, account_id: str) -> TimeLimitData | None:
+        """
+        Fetches and parses the master time limits for a given account.
+
+        This includes the global weekly schedules, active overrides, rule
+        revisions, and global downtime/schooltime toggles.
+        """
+        if account_id is None:
+            _LOGGER.error("You must supply and account id")
+            return None
+        url = people_url(account_id, "timeLimit")
+        data = await self._weekly_slot_cache.get(url)
+        return data
+
+    def clear_cache(self, account_id: str) -> None:
+        """
+        Clears the applied time limits and schedule caches for a given account.
+        """
+        url = people_url(account_id, "appliedTimeLimits")
+        self._applied_time_data_cache.clear(url)
+        url = people_url(account_id, "timeLimit")
+        self._weekly_slot_cache.clear(url)
+
+
+def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
+    """
+    Master parser for the `timeLimit` endpoint.
+
+    Extracts global rules, schedules, daily limits, overrides, and toggles
+    by scanning the payload using shape-matching predicates.
+    """
+    parsed = TimeLimitData()
+
+    if len(raw_data) > PAYLOAD_IDX_DATA and isinstance(
+        raw_data[PAYLOAD_IDX_DATA], list
+    ):
+        if not raw_data or not isinstance(raw_data, list) or len(raw_data) < 2:
+            _LOGGER.error("Failed to retrieve or parse time limit data from cache.")
+            return None
+
+        data = raw_data[PAYLOAD_IDX_DATA]
+        # 1. Extract the revisions data
+        if not data or not isinstance(data, list) or len(data) < 2:
+            return None
+        (
+            parsed.bedtime_rule_id,
+            parsed.bedtime_enabled,
+            parsed.schooltime_rule_id,
+            parsed.school_time_enabled,
+        ) = _extract_revisions(data)
+        if len(parsed.bedtime_rule_id) < 6 or len(parsed.schooltime_rule_id) < 6:
+            _LOGGER.debug("Invalid revision data detected %s", parsed)
+
+        # 2. extract schedule
+        parsed.bedtime_schedule, parsed.school_time_schedule = _extract_schedules(
+            data, parsed.bedtime_rule_id, parsed.schooltime_rule_id
+        )
+        # 3. get daily limits schedule
+        parsed.daily_limits_schedule = _extract_daily_limits(data)
+
+        # 4. get the overrides:
+        parsed.overrides = _extract_overrides(data)
+
+        # 5. get global_toggles:
+        parsed.always_allow_downtime, parsed.always_allow_schooltime = (
+            _extract_toggle_array(data)
+        )
+    return parsed
 
 
 def parse_applied_limits_payload(raw_data: list) -> AppliedTimeLimitsData:
+    """
+    Master parser for the `appliedTimeLimits` endpoint.
 
+    Unwraps the main payload and iterates through the device blocks, passing
+    each to the device-specific parser.
+    """
     parsed = AppliedTimeLimitsData()
 
     if len(raw_data) > PAYLOAD_IDX_DATA and isinstance(
         raw_data[PAYLOAD_IDX_DATA], list
     ):
         for device_data in raw_data[PAYLOAD_IDX_DATA]:
-            if not isinstance(device_data, list) or len(device_data) < 25:
+            if (
+                not isinstance(device_data, list)
+                or len(device_data) < DEVICE_IDX_DEVICE_ID
+            ):
                 continue
-            # Extract device ID
             new_device = parse_device_time_limits(device_data)
             if new_device:
                 parsed.devices.append(new_device)
@@ -83,6 +209,12 @@ def parse_applied_limits_payload(raw_data: list) -> AppliedTimeLimitsData:
 
 
 def parse_device_time_limits(device_data: list) -> DeviceData | None:
+    """
+    Parses a single device's data block from the `appliedTimeLimits` endpoint.
+
+    Extracts the device ID, lock state, used minutes, daily limits, and
+    time windows into a pure DeviceData object.
+    """
     if not device_data:
         return None
 
@@ -95,14 +227,16 @@ def parse_device_time_limits(device_data: list) -> DeviceData | None:
         and len(device_data[DEVICE_IDX_LOCK_STATE]) > 2
     ):
         action_code = device_data[DEVICE_IDX_LOCK_STATE][LOCK_NODE_ACTION_IDX]
-        if action_code == 1:
+        if action_code == OVERRIDE_TYPE_LOCK:
             device.is_locked = True
-        elif action_code == 10:
+        elif action_code == OVERRIDE_TYPE_BONUSTIME:
             device.bonus_seconds = _extract_bonus_time(
                 device_data[DEVICE_IDX_LOCK_STATE]
             )
+            if device.bonus_seconds > 0:
+                device.is_bonus_active = True
         else:
-            _LOGGER.debug("Unkown action code found in parse_device_time_limits.")
+            _LOGGER.debug("Unknown action code found in parse_device_time_limits.")
     # 2. Extract Device ID (using your existing helper)
     device.device_id = _extract_device_id(device_data)
 
@@ -114,29 +248,36 @@ def parse_device_time_limits(device_data: list) -> DeviceData | None:
     ):
         device.used_msec = int(device_data[DEVICE_IDX_USED_MIN])
 
-    # 4. Hunt for all Daily Limits using the predicate
-    for item in extract_nodes(device_data, is_daily_limit):
-        device.daily_limits.append(
-            DailyLimit(day=item[1], enabled=(item[2] == 2), minutes=item[3])
-        )
+    # 4. extract daily limits
+    device.daily_limits = _extract_daily_limits(device_data)
 
-    # 5. Hunt for all Time Windows using the predicate
-    for item in extract_nodes(device_data, is_time_window):
-        parent_rule = item[7] if isinstance(item[7], str) else None
-        device.time_windows.append(
-            TimeWindow(
-                day=item[1],
-                enabled=(item[2] == 2),
-                start=item[3],
-                end=item[4],
-                slot_id=item[0],
-                parent_rule_id=parent_rule,
-            )
-        )
+    # 5. extract schedule
+    device.time_windows = _extract_schedules(device_data)
+
     return device
 
 
-def _extract_device_id(device_data):
+def extract_nodes(data: Any, predicate: callable) -> list[Any]:
+    """
+    Recursively walks a nested JSON tree and returns all lists that match the given predicate.
+
+    This is the core engine of the shape-hunting architecture, allowing data
+    extraction regardless of where Google places it in the payload structure.
+    """
+    results = []
+    if isinstance(data, list):
+        if predicate(data):
+            results.append(data)
+        for item in data:
+            results.extend(extract_nodes(item, predicate))
+    return results
+
+
+def _extract_device_id(device_data: list) -> str | None:
+    """
+    Safely extracts the device ID from a device data block, falling back to
+    the override/lock block if the primary index is unavailable.
+    """
     device_id = None
     if len(device_data) > DEVICE_IDX_DEVICE_ID and isinstance(
         device_data[DEVICE_IDX_DEVICE_ID], str
@@ -158,12 +299,14 @@ def _extract_device_id(device_data):
 
 
 def _extract_bonus_time(lock_data: list) -> int:
-    """Safely extracts bonus override ID and duration in minutes."""
-    if not lock_data or len(lock_data) <= 13:
+    """
+    Safely extracts the duration of an active bonus time grant in seconds.
+    """
+    if not lock_data or len(lock_data) <= PAYLOAD_IDX_BONUS_TIME:
         return 0
     # Safely extract the deeply nested bonus seconds
     try:
-        bonus_seconds_str = lock_data[13][0][0]
+        bonus_seconds_str = lock_data[PAYLOAD_IDX_BONUS_TIME][0][0]
         if isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit():
             return int(bonus_seconds_str)
     except (IndexError, TypeError, ValueError):
@@ -171,26 +314,205 @@ def _extract_bonus_time(lock_data: list) -> int:
     return 0
 
 
-def extract_nodes(data: Any, predicate: callable) -> list[Any]:
+def _extract_toggle_array(data: list) -> tuple[bool, bool] | tuple[None, None]:
     """
-    Recursively walk the Google payload and return all lists that match the predicate.
+    Hunts for the global toggle array and extracts the 'Always allow downtime'
+    and 'Always allow schooltime' boolean states.
     """
-    results = []
-    if isinstance(data, list):
-        if predicate(data):
-            results.append(data)
-        for item in data:
-            results.extend(extract_nodes(item, predicate))
-    return results
+    toggle_arrays = extract_nodes(data, is_global_toggle)
+    if len(toggle_arrays) > 1:
+        _LOGGER.debug("Multiple toggle arrays found: %s", data)
+    elif len(toggle_arrays) == 0:
+        _LOGGER.debug("No toggle arrays found: %s", data)
+        return None, None
+
+    toggles = toggle_arrays[0]
+    always_allow_downtime = False
+    always_allow_schooltime = False
+    if not isinstance(toggles, list):
+        _LOGGER.debug("No valid toggle array found: %s", data)
+        return None, None
+    for toggle in toggles:
+        if isinstance(toggle, list) and len(toggle) >= 2:
+            is_enabled = bool(toggle[0])
+            mode = toggle[1]
+            if mode == TOGGLE_ALWAYS_ALLOW_DOWNTIME:
+                always_allow_downtime = is_enabled
+            elif mode == TOGGLE_ALWAYS_ALLOW_SCHOOLTIME:
+                always_allow_schooltime = is_enabled
+    return always_allow_downtime, always_allow_schooltime
+
+
+def _extract_daily_limits(data: list) -> list[DailyLimit]:
+    """
+    Hunts for daily limit configurations and deduplicates identical entries.
+    """
+    daily_limits = []
+    for item in extract_nodes(data, is_daily_limit):
+        new_daily_limit = DailyLimit(
+            id=item[0], day=item[1], enabled=(item[2] == STATE_ON), minutes=item[3]
+        )
+        if new_daily_limit not in daily_limits:
+            daily_limits.append(new_daily_limit)
+    return daily_limits
+
+
+def _extract_overrides(data: list) -> list[OverrideEvent]:
+    """
+    Hunts for override events (locks, bonus times, schedule adjustments) and
+    dynamically unpacks their payloads based on the override type.
+    """
+    overrides = []
+    for item in extract_nodes(data, is_override_event):
+        override_type = item[2]
+        payload = None
+        if override_type not in KNOWN_OVERRIDES:
+            _LOGGER.debug("Unknown_override detected: %s", override_type)
+        event = OverrideEvent(
+            override_id=item[0],
+            applied_epoch_ms=int(item[1]),
+            override_type=override_type,
+            device_id=item[3],
+        )
+
+        if override_type != OVERRIDE_TYPE_LOCK:
+            payload = next((x for x in reversed(item) if isinstance(x, list)), None)
+            event.payload = payload
+
+        if override_type != OVERRIDE_TYPE_LOCK and payload is None:
+            _LOGGER.debug("payload not found when expected: %s", event)
+            continue
+
+        if override_type == OVERRIDE_TYPE_DAILYLIMIT and len(payload) >= 3:
+            # Type 8: [state, minutes, day_id]
+            event.state_flag = payload[0]
+            event.duration = payload[1]
+            event.day_id = payload[2]
+
+        elif override_type == OVERRIDE_TYPE_SCHEDULE and len(payload) >= 4:
+            # Type 9: [state, [start_h, start_m], [end_h, end_m], rule_id]
+            event.state_flag = payload[0]
+            event.start_time = payload[1]
+            event.end_time = payload[2]
+            event.day_id = payload[3]
+
+        elif (
+            override_type == OVERRIDE_TYPE_BONUSTIME
+            and len(payload) >= 1
+            and isinstance(payload[0], list)
+        ):
+            # Type 10: [['1800']]
+            try:
+                event.duration = int(payload[0][0])
+            except (ValueError, TypeError, IndexError):
+                pass
+        if event not in overrides:
+            overrides.append(event)
+    return overrides
+
+
+def _extract_schedules(
+    data, bedtime_rule: str | None = None, schooltime_rule: str | None = None
+) -> list[TimeWindow] | tuple[list[TimeWindow], list[TimeWindow]]:
+    """
+    Hunts for scheduled time windows.
+
+    If `bedtime_rule` and `schooltime_rule` IDs are provided, it splits the
+    found windows into a tuple of (bedtime_schedule, schooltime_schedule).
+    Otherwise, returns a single flat list of all found schedules.
+    """
+    school_schedule = []
+    bed_schedule = []
+    full_schedule = []
+    for item in extract_nodes(data, is_time_window):
+        parent_rule = item[7] if isinstance(item[7], str) else None
+        new_item = TimeWindow(
+            slot_id=item[0],
+            day=item[1],
+            enabled=(item[2] == STATE_ON),
+            start=item[3],
+            end=item[4],
+            parent_rule_id=parent_rule,
+        )
+        if new_item.parent_rule_id == bedtime_rule and new_item not in bed_schedule:
+            bed_schedule.append(new_item)
+        if (
+            new_item.parent_rule_id == schooltime_rule
+            and new_item not in school_schedule
+        ):
+            school_schedule.append(new_item)
+        if (
+            bedtime_rule is not None
+            and schooltime_rule is not None
+            and new_item.parent_rule_id != bedtime_rule
+            and new_item.parent_rule_id != schooltime_rule
+        ):
+            _LOGGER.debug("Unknown rule_id detected in schedule %s", new_item)
+        full_schedule.append(new_item)
+    if bedtime_rule is not None and schooltime_rule is not None:
+        return bed_schedule, school_schedule
+    return full_schedule
+
+
+def _extract_revisions(data: list) -> tuple[str, bool, str, bool]:
+    """
+    Hunts for rule revisions and determines the active bedtime and schooltime
+    rules by comparing their UNIX timestamps.
+
+    Returns: (bedtime_rule_id, bedtime_enabled, schooltime_rule_id, school_time_enabled)
+    """
+    latest_bedtime_ts = -1
+    latest_schooltime_ts = -1
+    bedtime_rule_id = ""
+    bedtime_enabled = False
+    schooltime_rule_id = ""
+    school_time_enabled = False
+    for rev in extract_nodes(data, is_revision):
+        rule_id, type_flag, state_flag, ts_data = rev
+        is_enabled = state_flag == STATE_ON
+        # Safely extract the timestamp from the [timestamp, nanos] list
+        try:
+            ts = int(ts_data[0]) if ts_data else 0
+        except (ValueError, TypeError, IndexError):
+            ts = 0
+        # Only update if this revision is NEWER than what we already found
+        if type_flag == TYPE_BEDTIME and ts > latest_bedtime_ts:
+            bedtime_rule_id = rule_id
+            bedtime_enabled = is_enabled
+            latest_bedtime_ts = ts
+        elif type_flag == TYPE_SCHOOLTIME and ts > latest_schooltime_ts:
+            schooltime_rule_id = rule_id
+            school_time_enabled = is_enabled
+            latest_schooltime_ts = ts
+    return bedtime_rule_id, bedtime_enabled, schooltime_rule_id, school_time_enabled
+
+
+def is_revision(item: Any) -> bool:
+    """
+    Predicate matching a rule revision event.
+    Shape: ["uuid", type_flag, state_flag, [timestamp, nanos]]
+    """
+    return (
+        isinstance(item, list)
+        and len(item) == 4
+        and isinstance(item[0], str)
+        and len(item[0]) > 30
+        and item[1] in (TYPE_BEDTIME, TYPE_SCHOOLTIME)
+        and item[2] in (STATE_OFF, STATE_ON)
+        and isinstance(item[3], list)
+    )
 
 
 def is_daily_limit(item: Any) -> bool:
-    """Matches a 6-element list containing day, state, and minutes."""
+    """
+    Predicate matching a daily limit block.
+    Shape: ["uuid", day, state_flag, minutes, ...]
+    """
     return (
         isinstance(item, list)
         and len(item) == 6
         and isinstance(item[0], str)
-        and len(item[0]) == 36  # UUID
+        and len(item[0]) == UUID_LENGTH
         and isinstance(item[1], int)  # Day
         and isinstance(item[2], int)  # State Flag
         and isinstance(item[3], int)  # Minutes
@@ -198,7 +520,10 @@ def is_daily_limit(item: Any) -> bool:
 
 
 def is_time_window(item: Any) -> bool:
-    """Matches an 8-element list containing day, state, and start/end times."""
+    """
+    Predicate matching a scheduled time window (bedtime or schooltime).
+    Shape: ["slot_id", day, state_flag, [start_h, start_m], [end_h, end_m], ...]
+    """
     return (
         isinstance(item, list)
         and len(item) == 8
@@ -209,4 +534,37 @@ def is_time_window(item: Any) -> bool:
         and len(item[3]) == 2  # Start [H, M]
         and isinstance(item[4], list)
         and len(item[4]) == 2  # End [H, M]
+    )
+
+
+def is_override_event(item: Any) -> bool:
+    """
+    Predicate matching an override event by checking its leading fields.
+    Shape: ["uuid", "timestamp", override_type, "device_id", ...]
+    """
+    return (
+        isinstance(item, list)
+        and len(item) >= 4
+        and isinstance(item[0], str)
+        and len(item[0]) == UUID_LENGTH
+        and isinstance(item[1], str)
+        and item[1].isdigit()  # Timestamp
+        and isinstance(item[2], int)
+        and item[2] in KNOWN_OVERRIDES
+        and isinstance(item[3], str)  # Device ID (can be empty string)
+    )
+
+
+def is_global_toggle(item: Any) -> bool:
+    """
+    Predicate matching a global settings toggle.
+    Shape: [state (0 or 1), mode (1 or 2), ...]
+    """
+    return (
+        isinstance(item, list)
+        and 2 <= len(item) <= 4  # Keep it tight to avoid false positives
+        and isinstance(item[0], int)
+        and item[1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
+        and isinstance(item[1], int)
+        and item[1] in (0, 1)
     )

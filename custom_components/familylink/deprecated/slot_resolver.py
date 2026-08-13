@@ -199,73 +199,6 @@ class SlotResolver:
 
         return parse_schedules(data)
 
-    async def async_get_applied_time_limits(
-        self, account_id: str | None = None
-    ) -> dict[str, Any]:
-        """Get applied time limits for all devices (time remaining, windows, etc.).
-
-        Args:
-                account_id: User ID of the supervised child (optional)
-
-        Returns:
-        """
-        if account_id is None:
-            account_id = await self.family_manager.async_get_supervised_child_id()
-
-        data = await self._get_applied_time_limits_cache(account_id)
-        _LOGGER.debug(
-            "Applied time limits response : %s",  # (first 500 chars)
-            str(data),  # [:500],
-        )
-        devices = {}
-        bedtime_enabled_today = False
-        schooltime_enabled_today = False
-
-        if len(data) > 1 and isinstance(data[1], list):
-            for device_data in data[1]:
-                if not isinstance(device_data, list) or len(device_data) < 25:
-                    continue
-                # Extract device ID
-                if len(device_data) > 25 and isinstance(device_data[25], str):
-                    device_id = device_data[25]
-                # Fallback: Position 0 contains the override/lock block which mirrors
-                # the ID hopefully never needed
-                elif (
-                    len(device_data) > 0
-                    and isinstance(device_data[0], list)
-                    and len(device_data[0]) > 3
-                    and isinstance(device_data[0][3], str)
-                ):
-                    device_id = device_data[0][3]
-
-                if not device_id:
-                    _LOGGER.debug(
-                        "Could not extract device ID from payload block. Skipping."
-                    )
-                    continue
-
-                devices[device_id] = parse_device_time_limits(device_data)
-
-                if devices[device_id].get("bedtime_enabled_today"):
-                    bedtime_enabled_today = True
-                if devices[device_id].get("schooltime_enabled_today"):
-                    schooltime_enabled_today = True
-                # Log final daily_limit values for this device
-                _LOGGER.debug(
-                    "Device %s: daily_limit_enabled=%s, daily_limit_minutes=%s",
-                    device_id,
-                    devices[device_id].get("daily_limit_enabled", False),
-                    devices[device_id].get("daily_limit_minutes", 0),
-                )
-
-                _LOGGER.debug("Device %s parsed: %s", device_id, devices[device_id])
-
-        return {
-            "devices": devices,
-            "bedtime_enabled_today": bedtime_enabled_today,
-            "schooltime_enabled_today": schooltime_enabled_today,
-        }
-
     async def async_resolve_active_bonus(
         self, account_id: str, device_id: str
     ) -> dict[str, Any] | None:
@@ -413,5 +346,5 @@ class SlotResolver:
             return None
 
         return {
-            "override_id": most_recent_item[0],
+            "override_id": list(most_recent_item)[0],
         }

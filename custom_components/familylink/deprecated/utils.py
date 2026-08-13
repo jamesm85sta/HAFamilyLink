@@ -92,26 +92,6 @@ def is_bedtime_slot_row(row: Any, day: int) -> bool:
 def parse_schedules(data: list) -> dict:
     """Parses Google Family Link schedule configurations from the raw API response."""
 
-    # 1. Get revisions first so we have the Rule IDs to map schedules against
-    (bedtime_enabled, bedtime_rule_id, school_time_enabled, schooltime_rule_id) = (
-        _extract_revisions(data)
-    )
-
-    # 2. Extract schedules using the Rule IDs we just found
-    bedtime_schedule, school_time_schedule = _extract_schedules(
-        data, bedtime_rule_id, schooltime_rule_id
-    )
-
-    # 3. Process overrides for today
-    today_weekday = dt_util.now().isoweekday()
-    today_slot_id = None
-
-    # Grab the dynamic UUID for today's slot from the parsed schedule
-    for slot in bedtime_schedule:
-        if slot.get("day") == today_weekday:
-            today_slot_id = slot.get("slot_id")
-            break
-
     bedtime_enabled_today = _get_today_bedtime_override(
         data, today_slot_id, default_enabled=bedtime_enabled
     )
@@ -159,100 +139,6 @@ def parse_schedules(data: list) -> dict:
 
 
 ########### PARSING SCHEDULE HELPERS #############
-
-
-def _extract_schedules(
-    data: list, bedtime_rule_id: str | None, schooltime_rule_id: str | None
-) -> tuple[list, list]:
-    """Extracts bedtime and schooltime schedule windows using parent rule IDs."""
-    bedtime_schedule = []
-    school_time_schedule = []
-
-    if not data or not isinstance(data, list) or not isinstance(data[0], list):
-        return bedtime_schedule, school_time_schedule
-
-    bedtime_config = data[0]
-    if len(bedtime_config) > 1 and isinstance(bedtime_config[1], list):
-        for item in bedtime_config[1]:
-            if not isinstance(item, list) or len(item) < 8:
-                continue
-
-            slot_id = item[0]
-            day = item[1]
-            state_flag = item[2]
-            start_hm = item[3]
-            end_hm = item[4]
-            parent_rule_id = item[7]
-
-            schedule_dict = {
-                "day": day,
-                "enabled": state_flag == STATE_ON,
-                "start": start_hm,
-                "end": end_hm,
-                "state_flag": state_flag,
-                "slot_id": slot_id,
-            }
-
-            # Check for Bedtime (Fallback Prefix OR matching Rule ID)
-            if (
-                isinstance(slot_id, str) and slot_id.startswith("CAEQ")
-            ) or parent_rule_id == bedtime_rule_id:
-                bedtime_schedule.append(schedule_dict)
-            # Check for School Time (Fallback Prefix OR matching Rule ID)
-            elif (
-                isinstance(slot_id, str) and slot_id.startswith("CAMQ")
-            ) or parent_rule_id == schooltime_rule_id:
-                school_time_schedule.append(schedule_dict)
-
-    return bedtime_schedule, school_time_schedule
-
-
-def _extract_revisions(data: list) -> tuple[bool, str | None, bool, str | None]:
-    """Scans backwards to find the current ON/OFF state and rule IDs."""
-    bedtime_enabled = False
-    school_time_enabled = False
-    bedtime_rule_id = None
-    schooltime_rule_id = None
-
-    if not data or not isinstance(data, list):
-        return False, None, False, None
-
-    # Search backwards from the end to find the revision list
-    for element in reversed(data):
-        if not isinstance(element, list):
-            continue
-
-        for item in element:
-            # Valid revision: ["uuid", type_flag, state_flag, [timestamp, nanos]]
-            if not isinstance(item, list) or len(item) != 4:
-                continue
-
-            rule_id, type_flag, state_flag, timestamp_data = item
-
-            # Validate field types and constraints
-            if not (isinstance(rule_id, str) and len(rule_id) > 30):
-                continue
-            if type_flag not in (TYPE_BEDTIME, TYPE_SCHOOLTIME):
-                continue
-            if state_flag not in (STATE_OFF, STATE_ON):
-                continue
-            if not isinstance(timestamp_data, list):
-                continue
-
-            is_enabled = state_flag == STATE_ON
-
-            if type_flag == TYPE_BEDTIME:
-                bedtime_enabled = is_enabled
-                bedtime_rule_id = rule_id
-            elif type_flag == TYPE_SCHOOLTIME:
-                school_time_enabled = is_enabled
-                schooltime_rule_id = rule_id
-
-        # If we successfully found revision items in this element, stop searching
-        if bedtime_rule_id or schooltime_rule_id:
-            break
-
-    return bedtime_enabled, bedtime_rule_id, school_time_enabled, schooltime_rule_id
 
 
 def _get_today_bedtime_override(
