@@ -3,14 +3,15 @@ This is currently fine for all static endpoints. In the unlikely event that more
 flexibility is needed in the future this may need to be reworked but most likely
 YAGNI"""
 
-import time
 import logging
-from typing import Any
+import time
 from collections.abc import Callable
-from custom_components.familylink.exceptions import NetworkError
+from typing import Any
+
 from custom_components.familylink.client import (
     family_link_http_client,
 )
+from custom_components.familylink.client.exceptions import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ class APICache:
         """Return cached data, or execute the fetch_func if the cache is stale/empty."""
         now = time.time()
         cached = self.cache.get(url)
-
+        raw_data = None
         if cached and now - cached[0] < self.default_ttl:
             return cached[1]
         try:

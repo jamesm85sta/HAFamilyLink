@@ -17,11 +17,12 @@ from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.family_link_http_client import (
     FamilyLinkHTTPClient,
 )
-from custom_components.familylink.deprecated.utils import (
+from custom_components.familylink.client.utils import (
     people_url,
 )
 
 from .const import (
+    APPLIED_LIMITS_CACHE_TTL,
     DEVICE_IDX_DEVICE_ID,
     DEVICE_IDX_LOCK_STATE,
     DEVICE_IDX_USED_MIN,
@@ -41,6 +42,7 @@ from .const import (
     TYPE_BEDTIME,
     TYPE_SCHOOLTIME,
     UUID_LENGTH,
+    WEEKLY_SCHEDULE_CACHE_TTL,
 )
 from .schedule_data_classes import (
     AppliedTimeLimitsData,
@@ -64,9 +66,6 @@ class TimeDataParser:
     dataclasses for subsequent calls.
     """
 
-    _WEEKLY_SLOT_CACHE_TTL = 60  # seconds
-    _ACTIVE_CACHE_TTL = 60
-
     def __init__(
         self,
         http_client: FamilyLinkHTTPClient,
@@ -78,13 +77,13 @@ class TimeDataParser:
                 ("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME"),
                 ("timeLimitKey.type", "SUPERVISED_DEVICES"),
             ],
-            default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+            default_ttl=WEEKLY_SCHEDULE_CACHE_TTL,
             parser=parse_time_limits_payload,
         )
         self._applied_time_data_cache = APICache(
             self.http_client,
             params=[("capabilities", "TIME_LIMIT_CLIENT_CAPABILITY_SCHOOLTIME")],
-            default_ttl=self._WEEKLY_SLOT_CACHE_TTL,
+            default_ttl=APPLIED_LIMITS_CACHE_TTL,
             parser=parse_applied_limits_payload,
         )
 
@@ -211,7 +210,9 @@ def parse_device_time_limits(device_data: list) -> DeviceData | None:
 
     # 1. Grab Lock / Bonus state
     if (
-        device_data[DEVICE_IDX_LOCK_STATE] is not None
+        len(device_data)
+        > DEVICE_IDX_LOCK_STATE  # belt and braces as DEVICE_IDX_LOCK_STATE is currently 0
+        and device_data[DEVICE_IDX_LOCK_STATE] is not None
         and isinstance(device_data[DEVICE_IDX_LOCK_STATE], list)
         and len(device_data[DEVICE_IDX_LOCK_STATE]) > 2
     ):
@@ -275,7 +276,7 @@ def _extract_device_id(device_data: list) -> str | None:
     # Fallback: Position 0 contains the override/lock block which mirrors
     # the ID
     elif (
-        len(device_data) > 0
+        len(device_data) > DEVICE_IDX_LOCK_STATE
         and isinstance(device_data[DEVICE_IDX_LOCK_STATE], list)
         and len(device_data[DEVICE_IDX_LOCK_STATE]) > LOCK_NODE_DEVICE_ID_IDX
         and isinstance(device_data[DEVICE_IDX_LOCK_STATE][LOCK_NODE_DEVICE_ID_IDX], str)
@@ -296,8 +297,13 @@ def _extract_bonus_time(lock_data: list) -> int:
     # Safely extract the deeply nested bonus seconds
     try:
         bonus_seconds_str = lock_data[PAYLOAD_IDX_BONUS_TIME][0][0]
-        if isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit():
+        if (
+            isinstance(bonus_seconds_str, str) and bonus_seconds_str.isdigit()
+        ) or isinstance(bonus_seconds_str, (int, float)):
             return int(bonus_seconds_str)
+        else:
+            _LOGGER.debug("_extract_bonus_time: unable to parse the bonus_seconds")
+
     except (IndexError, TypeError, ValueError):
         _LOGGER.debug("error attempting to extract the bonus seconds/")
     return 0
@@ -310,16 +316,16 @@ def _extract_toggle_array(data: list) -> tuple[bool, bool] | tuple[None, None]:
     """
     toggle_arrays = extract_nodes(data, is_global_toggle)
     if len(toggle_arrays) > 1:
-        _LOGGER.debug("Multiple toggle arrays found: %s", data)
+        _LOGGER.debug("Multiple toggle arrays found")
     elif len(toggle_arrays) == 0:
-        _LOGGER.debug("No toggle arrays found: %s", data)
+        _LOGGER.debug("No toggle arrays found")
         return None, None
 
     toggles = toggle_arrays[0]
     always_allow_downtime = False
     always_allow_schooltime = False
     if not isinstance(toggles, list):
-        _LOGGER.debug("No valid toggle array found: %s", data)
+        _LOGGER.debug("No valid toggle array found")
         return None, None
     for toggle in toggles:
         if isinstance(toggle, list) and len(toggle) >= 2:
@@ -555,5 +561,5 @@ def is_global_toggle(item: Any) -> bool:
         and isinstance(item[0], int)
         and item[1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
         and isinstance(item[1], int)
-        and item[1] in (0, 1)
+        and item[0] in (0, 1)
     )

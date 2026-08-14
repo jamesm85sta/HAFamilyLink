@@ -4,34 +4,28 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
 
-from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.client import (
     base_manager,
-    family_link_http_client,
-    family_manager,
 )
-from custom_components.familylink.client.time_data_parser import TimeDataParser
-from custom_components.familylink.const import (
+from custom_components.familylink.client.const import (
+    BASE_URL,
     DEVICE_RING_ACTION_CODE,
-    LOGGER_NAME,
+    LOCATION_REFRESH_MODE_DO_NOT_REFRESH,
+    LOCATION_REFRESH_MODE_REFRESH,
+    LOCK_STATE_LOCKED,
+    LOCK_STATE_UNLOCKED,
 )
-from custom_components.familylink.exceptions import DeviceControlError
+from custom_components.familylink.client.models import LocationData
+from custom_components.familylink.client.utils import people_url
 
-from .const import BASE_URL
-from .utils import people_url
-
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class DeviceManager(base_manager.BaseManager):
     """Manager class for handling Family Link device controls and location."""
-
-    LOCATION_REFRESH_MODE_DO_NOT_REFRESH = "1"
-    LOCATION_REFRESH_MODE_REFRESH = "2"
 
     async def async_get_device_lock_status(
         self, account_id: str, g_device_id: str
@@ -64,13 +58,13 @@ class DeviceManager(base_manager.BaseManager):
             True if successful, False otherwise.
         """
         if lock is None:
-            raise DeviceControlError(
-                "Error in lock_device: you must provide a lock state."
+            raise ValueError(
+                "Error in lock_device: you must provide a lock state- True or false."
             )
-        toggle = 4
+        toggle = LOCK_STATE_UNLOCKED
         action = "unlock"
         if lock:
-            toggle = 1 if lock == True else 4
+            toggle = LOCK_STATE_LOCKED
             action = "lock"
 
         async def _action(account_id: str, g_device_id: str):
@@ -116,7 +110,7 @@ class DeviceManager(base_manager.BaseManager):
 
     async def async_get_location(
         self, account_id: str, refresh: bool = False
-    ) -> dict[str, Any] | None:
+    ) -> LocationData | None:
         """Get location data for a supervised child.
 
         Args:
@@ -125,16 +119,16 @@ class DeviceManager(base_manager.BaseManager):
                      If False, return cached location from Google servers.
 
         Returns:
-            Dictionary with location data or None if not available.
+            A LocationData dataclass instance or None if not available.
         """
 
         url = f"{BASE_URL}/families/mine/location/{account_id}"
         params = [
             (
                 "locationRefreshMode",
-                self.LOCATION_REFRESH_MODE_REFRESH
+                LOCATION_REFRESH_MODE_REFRESH
                 if refresh
-                else self.LOCATION_REFRESH_MODE_DO_NOT_REFRESH,
+                else LOCATION_REFRESH_MODE_DO_NOT_REFRESH,
             ),
             ("supportedConsents", "SUPERVISED_LOCATION_SHARING"),
         ]
@@ -186,7 +180,7 @@ class DeviceManager(base_manager.BaseManager):
             if len(battery_info) > 0 and battery_info[0] is not None:
                 try:
                     battery_level = int(battery_info[0])
-                except (ValueError, TypeError):  # FIXED SYNTAX HERE
+                except (ValueError, TypeError):
                     pass
 
         timestamp_iso = None
@@ -198,15 +192,15 @@ class DeviceManager(base_manager.BaseManager):
             except (ValueError, OSError):
                 pass
 
-        return {
-            "latitude": latitude,
-            "longitude": longitude,
-            "accuracy": accuracy,
-            "timestamp": timestamp_ms,
-            "timestamp_iso": timestamp_iso,
-            "place_id": place_id,
-            "place_name": place_name,
-            "place_address": place_address,
-            "source_device_id": source_device_id,
-            "battery_level": battery_level,
-        }
+        return LocationData(
+            latitude=latitude,
+            longitude=longitude,
+            accuracy=accuracy,
+            timestamp=timestamp_ms,
+            timestamp_iso=timestamp_iso,
+            place_id=place_id,
+            place_name=place_name,
+            place_address=place_address,
+            source_device_id=source_device_id,
+            battery_level=battery_level,
+        )

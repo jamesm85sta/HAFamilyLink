@@ -1,22 +1,20 @@
+"""Manages Family Link family members, roles, and profile extraction."""
+
 import logging
 from typing import Any
 
 from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.const import BASE_URL
+from custom_components.familylink.client.const import FAMILY_CACHE_TTL, FAMILY_URL
 from custom_components.familylink.client.family_link_http_client import (
     FamilyLinkHTTPClient,
 )
-from custom_components.familylink.const import (
-    LOGGER_NAME,
-)
+from custom_components.familylink.client.exceptions import NoSupervisedChildrenError
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class FamilyManager:
     """Manages Family Link family members, roles, and profile extraction."""
-
-    _FAMILY_CACHE_TTL = 1800  # half an hour
 
     def __init__(self, api_client: FamilyLinkHTTPClient) -> None:
         """Initialize the family manager.
@@ -28,7 +26,7 @@ class FamilyManager:
         # self._account_id: str | None = None  # Cached supervised child ID
         self._family_members_cache = APICache(
             http_client=self.api_client,
-            default_ttl=self._FAMILY_CACHE_TTL,
+            default_ttl=FAMILY_CACHE_TTL,
             content_type="application/json",
         )
 
@@ -39,12 +37,12 @@ class FamilyManager:
             A dictionary containing the family members' data, or None if the
             network fails and no cache is available.
         """
-        url = f"{BASE_URL}/families/mine/members"
+        url = FAMILY_URL
         return await self._family_members_cache.get(url)
 
     def clear_cache(self) -> None:
         """Forcefully clear the family members cache to allow fresh data retrieval."""
-        url = f"{BASE_URL}/families/mine/members"
+        url = FAMILY_URL
         self._family_members_cache.clear(url)
 
     async def async_get_all_supervised_children(self) -> list[dict[str, str]]:
@@ -57,7 +55,8 @@ class FamilyManager:
             ValueError: If no supervised children are found in the family group.
         """
         members_data = await self.async_get_family_members()
-        _LOGGER.debug("family_data %s", members_data)
+        if not members_data:
+            return []
         children = []
 
         for member in members_data.get("members", []):
@@ -71,7 +70,7 @@ class FamilyManager:
                 )
 
         if not children:
-            raise ValueError("No supervised children found in family")
+            raise NoSupervisedChildrenError("No supervised children found in family")
 
         _LOGGER.info("Found %d supervised children", len(children))
         return children

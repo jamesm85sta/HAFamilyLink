@@ -1,7 +1,12 @@
-from ..client.const import BASE_URL
+"""Utility functions for the Google Family Link client.
+
+This module provides shared helper functions for URL generation,
+string formatting, and data sanitization used across the API managers.
+"""
+
 import re
-import base64
-import uuid
+
+from custom_components.familylink.client.const import BASE_URL
 
 
 def people_url(account_id: str, suffix: str) -> str:

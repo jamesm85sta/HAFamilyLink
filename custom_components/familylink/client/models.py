@@ -9,6 +9,22 @@ from enum import Enum, IntEnum
 from typing import Any
 
 
+@dataclass
+class LocationData:
+    """Represents parsed location and device status data for a supervised child."""
+
+    latitude: float
+    longitude: float
+    accuracy: int | None = None
+    timestamp: int | None = None  # epoch milliseconds
+    timestamp_iso: str | None = None
+    place_id: str | None = None
+    place_name: str | None = None
+    place_address: str | None = None
+    source_device_id: str | None = None
+    battery_level: int | None = None
+
+
 class DeviceStatus(Enum):
     """Device status enumeration."""
 

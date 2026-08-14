@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.familylink.const import (
     CONF_ENABLE_LOCATION_TRACKING,
-    LOGGER_NAME,
 )
 
 from .app_manager import AppUsageManager
@@ -35,7 +33,7 @@ from .restrictions import (
 )
 from .time_data_parser import TimeDataParser
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class FamilyLinkClient:

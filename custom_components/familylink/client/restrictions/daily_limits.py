@@ -11,27 +11,28 @@ import json
 import logging
 from typing import Any
 
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.client import (
     base_manager,
 )
-from custom_components.familylink.client.schedule_data_classes import DailyLimit
-from custom_components.familylink.const import LOGGER_NAME
-from custom_components.familylink.exceptions import NetworkError
-
-from ..const import (
+from custom_components.familylink.client.const import (
+    MAX_DAILY_MINUTES,
     OVERRIDE_TYPE_BONUSTIME,
     OVERRIDE_TYPE_DAILYLIMIT,
     STATE_OFF,
     STATE_ON,
 )
-from ..utils import (
+from custom_components.familylink.client.exceptions import NetworkError
+from custom_components.familylink.client.schedule_data_classes import (
+    ActiveBonus,
+    DailyLimit,
+)
+from custom_components.familylink.client.utils import (
     people_url,
 )
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class DailyLimitManager(base_manager.BaseManager):
@@ -94,20 +95,26 @@ class DailyLimitManager(base_manager.BaseManager):
             enabled: True to enforce a limit today, False to grant unlimited time today.
             device_ids: A Home Assistant device ID, a comma-separated string of IDs,
                 a list of IDs, or the keyword 'all' to target devices.
-            minutes: The secific daily limit in minutes to enforce if enabled is True.
+            minutes: The specific daily limit in minutes to enforce if enabled is True.
 
         Returns:
             True if successful across all targeted devices.
         """
-        state_flag = 2 if enabled else 1
         current_day = dt_util.now().isoweekday()
+
+        if minutes < 0 or minutes > MAX_DAILY_MINUTES:
+            raise ValueError(f"invalid minutes supplied: {minutes}")
+        if enabled is None:
+            raise ValueError("enabeled must be supplied")
+        state_flag = STATE_ON if enabled else STATE_OFF
 
         async def _action(account_id: str, g_device_id: str):
             url = people_url(account_id, "timeLimitOverrides:batchCreate")
             slot_id = await self.get_uuid_for_day(account_id, current_day)
             if not slot_id:
-                raise ServiceValidationError(
-                    f"Could not resolve the daily limit slot UUID for day {current_day}."
+                _LOGGER.debug(
+                    "Could not resolve the daily limit slot UUID for day %s.",
+                    current_day,
                 )
             # fmt: off
             payload = json.dumps(
@@ -150,14 +157,18 @@ class DailyLimitManager(base_manager.BaseManager):
             True if successfully updated for all targets.
         """
         if enabled is None:
-            _LOGGER.error(
+            raise ValueError(
                 "must provide a value for an enable value async_set_weekly_daily_limits"
             )
-            return False
+        if minutes < 0 or minutes > MAX_DAILY_MINUTES:
+            raise ValueError(f"invalid minutes supplied: {minutes}")
 
         state_flag = STATE_ON if enabled else STATE_OFF
         if not days:
             days = [1, 2, 3, 4, 5, 6, 7]
+
+        if any(day not in range(1, 8) for day in days):
+            raise ValueError("All days must be from 1: Monday to 7:Sunday")
 
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
@@ -199,11 +210,15 @@ class DailyLimitManager(base_manager.BaseManager):
         self, account_id: str, g_device_id: str, total_bonus_minutes: int
     ) -> None:
         """Internal helper: Executes a Type 10 Bonus request and invalidates cache."""
+        if total_bonus_minutes < 0 or total_bonus_minutes > MAX_DAILY_MINUTES:
+            raise ValueError(f"invalid minutes supplied: {total_bonus_minutes}")
+
         bonus_seconds = total_bonus_minutes * 60
         # fmt: off
         payload = json.dumps(
             [None,account_id,
-             [[None,None,OVERRIDE_TYPE_BONUSTIME,g_device_id,None,None,None,None,None,None,None,None,
+             [[None,None,OVERRIDE_TYPE_BONUSTIME,g_device_id,
+               None,None,None,None,None,None,None,None,
               [[str(bonus_seconds), 0]],]],[1],]
         )
         # fmt: on
@@ -245,7 +260,7 @@ class DailyLimitManager(base_manager.BaseManager):
             self.time_data.clear_cache,
         )
 
-    async def async_add_time_bonus(
+    async def async_adjust_time_bonus(
         self, additional_minutes: int, device_ids: str | list[str]
     ) -> bool:
         """Add additional bonus time incrementally to an existing active bonus.
@@ -270,6 +285,9 @@ class DailyLimitManager(base_manager.BaseManager):
                 current_bonus_mins = bonus_data.get("remaining_time", [0, 0])[0]
 
             new_total_minutes = current_bonus_mins + additional_minutes
+            new_total_minutes = max(
+                0, min(new_total_minutes, MAX_DAILY_MINUTES)
+            )  # clamp new total
             await self._async_execute_bonus_set(
                 account_id, g_device_id, new_total_minutes
             )
@@ -293,14 +311,14 @@ class DailyLimitManager(base_manager.BaseManager):
         """
 
         async def _action(account_id: str, g_device_id: str):
-            override_id = await self.async_get_override_id(
+            override_id = await self._async_get_override_id(
                 account_id, g_device_id, OVERRIDE_TYPE_BONUSTIME
             )
             if not override_id:
                 _LOGGER.debug(
                     "No active bonus override found for device %s", g_device_id
                 )
-                return
+                return True
 
             # Use POST with $httpMethod=DELETE query parameter (Google API convention)
             # TODO: can this be handelled by params? need to test
@@ -341,9 +359,7 @@ class DailyLimitManager(base_manager.BaseManager):
             Returns None if no bonus info is found in the cache.
         """
 
-        account_id, g_device_id = self.extract_ids_from_device(
-            self.hass, target_device_id
-        )
+        account_id, g_device_id = self.extract_ids_from_device(target_device_id)
 
         return await self.async_get_active_bonus(account_id, g_device_id)
 
@@ -370,7 +386,7 @@ class DailyLimitManager(base_manager.BaseManager):
 
     async def async_get_active_bonus(
         self, account_id: str, device_id: str
-    ) -> dict[str, Any] | None:
+    ) -> ActiveBonus | None:
         """Locate the most recent active bonus time grant for a device from the cache.
 
         Filters the clean `TimeLimitData.overrides` to isolate the latest Type 10
@@ -400,7 +416,6 @@ class DailyLimitManager(base_manager.BaseManager):
         # 2. Extract timestamps and duration
         applied_epoch_sec = most_recent.applied_epoch_ms / 1000.0
         bonus_seconds = float(most_recent.duration or 0)
-        nanos = 0  # Handled cleanly via parsed duration in the new architecture
 
         # 3. Calculate expiration and active state
         now = dt_util.utcnow().timestamp()
@@ -416,11 +431,10 @@ class DailyLimitManager(base_manager.BaseManager):
         else:
             remaining_time = None
 
-        return {
-            "override_id": most_recent.override_id,
-            "timestamp_ms": str(most_recent.applied_epoch_ms),
-            "bonus_seconds": bonus_seconds,
-            "nanos": nanos,
-            "remaining_time": remaining_time,
-            "is_active": is_active,
-        }
+        return ActiveBonus(
+            override_id=most_recent.override_id,
+            timestamp_ms=most_recent.applied_epoch_ms,
+            bonus_seconds=bonus_seconds,
+            remaining_time=remaining_time,
+            is_active=is_active,
+        )

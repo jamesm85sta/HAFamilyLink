@@ -1,3 +1,10 @@
+"""Data classes for Google Family Link time limits and schedules.
+
+This module defines the pure Python dataclasses used to represent the
+complex, deeply nested JSON payloads returned by Google's time limit
+and applied time limit API endpoints.
+"""
+
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -80,11 +87,25 @@ class ActiveBonus:
     """Represents an active bonus grant (from async_resolve_active_bonus)."""
 
     override_id: str
-    timestamp_ms: str
+    timestamp_ms: int
     bonus_seconds: float
-    nanos: int
     remaining_time: list[int] | None  # [mins, secs] if active
     is_active: bool
+
+    def to_dict(self, include_all: bool = False) -> dict[str, Any]:
+        """
+        Convert the dataclass to a dictionary, optionally filtering out
+        internal backend IDs for front-end consumption.
+        """
+        data = {
+            "bonus_seconds": self.bonus_seconds,
+            "remaining_time": self.remaining_time,
+            "is_active": self.is_active,
+        }
+        if include_all:
+            data["override_id"] = self.override_id
+            data["timestamp_ms"] = self.timestamp_ms
+        return data
 
 
 @dataclass
@@ -108,15 +129,19 @@ class OverrideEvent:
 
 @dataclass
 class TimeLimitData:
-    """The root payload for the timeLimit endpoint."""
+    """Represents the complete weekly schedule and time limit configuration for an account.
+
+    This acts as the root payload object for the `timeLimit` endpoint, containing
+    global toggles, rule IDs, permanent weekly schedules, and active overrides.
+    """
 
     # --- Top-Level Toggles & Rules (from _extract_revisions / parse_schedules) ---
     bedtime_enabled: bool = False
     school_time_enabled: bool = False
     bedtime_rule_id: str | None = None
     schooltime_rule_id: str | None = None
-    always_allow_downtime: bool = False
-    always_allow_schooltime: bool = False
+    always_allow_downtime: bool | None = False
+    always_allow_schooltime: bool | None = False
 
     # --- Schedules (from _extract_schedules) ---
     bedtime_schedule: list[TimeWindow] = field(default_factory=list)

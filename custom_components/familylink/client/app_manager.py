@@ -1,5 +1,6 @@
 """
-Provides the AppUsageManager class for managing Google Family Link app limits, blocking, and screen time reporting.
+Provides the AppUsageManager class for managing Google Family Link app limits,
+blocking, and screen time reporting.
 """
 
 from __future__ import annotations
@@ -19,12 +20,20 @@ from custom_components.familylink.client import (
 )
 from custom_components.familylink.client import family_manager as fm
 from custom_components.familylink.client.api_cache import APICache
+from custom_components.familylink.client.const import (
+    APP_DATA_CACHE_TTL,
+    APP_LIMIT_REMOVE,
+    APP_LIMIT_UNLIMITED,
+    MAX_DAILY_MINUTES,
+    SCREEN_TIME_QUERY_BUFFER_DAYS,
+    TOGGLE_ALWAYS_ALLOW_DOWNTIME,
+    TOGGLE_ALWAYS_ALLOW_SCHOOLTIME,
+)
 from custom_components.familylink.client.models import DailyUsage, ScreenTimeReport
-from custom_components.familylink.const import LOGGER_NAME
 
 from .utils import get_short_app_name, people_url
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class AppUsageManager(base_manager.BaseManager):
@@ -33,16 +42,12 @@ class AppUsageManager(base_manager.BaseManager):
     and retrieving screen time statistics for supervised accounts.
     """
 
-    _APP_DATA_CACHE_TTL = 60  # one min
-    LIMIT_UNLIMITED = -2
-    LIMIT_REMOVE = -1
-
     def __init__(
         self,
         hass: HomeAssistant,
         http_client: family_link_http_client.FamilyLinkHTTPClient,
         time_parser: time_data_parser.TimeDataParser,
-        family_manager: fm.FamilyManager,
+        family_mng: fm.FamilyManager,
     ) -> None:
         """Initialize the AppUsageManager.
 
@@ -55,7 +60,7 @@ class AppUsageManager(base_manager.BaseManager):
             hass=hass,
             http_client=http_client,
             time_parser=time_parser,
-            family_mng=family_manager,
+            family_mng=family_mng,
         )
 
         self._app_data_cache = APICache(
@@ -64,10 +69,9 @@ class AppUsageManager(base_manager.BaseManager):
                 ("capabilities", "CAPABILITY_APP_USAGE_SESSION"),
                 ("capabilities", "CAPABILITY_SUPERVISION_CAPABILITIES"),
             ],
-            default_ttl=self._APP_DATA_CACHE_TTL,
+            default_ttl=APP_DATA_CACHE_TTL,
             content_type="application/json",
         )
-        self.family_manager = family_manager
 
     def clear_cache(self, child_id):
         """Clear the cached app and usage data for a specific child.
@@ -99,12 +103,12 @@ class AppUsageManager(base_manager.BaseManager):
         data = await self._app_data_cache.get(url)
         if not data:
             data = {}
-        _LOGGER.debug(
-            "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
-            len(data.get("apps", [])),
-            len(data.get("deviceInfo", [])),
-            len(data.get("appUsageSessions", [])),
-        )
+        # _LOGGER.debug(
+        #     "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
+        #     len(data.get("apps", [])),
+        #     len(data.get("deviceInfo", [])),
+        #     len(data.get("appUsageSessions", [])),
+        # )
         return data
 
     async def async_get_this_week(
@@ -194,14 +198,31 @@ class AppUsageManager(base_manager.BaseManager):
             - app_breakdown: Dictionary mapping app names to their usage in seconds.
             - daily_data: Dictionary mapping specific dates to their DailyUsage.
         """
+
+        if device_id is None:
+            raise ValueError("no device id provided in get_screen_time")
         child_id, g_device_id = self.extract_ids_from_device(device_id, False)
 
-        if start_date is None or end_date is None:
-            _LOGGER.error("No start date and/or end date provided in get_screen_time")
-            return None
-        if device_id is None:
-            _LOGGER.error("no account id provided in get_screen_time")
-            return None
+        if (
+            start_date is None
+            or end_date is None
+            or not isinstance(start_date, datetime)
+            or not isinstance(end_date, datetime)
+        ):
+            raise ValueError(
+                "No start date and/or end date provided in get_screen_time"
+            )
+
+        now = dt_util.now()
+        if start_date > now or end_date > now:
+            raise ValueError("Cannot query screen time data for future dates.")
+        if start_date > end_date:
+            raise ValueError("start_date cannot be later than end_date.")
+        earliest_allowed_date = now - timedelta(days=SCREEN_TIME_QUERY_BUFFER_DAYS)
+        if start_date < earliest_allowed_date:
+            raise ValueError(
+                "Screen time history is only available for the last 30 days."
+            )
 
         start_boundary = start_date.date()
         end_boundary = end_date.date()
@@ -212,9 +233,7 @@ class AppUsageManager(base_manager.BaseManager):
         app_breakdown = {}
 
         all_sessions = data.get("appUsageSessions", [])
-        _LOGGER.debug("Found %d total app usage sessions", len(all_sessions))
-        if all_sessions:
-            _LOGGER.debug("First session example: %s", all_sessions[0])
+        # _LOGGER.debug("Found %d total app usage sessions", len(all_sessions))
 
         daily_data = {}
         for session in all_sessions:
@@ -425,6 +444,9 @@ class AppUsageManager(base_manager.BaseManager):
         if not app_names:
             return True
 
+        if any(not name or not name.strip() for name in app_names):
+            raise ValueError("App names cannot be empty or blank.")
+
         async def _action(account_id: str):
             resolved_pkg_names = await self._async_resolve_app_names(
                 account_id, app_names
@@ -460,6 +482,8 @@ class AppUsageManager(base_manager.BaseManager):
             app_names = [app_names]
         if not app_names:
             return True
+        if any(not name or not name.strip() for name in app_names):
+            raise ValueError("App names cannot be empty or blank.")
 
         async def _action(account_id: str):
             resolved_pkg_names = await self._async_resolve_app_names(
@@ -488,56 +512,50 @@ class AppUsageManager(base_manager.BaseManager):
             device_ids: A single device/child ID, list of IDs, or 'all'.
             app_names: A single human-readable app name or list of names.
             minutes: Daily limit in minutes (e.g., 60 for 1 hour).
-            Use LIMIT_UNLIMITED (-2) for unlimited time, or
-            LIMIT_REMOVE (-1) to remove the limit entirely.
+            Use LIMIT_UNLIMITED (-2) for always allows, or
+            LIMIT_REMOVE (-1) to remove specific rules.
 
         Returns:
             True if successful, False otherwise.
         """
+        if (
+            minutes < 0
+            and minutes not in (APP_LIMIT_UNLIMITED, APP_LIMIT_REMOVE)
+            or minutes > MAX_DAILY_MINUTES
+        ):
+            raise ValueError(
+                f"Invalid minutes value: {minutes}. Must be >= 0, APP_LIMIT_UNLIMITED (-2), or APP_LIMIT_REMOVE (-1) and less than 1440"
+            )
 
         if isinstance(app_names, str):
             app_names = [app_names]
         if not app_names:
             return True
+        if any(not name or not name.strip() for name in app_names):
+            raise ValueError("App names cannot be empty or blank.")
 
         async def _action(account_id: str):
             resolved_pkg_names = await self._async_resolve_app_names(
                 account_id, app_names
             )
+            if not resolved_pkg_names:
+                return False
             url = people_url(account_id, "apps:updateRestrictions")
-
-            if minutes == self.LIMIT_UNLIMITED:
+            restrictions = []
+            if minutes == APP_LIMIT_UNLIMITED:
                 # Unlimited time: build restrictions list for all resolved packages
                 restrictions = [[[pkg], None, None, [1]] for pkg in resolved_pkg_names]
-                payload = json.dumps([account_id, restrictions])
-                _LOGGER.debug("Setting apps to unlimited time: %s", resolved_pkg_names)
             elif minutes >= 0:
                 # Set limit: build restrictions list for all resolved packages
                 restrictions = [
                     [[pkg], None, [minutes, 1]] for pkg in resolved_pkg_names
                 ]
-                payload = json.dumps([account_id, restrictions])
-                _LOGGER.debug(
-                    "Setting app daily limits for %s = %s minutes",
-                    resolved_pkg_names,
-                    minutes,
-                )
-            elif minutes == self.LIMIT_REMOVE:
+            elif minutes == APP_LIMIT_REMOVE:
                 # Remove limit entirely (minutes == -1)
                 restrictions = [[[pkg]] for pkg in resolved_pkg_names]
+            if restrictions:
                 payload = json.dumps([account_id, restrictions])
-                _LOGGER.debug(
-                    "Removing app daily limits for: %s from %s",
-                    resolved_pkg_names,
-                    account_id,
-                )
-            else:
-                _LOGGER.error(
-                    "update app limits: minutes = %s is not a recognised option.",
-                    minutes,
-                )
-                return
-            await self.http_client.async_request("POST", url, data=payload)
+                await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_accounts(
             device_ids,
@@ -551,10 +569,7 @@ class AppUsageManager(base_manager.BaseManager):
     ) -> bool:
 
         if allow is None:
-            _LOGGER.error(
-                "must provide a value for allow in async_allow_always_apps_in_downtime"
-            )
-            return False
+            raise ValueError("You must provide a boolean value for 'allow'.")
 
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
@@ -565,7 +580,13 @@ class AppUsageManager(base_manager.BaseManager):
                 [
                     None,
                     account_id,
-                    [None, None, None, None, [None, None, [[toggle, 1]]]],
+                    [
+                        None,
+                        None,
+                        None,
+                        None,
+                        [None, None, [[toggle, TOGGLE_ALWAYS_ALLOW_DOWNTIME]]],
+                    ],
                     None,
                     [1],
                 ]
@@ -586,10 +607,7 @@ class AppUsageManager(base_manager.BaseManager):
     ) -> bool:
 
         if allow is None:
-            _LOGGER.error(
-                "must provide a value for allow in async_allow_always_apps_in_schooltime"
-            )
-            return False
+            raise ValueError("You must provide a boolean value for 'allow'.")
 
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
@@ -600,7 +618,13 @@ class AppUsageManager(base_manager.BaseManager):
                 [
                     None,
                     account_id,
-                    [None, None, None, None, [None, None, [[toggle, 2]]]],
+                    [
+                        None,
+                        None,
+                        None,
+                        None,
+                        [None, None, [[toggle, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME]]],
+                    ],
                     None,
                     [1],
                 ]

@@ -24,18 +24,20 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.familylink.auth.addon_client import AddonCookieClient
-from custom_components.familylink.const import (
-    LOGGER_NAME,
+from custom_components.familylink.client.const import (
+    API_KEY,
+    DEFAULT_REQUEST_TIMEOUT,
+    ORIGIN,
+    SESSION_LOCK_TIMEOUT,
+    SESSION_MAX_AGE,
 )
-from custom_components.familylink.exceptions import (
+from custom_components.familylink.client.exceptions import (
     AuthenticationError,
     NetworkError,
     SessionExpiredError,
 )
 
-from .const import API_KEY, ORIGIN
-
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class FamilyLinkHTTPClient:
@@ -45,7 +47,7 @@ class FamilyLinkHTTPClient:
     transparent request retries for seamless API communication.
     """
 
-    SESSION_MAX_AGE = 1800  # 30 minutes
+    # 30 minutes
 
     def __init__(self, hass: HomeAssistant, config: ConfigEntry) -> None:
         """Initialize the Family Link HTTP client.
@@ -220,7 +222,9 @@ class FamilyLinkHTTPClient:
             TimeoutError: If the session lock cannot be acquired.
         """
         try:
-            await asyncio.wait_for(self._session_lock.acquire(), timeout=60)
+            await asyncio.wait_for(
+                self._session_lock.acquire(), timeout=SESSION_LOCK_TIMEOUT
+            )
         except TimeoutError:
             _LOGGER.error(
                 "Timed out waiting for session lock (60s) — possible deadlock"
@@ -230,11 +234,11 @@ class FamilyLinkHTTPClient:
             # Recreate session if SAPISIDHASH timestamp is too old
             if (
                 self._session is not None
-                and (time.time() - self._session_created_at) > self.SESSION_MAX_AGE
+                and (time.time() - self._session_created_at) > SESSION_MAX_AGE
             ):
                 _LOGGER.debug(
                     "Session SAPISIDHASH is stale (>%ds), recreating session",
-                    self.SESSION_MAX_AGE,
+                    SESSION_MAX_AGE,
                 )
                 await self._session.close()
                 self._session = None
@@ -334,7 +338,7 @@ class FamilyLinkHTTPClient:
 
                 self._session = aiohttp.ClientSession(
                     headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=30),
+                    timeout=aiohttp.ClientTimeout(total=DEFAULT_REQUEST_TIMEOUT),
                 )
                 self._session_created_at = time.time()
                 _LOGGER.debug("✓ Session created successfully")

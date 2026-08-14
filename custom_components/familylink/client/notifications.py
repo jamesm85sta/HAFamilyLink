@@ -21,7 +21,14 @@ from custom_components.familylink.client import (
     time_data_parser,
 )
 from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.const import BASE_URL
+from custom_components.familylink.client.const import (
+    ACTION_STRING_DENY,
+    APP_STATUS_APPROVE,
+    APP_STATUS_DENY,
+    NOTIFICATION_CACHE_TTL,
+    NOTIFICATIONS_URL,
+    URL_PLAY_APPROVALS,
+)
 from custom_components.familylink.client.models import (
     AppApprovalDetails,
     ApprovalStatus,
@@ -29,10 +36,9 @@ from custom_components.familylink.client.models import (
     NotificationType,
 )
 from custom_components.familylink.client.utils import get_short_app_name
-from custom_components.familylink.const import LOGGER_NAME
-from custom_components.familylink.exceptions import NetworkError
+from custom_components.familylink.client.exceptions import NetworkError
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 
 class NotificationManager(base_manager.BaseManager):
@@ -42,8 +48,6 @@ class NotificationManager(base_manager.BaseManager):
     Provides methods to fetch activity feeds, extract pending app requests,
     and submit approval or denial decisions to the Google Family Link API.
     """
-
-    _APP_DATA_CACHE_TTL = 60
 
     def __init__(
         self,
@@ -65,12 +69,12 @@ class NotificationManager(base_manager.BaseManager):
                 "clientCapabilities": "CAPABILITY_TIMEZONE",
                 "userTimeZone": hass.config.time_zone,  # Can be dynamically read from HA if needed
             },
-            default_ttl=self._APP_DATA_CACHE_TTL,
+            default_ttl=NOTIFICATION_CACHE_TTL,
         )
 
     def clear_cache(self):
         """Clear the cached API response for the notification feed."""
-        url = f"{BASE_URL}/people/me/notificationElements"
+        url = NOTIFICATIONS_URL
         return self._notification_cache.clear(url)
 
     async def async_get_notifications(
@@ -97,7 +101,7 @@ class NotificationManager(base_manager.BaseManager):
         child_id_filter = None
         if device_id:
             child_id_filter, _ = self.extract_ids_from_device(device_id, False)
-        url = f"{BASE_URL}/people/me/notificationElements"
+        url = NOTIFICATIONS_URL
         raw_data = await self._notification_cache.get(url)
 
         notifications: list[FamilyNotification] = []
@@ -174,7 +178,7 @@ class NotificationManager(base_manager.BaseManager):
                 try:
                     # Extract from the pre-baked 'Deny' action payload
                     deny_action = item[8][0]
-                    if deny_action[0] == "Deny":
+                    if deny_action[0] == ACTION_STRING_DENY:
                         transaction_id = deny_action[2][1][0][0]
                 except (IndexError, TypeError):
                     _LOGGER.debug(
@@ -213,7 +217,7 @@ class NotificationManager(base_manager.BaseManager):
         Returns:
             A dictionary mapping the string transaction_id to AppApprovalDetails dataclasses.
         """
-        url = f"{BASE_URL}/families/mine/playApprovals"
+        url = URL_PLAY_APPROVALS
         try:
             raw_data = await self.http_client.async_request("GET", url)
         except NetworkError:
@@ -252,15 +256,13 @@ class NotificationManager(base_manager.BaseManager):
             True if the app was successfully found and the action succeeded, False otherwise.
         """
         if approve is None:
-            _LOGGER.error(
+            raise ValueError(
                 "You must specify if you wish to approve or deny this request"
             )
-            return False
         search_term = app_name.lower().strip()
 
         if not search_term:
-            _LOGGER.error("App name search term cannot be empty.")
-            return False
+            raise ValueError("App name search term cannot be empty.")
 
         pending_notifs = await self.async_get_notifications(
             only_pending=True,
@@ -280,12 +282,11 @@ class NotificationManager(base_manager.BaseManager):
                     break
 
         if not target_notif:
-            _LOGGER.warning(
-                "Could not find a pending approval request for app '%s'", app_name
+            raise ValueError(
+                f"Could not find a pending approval request for app {app_name}"
             )
-            return False
 
-        # 4. We found it! Send the ugly IDs to your internal action method
+        # 4. We found it!
         success = await self._async_answer_app_approval(
             notification_hash=target_notif.notification_id,
             transaction_id=target_notif.transaction_id,
@@ -314,28 +315,25 @@ class NotificationManager(base_manager.BaseManager):
         Returns:
             True if the HTTP request was successful, False otherwise.
         """
-        url = f"{BASE_URL}/people/me/notificationElements/{notification_hash}"
+        url = f"{NOTIFICATIONS_URL}/{notification_hash}"
 
         # 3 = Approve, 4 = Deny
-        status_code = 3 if approve else 4
+        status_code = APP_STATUS_APPROVE if approve else APP_STATUS_DENY
 
         # Construct the exact payload we reverse-engineered
         payload = json.dumps(
             ["me", notification_hash, [None, [[transaction_id, child_id], status_code]]]
         )
 
-        try:
-            # Notice this is a PUT request, not a POST!
-            await self.http_client.async_request("PUT", url, data=payload)
-            _LOGGER.info(
-                "Successfully %s app request %s",
-                "approved" if approve else "denied",
-                transaction_id,
-            )
-            self.clear_cache()
-            return True
-        except NetworkError:
-            return False
+        # Notice this is a PUT request, not a POST!
+        await self.http_client.async_request("PUT", url, data=payload)
+        _LOGGER.info(
+            "Successfully %s app request %s",
+            "approved" if approve else "denied",
+            transaction_id,
+        )
+        self.clear_cache()
+        return True
 
 
 def _clean_html(raw_text: str | None) -> str:

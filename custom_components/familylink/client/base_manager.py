@@ -1,5 +1,5 @@
 """Base management class for Google Family Link managers providing wrapper
-functions and utilities for iterating over devices and accounts."""
+functions and utilities for iterating over devices and accounts. This acts as the google hass translation layer."""
 
 from __future__ import annotations
 
@@ -10,18 +10,15 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.familylink.client import family_link_http_client, family_manager
 from custom_components.familylink.client.time_data_parser import TimeDataParser
 from custom_components.familylink.const import (
     DOMAIN,
-    LOGGER_NAME,
 )
-from custom_components.familylink.exceptions import NetworkError
 
-_LOGGER = logging.getLogger(LOGGER_NAME)
+_LOGGER = logging.getLogger(__name__)
 
 ##################################################
 # TEMPLATES
@@ -96,13 +93,9 @@ class BaseManager:
             True if all actions completed without a NetworkError, False otherwise.
         """
         account_iterator = await self.async_resolve_account_ids(device_ids)
-        is_success = True
         for i, account_id in enumerate(account_iterator):
             try:
                 await action_func(account_id)
-            except NetworkError as err:
-                _LOGGER.error("Operation failed for account_id %s: %s", account_id, err)
-                is_success = False
             finally:
                 if post_action:
                     if inspect.iscoroutinefunction(post_action):
@@ -112,9 +105,8 @@ class BaseManager:
 
             if i != len(account_iterator) - 1:
                 await asyncio.sleep(0.1)
-        if is_success:
-            _LOGGER.info(success_msg, device_ids)
-        return is_success
+        _LOGGER.info(success_msg, device_ids)
+        return True
 
     async def _async_process_devices(
         self,
@@ -139,14 +131,10 @@ class BaseManager:
             True if all actions completed without a NetworkError, False otherwise.
         """
         device_iterator = await self.async_resolve_device_ids(device_ids)
-        is_success = True
         for i, device in enumerate(device_iterator):
             account_id, g_device_id = device[0], device[1]
             try:
                 await action_func(account_id, g_device_id)
-            except NetworkError as err:
-                _LOGGER.error("Operation failed for device %s: %s", g_device_id, err)
-                is_success = False
             finally:
                 if post_action:
                     if inspect.iscoroutinefunction(post_action):
@@ -156,9 +144,8 @@ class BaseManager:
 
             if i != len(device_iterator) - 1:
                 await asyncio.sleep(0.1)
-        if is_success:
-            _LOGGER.info(success_msg, device_ids)
-        return is_success
+        _LOGGER.info(success_msg, device_ids)
+        return True
 
     async def async_resolve_device_ids(
         self, device_ids: str | list[str]
@@ -176,19 +163,19 @@ class BaseManager:
             ServiceValidationError: If input validation fails or no valid devices can be resolved.
         """
         if not device_ids:
-            raise ServiceValidationError("A device ID must be supplied.")
+            raise ValueError("A device ID must be supplied.")
 
         if isinstance(device_ids, str):
             device_id_list = [d.strip() for d in device_ids.split(",") if d.strip()]
         elif isinstance(device_ids, list):
             device_id_list = [str(d).strip() for d in device_ids if str(d).strip()]
         else:
-            raise ServiceValidationError(
+            raise TypeError(
                 "Device IDs must be a string, comma-separated string, or a list."
             )
 
         if not device_id_list:
-            raise ServiceValidationError("No valid device IDs provided.")
+            raise ValueError("No valid device IDs found.")
 
         # Use a set of tuples to automatically handle deduplication
         resolved_pairs = set()
@@ -216,7 +203,7 @@ class BaseManager:
                     resolved_pairs.add((account_id, g_device_id))
 
         if not resolved_pairs:
-            raise ServiceValidationError(
+            raise ValueError(
                 "Could not resolve any valid account IDs from the selected devices."
             )
         # Convert back to list of lists for downstream consumption
@@ -236,7 +223,7 @@ class BaseManager:
             ServiceValidationError: If inputs are empty, invalidly formatted, or unresolvable.
         """
         if not device_ids:
-            raise ServiceValidationError(
+            raise ValueError(
                 "A device or child ID must be supplied, or use 'all' to apply to all children."
             )
 
@@ -245,12 +232,12 @@ class BaseManager:
         elif isinstance(device_ids, list):
             device_id_list = [str(d).strip() for d in device_ids if str(d).strip()]
         else:
-            raise ServiceValidationError(
+            raise TypeError(
                 "Device IDs must be a string, comma-separated string, or a list."
             )
 
         if not device_id_list:
-            raise ServiceValidationError("No valid device IDs provided.")
+            raise ValueError("No valid device IDs found.")
 
         # Check for the 'all' keyword
         if any(item.lower() == "all" for item in device_id_list):
@@ -266,7 +253,7 @@ class BaseManager:
                 account_ids.append(account_id)
 
         if not account_ids:
-            raise ServiceValidationError(
+            raise ValueError(
                 "Could not resolve any valid account IDs from the selected devices."
             )
 
@@ -291,13 +278,13 @@ class BaseManager:
         """
 
         if not ha_device_id:
-            raise ServiceValidationError("Please select a device.")
+            raise ValueError("Please select a device.")
 
         # 2. Look up the device in the Home Assistant Device Registry
         dev_reg = dr.async_get(self.hass)
         device_entry = dev_reg.async_get(ha_device_id)
         if not device_entry:
-            raise ServiceValidationError("Selected device not found in the registry.")
+            raise ValueError("Selected device not found in the registry.")
 
         # 3. Extract the Google device_id and child_id from the hidden identifiers
         google_device_id = None
@@ -312,13 +299,13 @@ class BaseManager:
                     child_id = parts[0]
                 break
         if not child_id:
-            raise ServiceValidationError(
+            raise ValueError(
                 f"Could not extract a Family Link Child ID from device '{device_entry.name}'. "
                 "Is it a valid Family Link device?"
             )
 
         if require_device_id and not google_device_id:
-            raise ServiceValidationError(
+            raise ValueError(
                 f"""The selected device '{device_entry.name}' is an account-level
                  device - probably a child. This specific service requires you to
                  select a physical device (e.g., a phone or tablet)."""
@@ -351,19 +338,19 @@ class BaseManager:
 
         return google_device_ids
 
-    async def async_get_override_id(
+    async def _async_get_override_id(
         self, account_id: str, device_id: str, override_type: int
     ) -> str:
         """
         Get the most recent override ID for a specific device and override type.
         """
         if (device_id is None) or (account_id is None):
-            _LOGGER.error(
+            _LOGGER.debug(
                 "async_get_override_id: Must supply account_id and device id."
             )
             return None
         if override_type is None:
-            _LOGGER.error("async_get_override_id: Must supply override type.")
+            _LOGGER.debug("async_get_override_id: Must supply override type.")
             return None
 
         time_data = await self.time_data.get_schedule(account_id)
