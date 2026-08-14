@@ -8,14 +8,14 @@ from __future__ import annotations
 import json
 import logging
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from collections.abc import Callable
 from typing import Any
+from custom_components.familylink.client.models import FamilyLinkTarget
 
-from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
-
+from custom_components.familylink.client.models import HTTPClientProtocol
 from custom_components.familylink.client import (
     base_manager,
-    family_link_http_client,
     time_data_parser,
 )
 from custom_components.familylink.client import family_manager as fm
@@ -44,10 +44,10 @@ class AppUsageManager(base_manager.BaseManager):
 
     def __init__(
         self,
-        hass: HomeAssistant,
-        http_client: family_link_http_client.FamilyLinkHTTPClient,
+        http_client: HTTPClientProtocol,
         time_parser: time_data_parser.TimeDataParser,
         family_mng: fm.FamilyManager,
+        timezone: str,
     ) -> None:
         """Initialize the AppUsageManager.
 
@@ -57,10 +57,10 @@ class AppUsageManager(base_manager.BaseManager):
             family_manager: HTTP client for family management endpoints.
         """
         super().__init__(
-            hass=hass,
             http_client=http_client,
             time_parser=time_parser,
             family_mng=family_mng,
+            timezone=timezone,
         )
 
         self._app_data_cache = APICache(
@@ -111,75 +111,97 @@ class AppUsageManager(base_manager.BaseManager):
         # )
         return data
 
-    async def async_get_this_week(
+    async def async_get_this_week_screen_time(
         self,
-        device_id: str,
-    ) -> dict[str, Any]:
+        child_id: str,
+        device_id: str | None,
+    ) -> ScreenTimeReport:
         """Retrieve screen time data for the current week starting from Monday.
 
         Args:
-            device_id: The Home Assistant device ID.
+            child_id: the google id representing the child
+            device_id: The google id representing the device(optional).
         """
-        end_date = dt_util.now()
+        end_date = datetime.now(ZoneInfo(self.timezone))
         start_date = end_date - timedelta(days=end_date.weekday())
-        return await self.async_get_screen_time(device_id, start_date, end_date)
+        return await self.async_get_screen_time(
+            child_id, device_id, start_date, end_date
+        )
 
-    async def async_get_rolling_7_days(
+    async def async_get_rolling_7_days_screen_time(
         self,
-        device_id: str,
-    ) -> dict[str, Any]:
+        child_id: str,
+        device_id: str | None,
+    ) -> ScreenTimeReport:
         """Retrieve screen time data for the previous 7 rolling days.
 
         Args:
-            device_id: The Home Assistant device ID.
+            child_id: the google id representing the child
+            device_id: The google id representing the device(optional).
         """
-        end_date = dt_util.now()
+        end_date = datetime.now(ZoneInfo(self.timezone))
         start_date = end_date - timedelta(days=7)
-        return await self.async_get_screen_time(device_id, start_date, end_date)
+        return await self.async_get_screen_time(
+            child_id, device_id, start_date, end_date
+        )
 
-    async def async_get_month(
+    async def async_get_month_screen_time(
         self,
-        device_id: str,
-    ) -> dict[str, Any]:
+        child_id: str,
+        device_id: str | None,
+    ) -> ScreenTimeReport:
         """Retrieve screen time data for the current month starting from the 1st.
 
         Args:
-            device_id: The Home Assistant device ID.
+        child_id: the google id representing the child
+        device_id: The google id representing the device(optional).
         """
-        end_date = dt_util.now()
-        start_date = dt_util.now().replace(day=1)
-        return await self.async_get_screen_time(device_id, start_date, end_date)
+        end_date = datetime.now(ZoneInfo(self.timezone))
+        start_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
+        return await self.async_get_screen_time(
+            child_id, device_id, start_date, end_date
+        )
 
-    async def async_get_all_data(
+    async def async_get_all_data_screen_time(
         self,
-        device_id: str,
-    ) -> dict[str, Any]:
+        child_id: str,
+        device_id: str | None,
+    ) -> ScreenTimeReport:
         """Retrieve screen time data for the maximum allowed 30-day historical window.
 
         Args:
-            device_id: The Home Assistant device ID.
+            child_id: the google id representing the child
+            device_id: The google id representing the device(optional).
         """
-        end_date = dt_util.now()
-        start_date = dt_util.now() - timedelta(days=29)
-        return await self.async_get_screen_time(device_id, start_date, end_date)
+        start_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
+
+        end_date = datetime.now(ZoneInfo(self.timezone)) - timedelta(days=29)
+        return await self.async_get_screen_time(
+            child_id, device_id, start_date, end_date
+        )
 
     async def async_get_daily_screen_time(
         self,
-        device_id: str,
+        child_id: str,
+        device_id: str | None,
         target_date: datetime | None = None,
-    ) -> dict[str, Any]:
+    ) -> ScreenTimeReport:
         """Retrieve screen time data for a single specific date.
 
         Args:
-            device_id: The Home Assistant device ID.
+            child_id: the google id representing the child
+            device_id: The google id representing the device(optional).
             target_date: The specific date to query. Defaults to today if None.
         """
         if not target_date:
-            target_date = dt_util.now()
-        return await self.async_get_screen_time(device_id, target_date, target_date)
+            target_date = datetime.now(ZoneInfo(self.timezone))
+        return await self.async_get_screen_time(
+            child_id, device_id, target_date, target_date
+        )
 
     async def async_get_screen_time(
         self,
+        child_id: str,
         device_id: str,
         start_date: datetime,
         end_date: datetime,
@@ -187,7 +209,8 @@ class AppUsageManager(base_manager.BaseManager):
         """Get total screen time and app usage breakdown for a specific date range.
 
         Args:
-            device_id: The Home Assistant device ID representing a child or specific device.
+            child_id: the google id representing the child
+            device_id: The google id representing the device(optional).
             start_date: The beginning of the date range to query.
             end_date: The end of the date range to query.
 
@@ -199,9 +222,8 @@ class AppUsageManager(base_manager.BaseManager):
             - daily_data: Dictionary mapping specific dates to their DailyUsage.
         """
 
-        if device_id is None:
+        if child_id is None:
             raise ValueError("no device id provided in get_screen_time")
-        child_id, g_device_id = self.extract_ids_from_device(device_id, False)
 
         if (
             start_date is None
@@ -213,12 +235,14 @@ class AppUsageManager(base_manager.BaseManager):
                 "No start date and/or end date provided in get_screen_time"
             )
 
-        now = dt_util.now()
-        if start_date > now or end_date > now:
+        now_local = datetime.now(ZoneInfo(self.timezone))
+        if start_date > now_local or end_date > now_local:
             raise ValueError("Cannot query screen time data for future dates.")
         if start_date > end_date:
             raise ValueError("start_date cannot be later than end_date.")
-        earliest_allowed_date = now - timedelta(days=SCREEN_TIME_QUERY_BUFFER_DAYS)
+        earliest_allowed_date = now_local - timedelta(
+            days=SCREEN_TIME_QUERY_BUFFER_DAYS
+        )
         if start_date < earliest_allowed_date:
             raise ValueError(
                 "Screen time history is only available for the last 30 days."
@@ -237,7 +261,7 @@ class AppUsageManager(base_manager.BaseManager):
 
         daily_data = {}
         for session in all_sessions:
-            if g_device_id and session.get("deviceMudId") != g_device_id:
+            if device_id and session.get("deviceMudId") != device_id:
                 continue
             session_date_data = session.get("date", {})
             try:
@@ -428,83 +452,46 @@ class AppUsageManager(base_manager.BaseManager):
         return resolved_list
 
     async def async_block_app(
-        self, device_ids: str | list[str], app_names: str | list[str]
+        self, targets: list[FamilyLinkTarget], app_names: str | list[str]
     ) -> bool:
         """Block one or more specific apps for the targeted devices/accounts.
 
         Args:
-            device_ids: A single device/child ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             app_names: A single human-readable app name or list of names to block.
 
         Returns:
             True if successful, False otherwise.
         """
-        if isinstance(app_names, str):
-            app_names = [app_names]
-        if not app_names:
-            return True
-
-        if any(not name or not name.strip() for name in app_names):
-            raise ValueError("App names cannot be empty or blank.")
-
-        async def _action(account_id: str):
-            resolved_pkg_names = await self._async_resolve_app_names(
-                account_id, app_names
-            )
-            if not resolved_pkg_names:
-                return
-
-            restrictions = [[[pkg], [1]] for pkg in resolved_pkg_names]
-            payload = json.dumps([account_id, restrictions])
-            url = people_url(account_id, "apps:updateRestrictions")
-            await self.http_client.async_request("POST", url, data=payload)
-
-        return await self._async_process_accounts(
-            device_ids,
+        return await self._async_update_app_restrictions(
+            targets,
+            app_names,
             "Successfully blocked apps for: %s",
-            _action,
-            self.clear_cache,
+            lambda pkg: [[pkg], [1]],
         )
 
     async def async_unblock_app(
-        self, device_ids: str | list[str], app_names: str | list[str]
+        self, targets: list[FamilyLinkTarget], app_names: str | list[str]
     ) -> bool:
         """Unblock one or more specific apps by removing all restrictions.
 
         Args:
-            device_ids: A single device/child ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
+
             app_names: A single human-readable app name or list of names to unblock.
 
         Returns:
             True if successful, False otherwise.
         """
-        if isinstance(app_names, str):
-            app_names = [app_names]
-        if not app_names:
-            return True
-        if any(not name or not name.strip() for name in app_names):
-            raise ValueError("App names cannot be empty or blank.")
-
-        async def _action(account_id: str):
-            resolved_pkg_names = await self._async_resolve_app_names(
-                account_id, app_names
-            )
-            if not resolved_pkg_names:
-                return
-            restrictions = [[[pkg], []] for pkg in resolved_pkg_names]
-            payload = json.dumps([account_id, restrictions])
-            url = people_url(account_id, "apps:updateRestrictions")
-            await self.http_client.async_request("POST", url, data=payload)
-
-        return await self._async_process_accounts(
-            device_ids,
-            "Successfully unblocked apps for child:%s.",
-            _action,
-            self.clear_cache,
+        return await self._async_update_app_restrictions(
+            targets,
+            app_names,
+            "Successfully unblocked apps for: %s",
+            lambda pkg: [[pkg], []],
         )
 
     async def async_set_app_daily_limit(
-        self, device_ids: str | list[str], app_names: str | list[str], minutes: int
+        self, targets: list[FamilyLinkTarget], app_names: str | list[str], minutes: int
     ) -> bool:
         """Set a daily time limit for one or more specific apps.
 
@@ -527,6 +514,30 @@ class AppUsageManager(base_manager.BaseManager):
                 f"Invalid minutes value: {minutes}. Must be >= 0, APP_LIMIT_UNLIMITED (-2), or APP_LIMIT_REMOVE (-1) and less than 1440"
             )
 
+        def _restriction_builder(pkg: str) -> list[Any]:
+            if minutes == APP_LIMIT_UNLIMITED:
+                return [[pkg], None, None, [1]]
+            elif minutes >= 0:
+                return [[pkg], None, [minutes, 1]]
+            elif minutes == APP_LIMIT_REMOVE:
+                return [[pkg]]
+            return []
+
+        return await self._async_update_app_restrictions(
+            targets,
+            app_names,
+            "Successfully updated app limits for account: %s",
+            _restriction_builder,
+        )
+
+    async def _async_update_app_restrictions(
+        self,
+        targets: list[FamilyLinkTarget],
+        app_names: str | list[str],
+        success_msg: str,
+        restriction_builder: Callable[[str], list[Any]],
+    ) -> bool:
+        """Private helper to DRY out app restriction updates."""
         if isinstance(app_names, str):
             app_names = [app_names]
         if not app_names:
@@ -539,92 +550,61 @@ class AppUsageManager(base_manager.BaseManager):
                 account_id, app_names
             )
             if not resolved_pkg_names:
-                return False
-            url = people_url(account_id, "apps:updateRestrictions")
-            restrictions = []
-            if minutes == APP_LIMIT_UNLIMITED:
-                # Unlimited time: build restrictions list for all resolved packages
-                restrictions = [[[pkg], None, None, [1]] for pkg in resolved_pkg_names]
-            elif minutes >= 0:
-                # Set limit: build restrictions list for all resolved packages
-                restrictions = [
-                    [[pkg], None, [minutes, 1]] for pkg in resolved_pkg_names
-                ]
-            elif minutes == APP_LIMIT_REMOVE:
-                # Remove limit entirely (minutes == -1)
-                restrictions = [[[pkg]] for pkg in resolved_pkg_names]
+                return
+
+            restrictions = [restriction_builder(pkg) for pkg in resolved_pkg_names]
             if restrictions:
                 payload = json.dumps([account_id, restrictions])
+                url = people_url(account_id, "apps:updateRestrictions")
                 await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_accounts(
-            device_ids,
-            "Successfully updated app limits for account: %s",
+            targets,
+            success_msg,
             _action,
             self.clear_cache,
         )
 
     async def async_allow_always_apps_in_downtime(
-        self, device_ids: str | list[str], allow: bool
+        self, targets: list[FamilyLinkTarget], allow: bool
     ) -> bool:
-
-        if allow is None:
-            raise ValueError("You must provide a boolean value for 'allow'.")
-
-        async def _action(account_id: str):
-            url = people_url(account_id, "timeLimit:update")
-            toggle = 0
-            if allow:
-                toggle = 1
-            payload = json.dumps(
-                [
-                    None,
-                    account_id,
-                    [
-                        None,
-                        None,
-                        None,
-                        None,
-                        [None, None, [[toggle, TOGGLE_ALWAYS_ALLOW_DOWNTIME]]],
-                    ],
-                    None,
-                    [1],
-                ]
-            )
-            await self.http_client.async_request(
-                "POST", url, data=payload, params={"$httpMethod": "PUT"}
-            )
-
-        return await self._async_process_accounts(
-            device_ids,
+        return await self._async_set_always_allow_toggle(
+            targets,
+            allow,
+            TOGGLE_ALWAYS_ALLOW_DOWNTIME,
             "Successfully changed always allow apps in downtime: %s",
-            _action,
-            post_action=None,
         )
 
     async def async_allow_always_apps_in_schooltime(
-        self, device_ids: str | list[str], allow: bool
+        self, targets: list[FamilyLinkTarget], allow: bool
     ) -> bool:
+        return await self._async_set_always_allow_toggle(
+            targets,
+            allow,
+            TOGGLE_ALWAYS_ALLOW_SCHOOLTIME,
+            "Successfully changed always allow apps in schooltime: %s",
+        )
 
+    async def _async_set_always_allow_toggle(
+        self,
+        targets: list[FamilyLinkTarget],
+        allow: bool,
+        toggle_constant: int,
+        success_msg: str,
+    ) -> bool:
+        """Private helper to DRY out downtime/schooltime always-allow toggles."""
         if allow is None:
             raise ValueError("You must provide a boolean value for 'allow'.")
 
+        toggle = 1 if allow else 0
+
         async def _action(account_id: str):
             url = people_url(account_id, "timeLimit:update")
-            toggle = 0
-            if allow:
-                toggle = 1
             payload = json.dumps(
                 [
                     None,
                     account_id,
-                    [
-                        None,
-                        None,
-                        None,
-                        None,
-                        [None, None, [[toggle, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME]]],
-                    ],
+                    [None, None, None, None, [None, None, [[toggle, toggle_constant]]]],
                     None,
                     [1],
                 ]
@@ -634,8 +614,8 @@ class AppUsageManager(base_manager.BaseManager):
             )
 
         return await self._async_process_accounts(
-            device_ids,
-            "Successfully changed always allow apps in schooltime: %s",
+            targets,
+            success_msg,
             _action,
             post_action=None,
         )

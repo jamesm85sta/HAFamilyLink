@@ -24,14 +24,14 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.familylink.auth.addon_client import AddonCookieClient
-from custom_components.familylink.client.const import (
+from custom_components.familylink.const import (
     API_KEY,
     DEFAULT_REQUEST_TIMEOUT,
     ORIGIN,
     SESSION_LOCK_TIMEOUT,
     SESSION_MAX_AGE,
 )
-from custom_components.familylink.client.exceptions import (
+from custom_components.familylink.exceptions import (
     AuthenticationError,
     NetworkError,
     SessionExpiredError,

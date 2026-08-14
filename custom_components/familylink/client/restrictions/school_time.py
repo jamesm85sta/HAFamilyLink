@@ -9,8 +9,8 @@ temporary 'today only' overrides.
 import asyncio
 import json
 import logging
-
-from homeassistant.util import dt as dt_util
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import base_manager
 from custom_components.familylink.client.const import (
@@ -20,9 +20,10 @@ from custom_components.familylink.client.const import (
     STATE_OFF,
     STATE_ON,
 )
+from custom_components.familylink.client.exceptions import NetworkError
+from custom_components.familylink.client.models import FamilyLinkTarget
 from custom_components.familylink.client.schedule_data_classes import TimeWindow
 from custom_components.familylink.client.utils import people_url
-from custom_components.familylink.client.exceptions import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,7 +55,8 @@ class SchoolTimeManager(base_manager.BaseManager):
             return None
         rule_id = schedule_data.schooltime_rule_id
         # 2. Filter for today's ISO weekday (1-7)
-        today = dt_util.now().isoweekday()
+        now_local = datetime.now(ZoneInfo(self.timezone))
+        today = now_local.isoweekday()
         if not applied_data or not applied_data.devices:
             return None
         current_school_times = []
@@ -77,13 +79,12 @@ class SchoolTimeManager(base_manager.BaseManager):
         return current_school_times if current_school_times else None
 
     async def async_toggle_school_time_weekly_schedule(
-        self, device_ids: str | list[str], enable: bool, apply_today: bool = True
+        self, targets: list[FamilyLinkTarget], enable: bool, apply_today: bool = True
     ) -> bool:
         """Toggle the weekly school time schedule on or off.
 
         Args:
-            device_ids: A Home Assistant device ID, a comma-separated string of IDs,
-                a list of IDs, or the keyword 'all' to apply to all supervised children.
+            targets: list of FamilyLinkTargets to apply the action to
             enable: True to enable the school time schedule, False to disable it.
             apply_today: If True, also immediately applies this state to today's active override.
 
@@ -98,7 +99,7 @@ class SchoolTimeManager(base_manager.BaseManager):
                 "must provide a value for an enable value async_toggle_school_time"
             )
         if apply_today:
-            success = await self.async_update_school_time_override(device_ids, enable)
+            success = await self.async_update_school_time_override(targets, enable)
             if not success:
                 return success
 
@@ -129,7 +130,7 @@ class SchoolTimeManager(base_manager.BaseManager):
             )
 
         return await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully enabled school_time for devices: %s",
             _action,
             self.time_data.clear_cache,
@@ -137,7 +138,7 @@ class SchoolTimeManager(base_manager.BaseManager):
 
     async def async_update_school_time_schedule(
         self,
-        device_ids: str | list[str],
+        targets: list[FamilyLinkTarget],
         days: list[int],
         enabled: bool,
         start: tuple[int, int] | None = None,
@@ -291,22 +292,25 @@ class SchoolTimeManager(base_manager.BaseManager):
             await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
             )
-            if apply_today:
-                await asyncio.sleep(0.1)
-                await self.async_update_school_time_override(
-                    device_ids, enabled, start, end
-                )
 
-        return await self._async_process_accounts(
-            device_ids,
+        success = await self._async_process_accounts(
+            targets,
             "Successfully set new school times for: %s",
             _action,
             self.time_data.clear_cache,
         )
 
+        if apply_today:
+            await asyncio.sleep(0.1)
+            success = success and await self.async_update_school_time_override(
+                targets, enabled, start, end
+            )
+
+        return success
+
     async def async_update_school_time_override(
         self,
-        device_ids: str | list[str],
+        targets: list[FamilyLinkTarget],
         enable: bool,
         start: tuple[int, int] | None = None,
         end: tuple[int, int] | None = None,
@@ -314,7 +318,7 @@ class SchoolTimeManager(base_manager.BaseManager):
         """Create a 'Today Only' override for the school time schedule.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             enable: True to enforce a school time override today, False to disable.
             start: An optional tuple of (hours, minutes) representing the start time.
                 Defaults to the weekly schedule's start time, or 8:30 if none exists.
@@ -339,7 +343,7 @@ class SchoolTimeManager(base_manager.BaseManager):
         async def _action(account_id: str):
             toggle = STATE_ON if enable else STATE_OFF
             # Pick the weekly bedtime slot matching today;
-            now_local = dt_util.now()
+            now_local = datetime.now(ZoneInfo(self.timezone))
             today = now_local.isoweekday()
             schedule_data = await self.time_data.get_schedule(account_id)
             if not schedule_data or not schedule_data.schooltime_rule_id:
@@ -383,7 +387,7 @@ class SchoolTimeManager(base_manager.BaseManager):
             await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully applied school time override for today: %s",
             _action,
             self.time_data.clear_cache,

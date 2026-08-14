@@ -10,13 +10,10 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
-
-from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
+from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import (
     base_manager,
-    family_link_http_client,
     family_manager,
     time_data_parser,
 )
@@ -29,14 +26,15 @@ from custom_components.familylink.client.const import (
     NOTIFICATIONS_URL,
     URL_PLAY_APPROVALS,
 )
+from custom_components.familylink.client.exceptions import NetworkError
 from custom_components.familylink.client.models import (
     AppApprovalDetails,
     ApprovalStatus,
     FamilyNotification,
+    HTTPClientProtocol,
     NotificationType,
 )
 from custom_components.familylink.client.utils import get_short_app_name
-from custom_components.familylink.client.exceptions import NetworkError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,23 +49,23 @@ class NotificationManager(base_manager.BaseManager):
 
     def __init__(
         self,
-        hass: HomeAssistant,
-        http_client: family_link_http_client.FamilyLinkHTTPClient,
+        http_client: HTTPClientProtocol,
         time_parser: time_data_parser.TimeDataParser,
         family_mng: family_manager.FamilyManager,
+        timezone: str,
     ):
         """Initialize the NotificationManager."""
         super().__init__(
-            hass=hass,
             http_client=http_client,
             time_parser=time_parser,
             family_mng=family_mng,
+            timezone=timezone,
         )
         self._notification_cache = APICache(
             http_client=self.http_client,
             params={
                 "clientCapabilities": "CAPABILITY_TIMEZONE",
-                "userTimeZone": hass.config.time_zone,  # Can be dynamically read from HA if needed
+                "userTimeZone": self.timezone,
             },
             default_ttl=NOTIFICATION_CACHE_TTL,
         )
@@ -79,7 +77,7 @@ class NotificationManager(base_manager.BaseManager):
 
     async def async_get_notifications(
         self,
-        device_id: str | None = None,
+        child_id_filter: str | None = None,
         only_pending: bool = False,
         include_approval_details: bool = False,
     ) -> list[FamilyNotification]:
@@ -87,7 +85,7 @@ class NotificationManager(base_manager.BaseManager):
         Fetch and parse all notifications and alerts from Family Link.
 
         Args:
-            device_id: Optional Home Assistant device ID to
+            child_id: Optional child_id to filter the notifications
             filter notifications for a specific child.
             only_pending: If True, restricts the returned list
             to actionable pending approval requests.
@@ -98,9 +96,6 @@ class NotificationManager(base_manager.BaseManager):
         Returns:
             A list of parsed and structured FamilyNotification dataclasses.
         """
-        child_id_filter = None
-        if device_id:
-            child_id_filter, _ = self.extract_ids_from_device(device_id, False)
         url = NOTIFICATIONS_URL
         raw_data = await self._notification_cache.get(url)
 
@@ -132,7 +127,7 @@ class NotificationManager(base_manager.BaseManager):
             child_id = item[5]
 
             # Optional child filtering
-            if child_id_filter and child_id != child_id_filter:
+            if child_id_filter and child_id_filter != child_id:
                 continue
 
             # Parse Type (1 = Pending, 2 = Info)
@@ -146,7 +141,7 @@ class NotificationManager(base_manager.BaseManager):
                 continue
 
             # Parse Timestamp (e.g. ["1786460957", 897000000])
-            timestamp = dt_util.now()
+            timestamp = datetime.now(ZoneInfo(self.timezone))
             if isinstance(item[1], list) and item[1]:
                 try:
                     seconds = int(item[1][0])

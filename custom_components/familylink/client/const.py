@@ -6,8 +6,7 @@ from typing import Final
 # API & Connection Settings
 # =====================================================================
 BASE_URL: Final = "https://kidsmanagement-pa.clients6.google.com/kidsmanagement/v1"
-ORIGIN: Final = "https://familylink.google.com"
-API_KEY: Final = "AIzaSyAQb1gupaJhY3CXQy2xmTwJMcjmot3M2hw"
+
 
 # =====================================================================
 # API Endpoints
@@ -25,12 +24,6 @@ FAMILY_CACHE_TTL: Final = 1800  # 30 minutes
 WEEKLY_SCHEDULE_CACHE_TTL: Final = 60  # Seconds
 APPLIED_LIMITS_CACHE_TTL: Final = 60
 
-# =====================================================================
-# Timeouts & Session Lifecycles
-# =====================================================================
-DEFAULT_REQUEST_TIMEOUT: Final = 30
-SESSION_LOCK_TIMEOUT: Final = 60
-SESSION_MAX_AGE: Final = 1800  # 30 minutes
 
 # =====================================================================
 # Location Settings

@@ -5,7 +5,7 @@ from typing import Any
 
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.const import FAMILY_CACHE_TTL, FAMILY_URL
-from custom_components.familylink.client.family_link_http_client import (
+from custom_components.familylink.family_link_http_client import (
     FamilyLinkHTTPClient,
 )
 from custom_components.familylink.client.exceptions import NoSupervisedChildrenError

@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from custom_components.familylink.client import (
+from custom_components.familylink import (
     family_link_http_client,
 )
 from custom_components.familylink.client.exceptions import NetworkError

@@ -6,7 +6,27 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum, IntEnum
-from typing import Any
+from typing import Any, Protocol
+
+
+class HTTPClientProtocol(Protocol):
+    """Defines the minimal interface the client library requires for networking."""
+
+    async def async_request(
+        self,
+        method: str,
+        url: str,
+        data: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any: ...
+
+
+@dataclass
+class FamilyLinkTarget:
+    """Represents a resolved Google target for API actions."""
+
+    account_id: str
+    device_id: str | None = None  # None if the action is account-level (e.g. Bedtime)
 
 
 @dataclass

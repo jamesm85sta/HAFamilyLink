@@ -7,13 +7,8 @@ class FamilyLinkClientException(Exception):
     """Base exception for Family Link client operations."""
 
 
-class AuthenticationError(FamilyLinkClientException):
-    """Exception raised when authentication fails."""
-
 class NoSupervisedChildrenError(FamilyLinkClientException):
-
-class SessionExpiredError(FamilyLinkClientException):
-    """Exception raised when session has expired."""
+    """Exception raised when no supervised children found attached to the account."""
 
 
 class NetworkError(FamilyLinkClientException):

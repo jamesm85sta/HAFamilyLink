@@ -16,7 +16,7 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 if TYPE_CHECKING:
     from ..client.app_manager import AppUsageManager
-    from ..client.family_link_http_client import FamilyLinkHTTPClient
+    from ..family_link_http_client import FamilyLinkHTTPClient
     from ..client.family_manager import FamilyManager
 
 

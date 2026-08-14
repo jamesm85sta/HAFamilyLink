@@ -7,8 +7,8 @@ restrictions and applying temporary 'today only' overrides.
 
 import json
 import logging
-
-from homeassistant.util import dt as dt_util
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import (
     base_manager,
@@ -20,6 +20,7 @@ from custom_components.familylink.client.const import (
     STATE_OFF,
     STATE_ON,
 )
+from custom_components.familylink.client.models import FamilyLinkTarget
 from custom_components.familylink.client.schedule_data_classes import TimeWindow
 from custom_components.familylink.client.utils import people_url
 
@@ -53,7 +54,8 @@ class BedtimeManager(base_manager.BaseManager):
             return None
         rule_id = schedule_data.bedtime_rule_id
         # 2. Filter for today's ISO weekday (1-7)
-        today = dt_util.now().isoweekday()
+        now_local = datetime.now(ZoneInfo(self.timezone))
+        today = now_local.isoweekday()
         if not applied_data or not applied_data.devices:
             return None
         current_bedtimes = []
@@ -76,13 +78,12 @@ class BedtimeManager(base_manager.BaseManager):
         return current_bedtimes[0] if current_bedtimes else None
 
     async def async_toggle_bedtime_weekly_schedule(
-        self, device_ids: str | list[str], enable: bool, apply_today: bool = True
+        self, targets: list[FamilyLinkTarget], enable: bool, apply_today: bool = True
     ) -> bool:
         """Toggle the weekly bedtime schedule on or off.
 
         Args:
-            device_ids: A Home Assistant device ID, a comma-separated string of IDs,
-                a list of IDs, or the keyword 'all' to apply to all supervised children.
+            targets: list of FamilyLinkTargets to apply the action to
             enable: True to enable the bedtime schedule, False to disable it.
             apply_today: If True, also immediately applies this state to today's active override.
 
@@ -97,7 +98,7 @@ class BedtimeManager(base_manager.BaseManager):
                 "must provide a value for an enable value async_toggle_bedtime_weekly_schedule"
             )
         if apply_today:
-            success = await self.async_update_bedtime_override(device_ids, enable)
+            success = await self.async_update_bedtime_override(targets, enable)
             if not success:
                 return success
 
@@ -131,7 +132,7 @@ class BedtimeManager(base_manager.BaseManager):
             )
 
         return await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully enabled/disabled the weekly bedtime schedule: %s",
             _action,
             self.time_data.clear_cache,
@@ -139,7 +140,7 @@ class BedtimeManager(base_manager.BaseManager):
 
     async def async_update_bedtime_schedule(
         self,
-        device_ids: str | list[str],
+        targets: list[FamilyLinkTarget],
         days: list[int] | None,
         enabled: bool,
         start: tuple[int, int] | None = None,
@@ -152,7 +153,7 @@ class BedtimeManager(base_manager.BaseManager):
         of the week.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             days: A list of ISO weekdays (1=Monday, 7=Sunday) to apply the rule to.
                 Defaults to all 7 days if not provided.
             enabled: True to enforce bedtime on these days, False to disable.
@@ -217,23 +218,23 @@ class BedtimeManager(base_manager.BaseManager):
             )
 
         success = await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully set new bedtime limit for: %s",
             _action,
             self.time_data.clear_cache,
         )
 
-        now_local = dt_util.now()
+        now_local = datetime.now(ZoneInfo(self.timezone))
         today = now_local.isoweekday()
         if apply_today and today in days:
             success = success and await self.async_update_bedtime_override(
-                device_ids, enabled, start, end
+                targets, enabled, start, end
             )
         return success
 
     async def async_update_bedtime_override(
         self,
-        device_ids: str | list[str],
+        targets: list[FamilyLinkTarget],
         enable: bool,
         start: tuple[int, int] | None = None,
         end: tuple[int, int] | None = None,
@@ -241,7 +242,7 @@ class BedtimeManager(base_manager.BaseManager):
         """Create a 'Today Only' override for the bedtime schedule.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             enable: True to enforce a bedtime override today, False to disable.
             start: An optional tuple of (hours, minutes) representing the start time.
                 Defaults to the weekly schedule's start time, or 21:00 if none exists.
@@ -252,7 +253,8 @@ class BedtimeManager(base_manager.BaseManager):
             True if successful across all targeted accounts.
 
         Raises:
-            ValueError: If input times are invalid, out of bounds, or if the enable state is missing.
+            ValueError: If input times are invalid, out of bounds, or if the enable
+            state is missing.
         """
         if enable is None:
             raise ValueError(
@@ -267,7 +269,7 @@ class BedtimeManager(base_manager.BaseManager):
 
             toggle = STATE_ON if enable else STATE_OFF
             # Pick the weekly bedtime slot matching today;
-            now_local = dt_util.now()
+            now_local = datetime.now(ZoneInfo(self.timezone))
             today = now_local.isoweekday()
 
             # try to load the regular weekly schedule if no override
@@ -314,7 +316,7 @@ class BedtimeManager(base_manager.BaseManager):
             await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully applied bedtime override for today: %s",
             _action,
             self.time_data.clear_cache,

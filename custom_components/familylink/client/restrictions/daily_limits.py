@@ -9,9 +9,9 @@ bonus time grants.
 
 import json
 import logging
-from typing import Any
-
-from homeassistant.util import dt as dt_util
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import (
     base_manager,
@@ -24,6 +24,7 @@ from custom_components.familylink.client.const import (
     STATE_ON,
 )
 from custom_components.familylink.client.exceptions import NetworkError
+from custom_components.familylink.client.models import FamilyLinkTarget
 from custom_components.familylink.client.schedule_data_classes import (
     ActiveBonus,
     DailyLimit,
@@ -70,11 +71,12 @@ class DailyLimitManager(base_manager.BaseManager):
             return None
 
         # 2. Filter for today's ISO weekday (1-7)
-        current_day = dt_util.now().isoweekday()
+        now_local = datetime.now(ZoneInfo(self.timezone))
+        today = now_local.isoweekday()
 
         limit_list = []
         for limit in device.daily_limits:
-            if limit.day == current_day and limit.enabled:
+            if limit.day == today and limit.enabled:
                 limit_list.append(limit)
         if len(limit_list) > 1:
             _LOGGER.debug(
@@ -85,22 +87,27 @@ class DailyLimitManager(base_manager.BaseManager):
 
     async def async_set_today_daily_limit_override(
         self,
+        targets: list[FamilyLinkTarget],
         enabled: bool,
-        device_ids: str | list[str],
         minutes: int = 0,
     ) -> bool:
         """Create a 'Today Only' override for a specific device's daily limit.
 
+        targets: list of FamilyLinkTargets to apply the action to
+        enabeled: enable or disable todays override will remove todays
+        schedule if disabelled
+        minutes for todays override vale
+
         Args:
+
             enabled: True to enforce a limit today, False to grant unlimited time today.
-            device_ids: A Home Assistant device ID, a comma-separated string of IDs,
-                a list of IDs, or the keyword 'all' to target devices.
             minutes: The specific daily limit in minutes to enforce if enabled is True.
 
         Returns:
             True if successful across all targeted devices.
         """
-        current_day = dt_util.now().isoweekday()
+        now_local = datetime.now(ZoneInfo(self.timezone))
+        today = now_local.isoweekday()
 
         if minutes < 0 or minutes > MAX_DAILY_MINUTES:
             raise ValueError(f"invalid minutes supplied: {minutes}")
@@ -110,11 +117,11 @@ class DailyLimitManager(base_manager.BaseManager):
 
         async def _action(account_id: str, g_device_id: str):
             url = people_url(account_id, "timeLimitOverrides:batchCreate")
-            slot_id = await self.get_uuid_for_day(account_id, current_day)
+            slot_id = await self.get_uuid_for_day(account_id, today)
             if not slot_id:
                 _LOGGER.debug(
                     "Could not resolve the daily limit slot UUID for day %s.",
-                    current_day,
+                    today,
                 )
             # fmt: off
             payload = json.dumps(
@@ -131,7 +138,7 @@ class DailyLimitManager(base_manager.BaseManager):
             await self.http_client.async_request("POST", url, data=payload)
 
         return await self._async_process_devices(
-            device_ids,
+            targets,
             "Successfully applied daily limit for today: %s",
             _action,
             self.time_data.clear_cache,
@@ -139,7 +146,7 @@ class DailyLimitManager(base_manager.BaseManager):
 
     async def async_update_daily_limits_schedule(
         self,
-        device_ids: str | list[str],
+        targets: list[FamilyLinkTarget],
         days: list[int] | None,
         enabled: bool,
         minutes: int | None = None,
@@ -147,7 +154,7 @@ class DailyLimitManager(base_manager.BaseManager):
         """Update the permanent weekly policy for daily limits.
 
         Args:
-            device_ids: A Home Assistant device ID, a comma-separated string of IDs,
+            targets: list of FamilyLinkTargets to apply the action to
                 a list of IDs, or the keyword 'all' to apply to all supervised children.
             days: A list of ISO weekdays (1=Monday, 7=Sunday) to apply the rule to.
             enabled: True to enforce a limit on these days, False to disable limits.
@@ -200,7 +207,7 @@ class DailyLimitManager(base_manager.BaseManager):
             )
 
         return await self._async_process_accounts(
-            device_ids,
+            targets,
             "Successfully set new weekly limit data for: %s",
             _action,
             self.time_data.clear_cache,
@@ -226,7 +233,7 @@ class DailyLimitManager(base_manager.BaseManager):
         await self.http_client.async_request("POST", url, data=payload)
 
     async def async_set_time_bonus(
-        self, device_ids: str | list[str], total_bonus_minutes: int = 30
+        self, targets: list[FamilyLinkTarget], total_bonus_minutes: int = 30
     ) -> bool:
         """Set an absolute amount of bonus time for a device.
 
@@ -254,14 +261,16 @@ class DailyLimitManager(base_manager.BaseManager):
             await self._async_delete_override(account_id, old_override_id)
 
         return await self._async_process_devices(
-            device_ids,
+            targets,
             "Successfully applied bonus time to: %s",
             _action,
             self.time_data.clear_cache,
         )
 
     async def async_adjust_time_bonus(
-        self, additional_minutes: int, device_ids: str | list[str]
+        self,
+        targets: list[FamilyLinkTarget],
+        additional_minutes: int,
     ) -> bool:
         """Add additional bonus time incrementally to an existing active bonus.
 
@@ -294,13 +303,13 @@ class DailyLimitManager(base_manager.BaseManager):
             await self._async_delete_override(account_id, old_override_id)
 
         return await self._async_process_devices(
-            device_ids,
+            targets,
             "Successfully applied new bonus: %s",
             _action,
             self.time_data.clear_cache,
         )
 
-    async def async_cancel_time_bonus(self, device_ids: str | list[str]) -> bool:
+    async def async_cancel_time_bonus(self, targets: list[FamilyLinkTarget]) -> bool:
         """Cancel and revoke any active bonus time for the specified devices.
 
         Args:
@@ -325,7 +334,7 @@ class DailyLimitManager(base_manager.BaseManager):
             await self._async_delete_override(account_id, override_id)
 
         return await self._async_process_devices(
-            device_ids,
+            targets,
             "Successfully cancelled time bonus for %s",
             _action,
             self.time_data.clear_cache,
@@ -344,24 +353,6 @@ class DailyLimitManager(base_manager.BaseManager):
             _LOGGER.debug("Cleaned up old override %s", override_id)
         except NetworkError as err:
             _LOGGER.warning("Failed to clean up old override %s: %s", override_id, err)
-
-    async def async_get_active_bonus_info(
-        self, target_device_id: str
-    ) -> dict[str, Any] | None:
-        """Finds the most recent active bonus time grant for a device from the cache.
-
-        Args:
-            target_device_id:  HA device ID.
-
-        Returns:
-            A dict containing the 'override_id', 'timestamp_ms', 'bonus_seconds',
-            a 'remaining_time' tuple of [mins, secs] (or None), and an 'is_active' bool.
-            Returns None if no bonus info is found in the cache.
-        """
-
-        account_id, g_device_id = self.extract_ids_from_device(target_device_id)
-
-        return await self.async_get_active_bonus(account_id, g_device_id)
 
     async def get_uuid_for_day(self, account_id: str, target_day: int) -> str | None:
         """
@@ -418,7 +409,7 @@ class DailyLimitManager(base_manager.BaseManager):
         bonus_seconds = float(most_recent.duration or 0)
 
         # 3. Calculate expiration and active state
-        now = dt_util.utcnow().timestamp()
+        now = time.time()
         expiration_epoch_sec = applied_epoch_sec + bonus_seconds
         is_active = now < expiration_epoch_sec
 
