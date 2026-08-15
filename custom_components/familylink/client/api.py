@@ -4,17 +4,24 @@ from __future__ import annotations
 
 import logging
 
-from .app_manager import AppUsageManager
-from .device_manager import DeviceManager
-from .family_manager import FamilyManager
-from .notifications import NotificationManager
-from .restrictions import (
+from custom_components.familylink.client.app_manager import AppUsageManager
+from custom_components.familylink.client.device_manager import DeviceManager
+from custom_components.familylink.client.family_manager import FamilyManager
+from custom_components.familylink.client.models import (
+    Device,
+    FamilyStatus,
+    HTTPClientProtocol,
+    Location,
+    LocationData,
+)
+from custom_components.familylink.client.notifications import NotificationManager
+from custom_components.familylink.client.restrictions import (
     BedtimeManager,
     DailyLimitManager,
     SchoolTimeManager,
 )
+
 from .time_data_parser import TimeDataParser
-from .models import HTTPClientProtocol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +33,7 @@ class FamilyLinkClient:
         self,
         http_client: HTTPClientProtocol,
         timezone: str = "UTC",
+        locations_enabled: bool = False,
     ) -> None:
         """Initialize the Family Link client registry.
 
@@ -34,7 +42,7 @@ class FamilyLinkClient:
             http_client: An authenticated instance of the FamilyLinkHTTPClient.
         """
         self.http_client = http_client
-
+        self.locations_enabled = locations_enabled
         # 1. Initialize core parsers and base managers
         self.time_data = TimeDataParser(http_client=self.http_client)
         self.family = FamilyManager(api_client=self.http_client)
@@ -82,3 +90,80 @@ class FamilyLinkClient:
             family_mng=self.family,
             timezone=self.timezone,
         )
+
+    async def async_get_family_state(self) -> FamilyStatus:
+        family_stat = FamilyStatus()
+        family_stat.family = await self.family.async_get_family_members()
+
+        for child_id, child in family_stat.family.children.items():
+            time_data = await self.time_data.get_schedule(child_id)
+
+            child.bedtime_enabled = time_data.bedtime_enabled
+            child.bedtime_schedule = await self.bedtime.async_get_bedtime_schedule(
+                child_id
+            )
+            child.bedtime_today = (
+                await self.bedtime.async_get_applied_bedtime_for_today(child_id)
+            )
+            child.always_allow_downtime = time_data.always_allow_downtime
+
+            child.school_time_enabled = time_data.school_time_enabled
+            child.school_time_schedule = (
+                await self.school_time.async_get_school_time_schedule(child_id)
+            )
+            child.schooltime_today = (
+                await self.school_time.async_get_applied_school_time_for_today(child_id)
+            )
+            child.always_allow_schooltime = time_data.always_allow_schooltime
+
+            child.daily_limits_enabeled = time_data.daily_limits_enabled
+            child.daily_limits_schedule = (
+                await self.daily_limits.async_get_daily_limits_schedule(child_id)
+            )
+            location = LocationData()
+            if self.locations_enabled:
+                location = await self.devices.async_get_location(child.id)
+                child.location = Location(
+                    location.latitude,
+                    location.longitude,
+                    location.place_name,
+                    location.source_device_id,
+                    timestamp=location.timestamp_iso,
+                )
+            child.screen_time = await self.apps.async_get_daily_screen_time(child_id)
+
+            device_app_data = await self.apps.async_get_apps_and_usage(child_id)
+            device_data = None
+            if device_app_data:
+                device_data = device_app_data.device_info
+
+            applied_times = await self.time_data.get_applied_limits(child_id)
+            for device_id, device_info in device_data.items():
+                child.devices[device_id] = Device(
+                    id=device_id,
+                    name=device_info.name,
+                    model=device_info.model,
+                    capabilities=device_info.capabilities,
+                )
+                if child.location.source_device_id == device_id:
+                    child.devices[device_id].battery_level = location.battery_level
+                    child.devices[device_id].last_seen = location.timestamp_iso
+
+                time_limits = applied_times.devices.get(device_id, {})
+                if not applied_times:
+                    continue
+                child.devices[device_id].is_locked = time_limits.is_locked
+                child.devices[device_id].is_bonus_active = time_limits.is_bonus_active
+                child.devices[device_id].bonus_seconds = time_limits.bonus_seconds
+                child.devices[device_id].used_msec = time_limits.used_msec
+                child.devices[
+                    device_id
+                ].daily_limit_today = (
+                    await self.daily_limits.async_get_applied_daily_limit_for_today(
+                        child_id, device_id
+                    )
+                )
+
+        family_stat.notifications = await self.notifications.async_get_notifications()
+
+        return family_stat

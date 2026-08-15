@@ -1,14 +1,14 @@
 """Manages Family Link family members, roles, and profile extraction."""
 
 import logging
-from typing import Any
+from datetime import date
 
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.const import FAMILY_CACHE_TTL, FAMILY_URL
+from custom_components.familylink.client.models import Adult, Child, Family
 from custom_components.familylink.family_link_http_client import (
     FamilyLinkHTTPClient,
 )
-from custom_components.familylink.client.exceptions import NoSupervisedChildrenError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,118 +30,71 @@ class FamilyManager:
             content_type="application/json",
         )
 
-    async def async_get_family_members(self) -> dict[str, Any] | None:
+    async def async_get_family_members(self) -> Family | None:
         """Fetch all family members with local TTL caching and network fallback.
 
         Returns:
             A dictionary containing the family members' data, or None if the
             network fails and no cache is available.
         """
+        family = Family()
         url = FAMILY_URL
-        return await self._family_members_cache.get(url)
+        data = await self._family_members_cache.get(url)
+        members_data = data.get("members", [])
+        if not members_data:
+            return None
+        adults = {}
+        children = {}
+
+        for member in members_data:
+            supervision_info = member.get("memberSupervisionInfo", {})
+            if supervision_info and supervision_info.get("isSupervisedMember"):
+                child = _parse_child(member)
+                children[child.id] = child
+            else:
+                adult = _parse_adult(member)
+                adults[adult.id] = adult
+
+        family.adults = adults
+        family.children = children
+        return family
 
     def clear_cache(self) -> None:
         """Forcefully clear the family members cache to allow fresh data retrieval."""
         url = FAMILY_URL
         self._family_members_cache.clear(url)
 
-    async def async_get_all_supervised_children(self) -> list[dict[str, str]]:
-        """Retrieve a list of all supervised children in the family group.
 
-        Returns:
-            A list of dictionaries, each containing the 'id' and 'name' of a supervised child.
+def _parse_child(member):
+    child = Child()
+    child.id = member.get("userId")
+    child.name = member.get("displayName")
+    child.role = member.get("role")
+    child.email = member.get("email")
+    child.first_name = member.get("givenName")
+    child.family_name = member.get("familyName")
+    child.gender = member.get("standardGender")
+    birthday_dict = member.get("birthday", {})
+    try:
+        child.birthday = date(
+            year=birthday_dict.get("year"),
+            month=birthday_dict.get("month"),
+            day=birthday_dict.get("day"),
+        )
+    except (TypeError, ValueError):
+        _LOGGER.debug("Couldn't parse birthday.")
+    child.profile_image_url = member.get("profileImageUrl")
+    return child
 
-        Raises:
-            ValueError: If no supervised children are found in the family group.
-        """
-        members_data = await self.async_get_family_members()
-        if not members_data:
-            return []
-        children = []
 
-        for member in members_data.get("members", []):
-            supervision_info = member.get("memberSupervisionInfo")
-            if supervision_info and supervision_info.get("isSupervisedMember"):
-                child_id = member["userId"]
-                child_name = member.get("profile", {}).get("displayName", "Unknown")
-                children.append({"id": child_id, "name": child_name})
-                _LOGGER.debug(
-                    "Found supervised child: %s (ID: %s)", child_name, child_id
-                )
-
-        if not children:
-            raise NoSupervisedChildrenError("No supervised children found in family")
-
-        _LOGGER.info("Found %d supervised children", len(children))
-        return children
-
-    async def async_get_child_details(self, account_id: str) -> dict[str, Any] | None:
-        """Extract full profile attributes for a specific supervised child.
-
-        Args:
-            account_id: The Google account ID of the target child.
-
-        Returns:
-            A dictionary mapping profile attributes (id, name, email, birthday,
-            image_url) or None if the child is not found or not supervised.
-        """
-        members_data = await self.async_get_family_members()
-        if not members_data:
-            return None
-
-        for member in members_data.get("members", []):
-            if member.get("userId") == account_id and member.get(
-                "memberSupervisionInfo", {}
-            ).get("isSupervisedMember"):
-                profile = member.get("profile", {})
-                return {
-                    "id": member.get("userId"),
-                    "name": profile.get("displayName"),
-                    "given_name": profile.get("givenName"),
-                    "family_name": profile.get("familyName"),
-                    "email": profile.get("email"),
-                    "image_url": profile.get("profileImageUrl"),
-                    "birthday": profile.get("birthday"),
-                }
-        return None
-
-    async def async_is_valid_child(self, account_id: str) -> bool:
-        """Quickly verify if a given account ID belongs to a valid, supervised child.
-
-        Args:
-            account_id: The Google account ID to check.
-
-        Returns:
-            True if the account ID belongs to a supervised child, False otherwise.
-        """
-        try:
-            children = await self.async_get_all_supervised_children()
-            return any(child["id"] == account_id for child in children)
-        except ValueError:
-            return False
-
-    async def async_get_parents(self) -> list[dict[str, str]]:
-        """Extract a list of un-supervised family members (parents/managers).
-
-        Returns:
-            A list of dictionaries containing 'id', 'name', and 'email' for
-            each parent or family manager.
-        """
-        members_data = await self.async_get_family_members()
-        if not members_data:
-            return []
-
-        parents = []
-        for member in members_data.get("members", []):
-            if member.get("role") == "headOfHousehold" or not member.get(
-                "memberSupervisionInfo", {}
-            ).get("isSupervisedMember"):
-                profile = member.get("profile", {})
-                parents.append(
-                    {
-                        "id": member.get("userId"),
-                        "name": profile.get("displayName"),
-                        "email": profile.get("email"),
-                    }
-                )
-        return parents
+def _parse_adult(member):
+    adult = Adult()
+    adult.id = member.get("userId")
+    adult.role = member.get("role")
+    adult.name = member.get("displayName")
+    adult.email = member.get("email")
+    adult.first_name = member.get("givenName")
+    adult.family_name = member.get("familyName")
+    adult.gender = member.get("standardGender")
+    adult.profile_image_url = member.get("profileImageUrl")
+    return adult

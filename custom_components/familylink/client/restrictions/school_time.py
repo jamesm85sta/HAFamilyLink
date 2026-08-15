@@ -60,7 +60,7 @@ class SchoolTimeManager(base_manager.BaseManager):
         if not applied_data or not applied_data.devices:
             return None
         current_school_times = []
-        for device in applied_data.devices:
+        for device in applied_data.devices.values():
             if not device or not device.time_windows:
                 continue
             for time_window in device.time_windows:

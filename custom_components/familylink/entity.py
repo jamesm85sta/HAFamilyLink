@@ -5,6 +5,7 @@ from typing import Any
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from familylink.client.models import Device
 
 from .const import DOMAIN
 from .coordinator import FamilyLinkDataUpdateCoordinator
@@ -62,15 +63,15 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
     def __init__(
         self,
         coordinator: FamilyLinkDataUpdateCoordinator,
-        device: dict,
+        device: Device,
         child_id: str,
         child_name: str,
     ) -> None:
         """Initialize the base device entity."""
         super().__init__(coordinator, child_id, child_name)
         self._device = device
-        self._device_id = device["id"]
-        self._device_name = device.get("name", f"{child_name} Device {self._device_id}")
+        self._device_id = device.id
+        self._device_name = device.name
 
     @property
     def device_info(self) -> DeviceInfo:

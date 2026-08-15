@@ -13,7 +13,6 @@ from homeassistant.helpers import device_registry as dr
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .exceptions import FamilyLinkException
-from .logging_config import setup_logging
 from .services import async_setup_services, async_unload_services
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
@@ -23,7 +22,7 @@ PLATFORMS: list[Platform] = [
     # Platform.BUTTON,
     # Platform.DEVICE_TRACKER,
     # Platform.SENSOR,
-    # Platform.SWITCH,
+    Platform.SWITCH,
     # Platform.TIME,
 ]
 
@@ -42,9 +41,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data.setdefault(DOMAIN, {})
         hass.data[DOMAIN][entry.entry_id] = coordinator
 
-        if coordinator.data and coordinator.data.children:
+        if (
+            coordinator.data
+            and coordinator.data.family
+            and coordinator.data.family.children
+        ):
             device_registry = dr.async_get(hass)
-            for child in coordinator.data.children:
+            for child in coordinator.data.family.children.values():
                 device_registry.async_get_or_create(
                     config_entry_id=entry.entry_id,
                     identifiers={(DOMAIN, child.id)},
@@ -53,7 +56,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                     model="Family Link Account",
                 )
 
-        # await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         await async_setup_services(hass, coordinator)
         # await coordinator.client.focus_time_manager.async_restore_focus_timers()
 

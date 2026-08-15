@@ -887,12 +887,13 @@ async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")
 
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
-    child_id, g_device_id = coordinator.client.app_manager.extract_ids_from_device(
-        device_id
-    )
-    coordinator.client.school_time_manager.slot_res.clear_cache(child_id)
+    from .helpers import extract_ids_from_device
 
-    result = await coordinator.client.slot_manager._get_weekly_slot_cache(child_id)
+    target = extract_ids_from_device(call.hass, device_id, False)
+    # coordinator.client.school_time_manager.slot_res.clear_cache(child_id)
+    result = await coordinator.client.devices.async_get_location(
+        target.account_id, True
+    )
     _LOGGER.debug(result)
 
 

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
+from familylink.client.models import Device
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
@@ -24,6 +24,7 @@ from .const import (
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
+from .client.models import DeviceStatus, FamilyLinkTarget
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -40,209 +41,93 @@ async def async_setup_entry(
 
     # Create switch entities for each child and their devices
     for child_data in (
-        coordinator.data.get("children_data", []) if coordinator.data else []
+        coordinator.data.family.children.values() if coordinator.data else []
     ):
-        child_id = child_data["child_id"]
-        child_name = child_data["child_name"]
+        child_id = child_data.id
+        child_name = child_data.first_name
 
         _LOGGER.debug("Creating switches for %s", child_name)
 
         # Create time limit control switches for this child
-        entities.append(FamilyLinkBedtimeSwitch(coordinator, child_id, child_name))
-        entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child_id, child_name))
-        entities.append(FamilyLinkDailyLimitSwitch(coordinator, child_id, child_name))
-        entities.append(FamilyLinkFocusSwitch(coordinator, child_id, child_name))
+        # entities.append(FamilyLinkBedtimeSwitch(coordinator, child_id, child_name))
+        # entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child_id, child_name))
+        # entities.append(FamilyLinkDailyLimitSwitch(coordinator, child_id, child_name))
+        # entities.append(FamilyLinkFocusSwitch(coordinator, child_id, child_name))
         # Create device lock/unlock switches for each device
-        for device in child_data.get("devices", []):
+        for device in child_data.devices.values():
             entities.append(
-                FamilyLinkDeviceSwitch(coordinator, device, child_id, child_name)
+                FamilyLinkDeviceLock(coordinator, device, child_id, child_name)
             )
 
     _LOGGER.debug("Created %d total switch entities", len(entities))
     async_add_entities(entities, update_before_add=True)
 
 
-class FamilyLinkDeviceSwitch(FamilyLinkDeviceEntity, SwitchEntity):
-    """Representation of a Family Link device as a smart switch that accounts for all restrictions."""
+class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
+    """Lock switch for the device."""
 
     def __init__(
         self,
         coordinator: FamilyLinkDataUpdateCoordinator,
-        device: dict[str, Any],
+        device: Device,
         child_id: str,
         child_name: str,
     ) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = device.get("name", f"{child_name} Device {self._device_id}")
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}"
-
-    def _get_current_device(self) -> dict[str, Any] | None:
-        """Get current device data."""
-        child_data = self._get_child_data() or {}
-        for device in child_data.get("devices", []):
-            if device["id"] == self._device_id:
-                return device
-        return self._device
+        self._attr_name = device.get(
+            "name", f"{child_name} Device {self._device_id} Locked"
+        )
+        self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_lock"
 
     @property
     def is_on(self) -> bool:
-        """Return True if device is usable (not restricted)."""
-        device = self._get_current_device()
-        if not device:
-            return True
+        """Return True if device is locked."""
+        device_id = self._device_id
+        pending = self.coordinator.get_pending_device_state(
+            device_id, DEVICE_LOCK_ACTION
+        )
+        if pending is not None:
+            return pending
 
-        # If manually locked, always OFF
-        if device.get("locked", False):
-            return False
-
-        # Get time restrictions
-        time_data = self._get_device_time_data()
-        if time_data:
-            bedtime_active = time_data.get("bedtime_active", False)
-            daily_limit_remaining = time_data.get("daily_limit_remaining", 1)
-            bonus_active = time_data.get("bonus_minutes", 0) > 0
-
-            # If bonus is active, device is usable regardless of other restrictions
-            if bonus_active:
-                return True
-
-            # If restrictions active and no bonus, device is not usable
-            if bedtime_active or daily_limit_remaining <= 0:
-                return False
-
-        # No restrictions, device is usable
-        return True
+        if self.coordinator.data and hasattr(self.coordinator.data, "children"):
+            child = self.coordinator.data.children.get(self._child_id)
+            if child and hasattr(child, "devices"):
+                device = child.devices.get(device_id)
+                if device:
+                    status = (
+                        device.get("status")
+                        if isinstance(device, dict)
+                        else getattr(device, "status", None)
+                    )
+                    return status == DeviceStatus.LOCKED
+        return False
 
     @property
     def icon(self) -> str:
         """Return dynamic icon based on device state."""
-        device = self._get_current_device()
-        time_data = self._get_device_time_data()
-
-        if device and device.get("locked", False):
+        if self.is_on:
             return "mdi:cellphone-lock"
-
-        if time_data:
-            bonus_active = time_data.get("bonus_minutes", 0) > 0
-            bedtime_active = time_data.get("bedtime_active", False)
-            daily_limit_remaining = time_data.get("daily_limit_remaining", 1)
-
-            if bonus_active:
-                return "mdi:cellphone-clock"  # Bonus active
-            if bedtime_active:
-                return "mdi:cellphone-off"  # Bedtime
-            if daily_limit_remaining <= 0:
-                return "mdi:cellphone-remove"  # Daily limit reached
-
         return "mdi:cellphone"  # Normal/usable
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes including restriction info."""
-        attributes = dict(super().extra_state_attributes or {})
-
-        # Get device data
-        device = self._get_current_device()
-        if device:
-            if "type" in device:
-                attributes[ATTR_DEVICE_TYPE] = device["type"]
-            if "last_activity" in device:
-                attributes[ATTR_LAST_SEEN] = device["last_activity"]
-            if "locked" in device:
-                attributes[ATTR_LOCKED] = device["locked"]
-            if "model" in device:
-                attributes["model"] = device["model"]
-
-        # Get time restrictions
-        time_data = self._get_device_time_data()
-        if time_data:
-            attributes["bedtime_active"] = time_data.get("bedtime_active", False)
-            attributes["school_time_active"] = time_data.get("schooltime_active", False)
-            attributes["daily_limit_reached"] = (
-                time_data.get("daily_limit_remaining", 1) <= 0
-            )
-            attributes["bonus_active"] = time_data.get("bonus_minutes", 0) > 0
-            attributes["bonus_minutes"] = time_data.get("bonus_minutes", 0)
-            attributes["remaining_minutes"] = time_data.get("remaining_minutes", 0)
-
-            # Add restriction reason
-            if device and device.get("locked", False):
-                attributes["restriction_reason"] = "manually_locked"
-            elif time_data.get("bonus_minutes", 0) > 0:
-                attributes["restriction_reason"] = "bonus_active"
-            elif time_data.get("bedtime_active", False):
-                attributes["restriction_reason"] = "bedtime_active"
-            elif time_data.get("daily_limit_remaining", 1) <= 0:
-                attributes["restriction_reason"] = "daily_limit_reached"
-            else:
-                attributes["restriction_reason"] = "none"
-
-        return attributes
+    async def toggle(self, state: bool) -> None:
+        id = self._device_id
+        self.coordinator.set_pending_device_state(id, DEVICE_LOCK_ACTION, state)
+        self.async_write_ha_state()
+        success = await self.coordinator.client.devices.async_toggle_device_lock(
+            self._device_id, state
+        )
+        if not success:
+            _LOGGER.error("Failed to unlock device %s", self._device_name)
+            self.coordinator.set_pending_device_state(id, DEVICE_LOCK_ACTION, not state)
+            self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
 
     async def async_turn_on(self) -> None:
-        """Unlock device (bypass restrictions without disabling bedtime/daily_limit)."""
-        _LOGGER.info(
-            "Unlocking device %s for child %s (bypass restrictions)",
-            self._device_id,
-            self._child_name,
-        )
-
-        # Note: coordinator.async_control_device already schedules a refresh on success
-        success = await self.coordinator.async_control_device(
-            self._device_id, DEVICE_UNLOCK_ACTION, self._child_id
-        )
-
-        if not success:
-            _LOGGER.error("Failed to unlock device %s", self._device_id)
-        else:
-            _LOGGER.info("Successfully unlocked device %s", self._device_id)
+        await self.toggle(True)
 
     async def async_turn_off(self) -> None:
-        """Lock device (cancel bonus if active, then lock)."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot lock device: client not connected")
-            return
-        _LOGGER.info(
-            "Locking device %s for child %s", self._device_id, self._child_name
-        )
-
-        # First, cancel any active bonus
-        time_data = self._get_device_time_data()
-        if time_data:
-            override_id = time_data.get("bonus_override_id")
-            if override_id:
-                _LOGGER.info(
-                    "Cancelling active bonus (override_id=%s) before locking",
-                    override_id,
-                )
-                bonus_cancelled = await self.coordinator.client.async_cancel_time_bonus(
-                    override_id=override_id,
-                    account_id=self._child_id,
-                )
-                if bonus_cancelled:
-                    _LOGGER.info(
-                        "Successfully cancelled bonus for device %s, waiting for API sync",
-                        self._device_id,
-                    )
-                    await asyncio.sleep(1)
-                else:
-                    _LOGGER.warning(
-                        "Failed to cancel bonus for device %s, attempting lock anyway",
-                        self._device_id,
-                    )
-
-        # Then lock the device
-        # Note: coordinator.async_control_device already schedules a refresh on success
-        success = await self.coordinator.async_control_device(
-            self._device_id, DEVICE_LOCK_ACTION, self._child_id
-        )
-
-        if not success:
-            _LOGGER.error("Failed to lock device %s", self._device_id)
-        else:
-            _LOGGER.info("Successfully locked device %s", self._device_id)
+        await self.toggle(False)
 
 
 class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):

@@ -7,13 +7,11 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from typing import Any
-from custom_components.familylink.client.models import FamilyLinkTarget
+from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client.models import HTTPClientProtocol
 from custom_components.familylink.client import (
     base_manager,
     time_data_parser,
@@ -29,7 +27,16 @@ from custom_components.familylink.client.const import (
     TOGGLE_ALWAYS_ALLOW_DOWNTIME,
     TOGGLE_ALWAYS_ALLOW_SCHOOLTIME,
 )
-from custom_components.familylink.client.models import DailyUsage, ScreenTimeReport
+from custom_components.familylink.client.models import (
+    App,
+    AppsAndUsage,
+    AppUsage,
+    DailyUsage,
+    DeviceInfo,
+    FamilyLinkTarget,
+    HTTPClientProtocol,
+    ScreenTimeReport,
+)
 
 from .utils import get_short_app_name, people_url
 
@@ -71,6 +78,7 @@ class AppUsageManager(base_manager.BaseManager):
             ],
             default_ttl=APP_DATA_CACHE_TTL,
             content_type="application/json",
+            parser=parse_app_and_use_payload,
         )
 
     def clear_cache(self, child_id):
@@ -84,7 +92,7 @@ class AppUsageManager(base_manager.BaseManager):
 
     async def async_get_apps_and_usage(
         self, child_id: str | None = None
-    ) -> dict[str, Any]:
+    ) -> AppsAndUsage:
         """Get apps, devices, and usage data for a supervised account.
 
         Args:
@@ -98,24 +106,16 @@ class AppUsageManager(base_manager.BaseManager):
         """
         if child_id is None:
             _LOGGER.error("no account id provided in get app data")
-            return {}
+            return AppsAndUsage()
         url = people_url(child_id, "appsandusage")
         data = await self._app_data_cache.get(url)
-        if not data:
-            data = {}
-        # _LOGGER.debug(
-        #     "✓ Fetched usage data: %d apps, %d devices, %d usage sessions",
-        #     len(data.get("apps", [])),
-        #     len(data.get("deviceInfo", [])),
-        #     len(data.get("appUsageSessions", [])),
-        # )
         return data
 
     async def async_get_this_week_screen_time(
         self,
         child_id: str,
-        device_id: str | None,
-    ) -> ScreenTimeReport:
+        device_id: str | None = None,
+    ) -> ScreenTimeReport | None:
         """Retrieve screen time data for the current week starting from Monday.
 
         Args:
@@ -125,14 +125,17 @@ class AppUsageManager(base_manager.BaseManager):
         end_date = datetime.now(ZoneInfo(self.timezone))
         start_date = end_date - timedelta(days=end_date.weekday())
         return await self.async_get_screen_time(
-            child_id, device_id, start_date, end_date
+            child_id,
+            start_date,
+            end_date,
+            device_id,
         )
 
     async def async_get_rolling_7_days_screen_time(
         self,
         child_id: str,
-        device_id: str | None,
-    ) -> ScreenTimeReport:
+        device_id: str | None = None,
+    ) -> ScreenTimeReport | None:
         """Retrieve screen time data for the previous 7 rolling days.
 
         Args:
@@ -142,14 +145,17 @@ class AppUsageManager(base_manager.BaseManager):
         end_date = datetime.now(ZoneInfo(self.timezone))
         start_date = end_date - timedelta(days=7)
         return await self.async_get_screen_time(
-            child_id, device_id, start_date, end_date
+            child_id,
+            start_date,
+            end_date,
+            device_id,
         )
 
     async def async_get_month_screen_time(
         self,
         child_id: str,
-        device_id: str | None,
-    ) -> ScreenTimeReport:
+        device_id: str | None = None,
+    ) -> ScreenTimeReport | None:
         """Retrieve screen time data for the current month starting from the 1st.
 
         Args:
@@ -159,13 +165,16 @@ class AppUsageManager(base_manager.BaseManager):
         end_date = datetime.now(ZoneInfo(self.timezone))
         start_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
         return await self.async_get_screen_time(
-            child_id, device_id, start_date, end_date
+            child_id,
+            start_date,
+            end_date,
+            device_id,
         )
 
     async def async_get_all_data_screen_time(
         self,
         child_id: str,
-        device_id: str | None,
+        device_id: str | None = None,
     ) -> ScreenTimeReport:
         """Retrieve screen time data for the maximum allowed 30-day historical window.
 
@@ -177,15 +186,18 @@ class AppUsageManager(base_manager.BaseManager):
 
         end_date = datetime.now(ZoneInfo(self.timezone)) - timedelta(days=29)
         return await self.async_get_screen_time(
-            child_id, device_id, start_date, end_date
+            child_id,
+            start_date,
+            end_date,
+            device_id,
         )
 
     async def async_get_daily_screen_time(
         self,
         child_id: str,
-        device_id: str | None,
+        device_id: str | None = None,
         target_date: datetime | None = None,
-    ) -> ScreenTimeReport:
+    ) -> ScreenTimeReport | None:
         """Retrieve screen time data for a single specific date.
 
         Args:
@@ -196,15 +208,18 @@ class AppUsageManager(base_manager.BaseManager):
         if not target_date:
             target_date = datetime.now(ZoneInfo(self.timezone))
         return await self.async_get_screen_time(
-            child_id, device_id, target_date, target_date
+            child_id,
+            target_date,
+            target_date,
+            device_id,
         )
 
     async def async_get_screen_time(
         self,
         child_id: str,
-        device_id: str,
         start_date: datetime,
         end_date: datetime,
+        device_id: str | None = None,
     ) -> ScreenTimeReport | None:
         """Get total screen time and app usage breakdown for a specific date range.
 
@@ -252,57 +267,45 @@ class AppUsageManager(base_manager.BaseManager):
         end_boundary = end_date.date()
 
         data = await self.async_get_apps_and_usage(child_id)
-        app_map = await self.async_get_app_map(child_id, package_to_name=True)
         total_seconds = 0
         app_breakdown = {}
 
-        all_sessions = data.get("appUsageSessions", [])
+        all_sessions = data.app_usage
         # _LOGGER.debug("Found %d total app usage sessions", len(all_sessions))
 
         daily_data = {}
         for session in all_sessions:
-            if device_id and session.get("deviceMudId") != device_id:
+            if device_id and session.device != device_id:
                 continue
-            session_date_data = session.get("date", {})
             try:
-                session_date = date(
-                    year=session_date_data.get("year"),
-                    month=session_date_data.get("month"),
-                    day=session_date_data.get("day"),
-                )
+                session_date = date(session.year, session.month, session.day)
             except (ValueError, TypeError):
                 # Safely skip this session if Google returns incomplete date data
-                _LOGGER.debug(
-                    "Skipping session due to invalid date data: %s", session_date_data
-                )
+                _LOGGER.debug("Skipping session due to invalid date data: %s", session)
                 continue
             # Check if this session is for the target date
             if start_boundary <= session_date <= end_boundary:
                 # Extract seconds from "1809.5s" format
-                usage_str = session.get("usage", "0s")
-                try:
-                    usage_seconds = float(usage_str.rstrip("s"))
-                except (ValueError, TypeError):
-                    _LOGGER.debug("Invalid usage format: %s", usage_str)
-                    usage_seconds = 0
-                total_seconds += usage_seconds
+                total_seconds += session.time_spent_seconds
 
                 # Track per-app usage
-                package_name = (session.get("appId") or {}).get(
-                    "androidAppPackageName", "unknown"
+                app_obj = data.apps.get(session.package)
+                app_name = (
+                    app_obj.short_name
+                    if app_obj and app_obj.short_name
+                    else session.package
                 )
-                app_name = str(app_map.get(package_name, package_name))
-
                 app_breakdown[app_name] = (
-                    app_breakdown.get(app_name, 0.0) + usage_seconds
+                    app_breakdown.get(app_name, 0.0) + session.time_spent_seconds
                 )
                 if session_date not in daily_data:
                     daily_data[session_date] = DailyUsage(0.0, {})
 
                 day_data = daily_data[session_date]
-                daily_data[session_date].total_seconds += usage_seconds
+                daily_data[session_date].total_seconds += session.time_spent_seconds
                 daily_data[session_date].app_breakdown[app_name] = (
-                    day_data.app_breakdown.get(app_name, 0.0) + usage_seconds
+                    day_data.app_breakdown.get(app_name, 0.0)
+                    + session.time_spent_seconds
                 )
 
         if not app_breakdown:
@@ -318,28 +321,6 @@ class AppUsageManager(base_manager.BaseManager):
             daily_data=daily_data,
         )
 
-    async def async_get_app_map(self, child_id: str, package_to_name: bool = True):
-        """Generate a mapping dictionary between Android package names and readable app titles.
-
-        Args:
-            child_id: User ID of the supervised child.
-            package_to_name: If True, returns {package_name: title}. If False,
-            returns {title: package_name}.
-        """
-        apps_data = await self.async_get_apps_and_usage(child_id)
-        all_apps = apps_data.get("apps", [])
-        if package_to_name:
-            return {
-                app.get("packageName"): app.get("title")
-                for app in all_apps
-                if app.get("title")
-            }
-        return {
-            app.get("title"): app.get("packageName")
-            for app in all_apps
-            if app.get("title")
-        }
-
     async def async_list_all_apps(
         self,
         child_id: str,
@@ -347,106 +328,68 @@ class AppUsageManager(base_manager.BaseManager):
         short_name: bool = False,
         app_filter: str = "all",
     ):
-        """Retrieve a list of installed apps for a child, optionally filtered by supervision state.
-
-        Args:
-            child_id: User ID of the supervised child.
-            nice_names: If True, returns human-readable titles. If False, returns package names.
-            short_name: If True, formats the titles into a shorter string using get_short_app_name.
-            app_filter: Filter criteria ('all', 'blocked', 'always_allow', or 'time_limited').
-        """
+        """Retrieve a list of installed apps for a child, optionally
+        filtered by supervision state."""
         apps_data = await self.async_get_apps_and_usage(child_id)
-        all_apps = apps_data.get("apps", [])
+        all_apps = list(apps_data.apps.values())
 
-        filtered_apps = []
-        if app_filter == "all":
-            filtered_apps = all_apps
-        elif app_filter == "blocked":
-            filtered_apps = [
-                app
-                for app in all_apps
-                if (app.get("supervisionSetting") or {}).get("hidden")
-            ]
+        if app_filter == "blocked":
+            filtered_apps = [app for app in all_apps if app.is_blocked]
         elif app_filter == "always_allow":
-            for app in all_apps:
-                supervision = app.get("supervisionSetting") or {}
-                if not supervision.get("hidden"):
-                    always_allow_info = supervision.get("alwaysAllowedAppInfo") or {}
-                    if (
-                        always_allow_info.get("alwaysAllowedState")
-                        == "alwaysAllowedStateEnabled"
-                    ):
-                        filtered_apps.append(app)
+            filtered_apps = [
+                app for app in all_apps if not app.is_blocked and app.is_always_allowed
+            ]
         elif app_filter == "time_limited":
-            for app in all_apps:
-                supervision = app.get("supervisionSetting") or {}
-                if not supervision.get("hidden"):
-                    usage_limit = supervision.get("usageLimit") or {}
-                    if usage_limit.get("enabled"):
-                        filtered_apps.append(app)
+            filtered_apps = [
+                app for app in all_apps if not app.is_blocked and app.has_daily_limit
+            ]
         else:
-            _LOGGER.warning(
-                "Filter string not recognised in list all apps: %s", app_filter
-            )
             filtered_apps = all_apps
 
+        if short_name:
+            return [app.short_name for app in filtered_apps]
         if nice_names:
-            nice_list = [app.get("title") for app in filtered_apps if app.get("title")]
-
-            if short_name:
-                return [get_short_app_name(title) for title in nice_list]
-            return nice_list
-
-        return [
-            app.get("packageName") for app in filtered_apps if app.get("packageName")
-        ]
+            return [app.title for app in filtered_apps]
+        return [app.package_name for app in filtered_apps]
 
     async def _async_resolve_app_names(
         self, child_id: str, apps: str | list[str]
     ) -> str | list[str]:
-        """Resolve app package names from human-readable titles safely with fallback handling.
+        """Resolve app package names from human-readable titles using the cached model."""
+        apps_data = await self.async_get_apps_and_usage(child_id)
 
-        Args:
-            child_id: User ID of the supervised child.
-            apps: A single app title string or list of title strings.
-        """
-        app_map = await self.async_get_app_map(child_id, package_to_name=False)
-        if not isinstance(app_map, dict):
-            app_map = {}
-
-        return_as_string = isinstance(apps, str)
-        if return_as_string:
+        if isinstance(apps, str):
             if not apps.strip():
                 return ""
             app_list = [apps]
         else:
             app_list = apps if isinstance(apps, list) else []
 
-        resolved_list = [app_map.get(name, name) for name in app_list]
-        if return_as_string:
+        # Use the built-in dataclass method (instant, zero extra loop overhead)
+        resolved_list = [
+            apps_data.get_package_by_title(name) or name for name in app_list
+        ]
+
+        if isinstance(apps, str):
             return resolved_list[0] if resolved_list else ""
         return resolved_list
 
-    async def _async_resolve_package_names(self, child_id: str, apps: str | list):
+    async def _async_resolve_package_names(self, child_id: str, pkgs: str | list):
         """Resolve human-readable titles from app package names safely with fallback handling.
 
         Args:
             child_id: User ID of the supervised child.
             apps: A single package name string or list of package name strings.
         """
-        app_map = await self.async_get_app_map(child_id, package_to_name=True)
-        if not isinstance(app_map, dict):
-            app_map = {}
-
-        return_as_string = isinstance(apps, str)
+        apps_data = await self.async_get_apps_and_usage(child_id)
+        return_as_string = isinstance(pkgs, str)
         if return_as_string:
-            if not apps.strip():
+            if not pkgs.strip():
                 return ""
-            app_list = [apps]
+            pkg_list = [pkgs]
         else:
-            app_list = apps if isinstance(apps, list) else []
-
-        resolved_list = [app_map.get(pkg, pkg) for pkg in app_list]
+            pkg_list = pkgs if isinstance(pkgs, list) else []
+        resolved_list = [apps_data.get_title_by_package(pkg) or pkg for pkg in pkg_list]
         if return_as_string:
             return resolved_list[0] if resolved_list else ""
         return resolved_list
@@ -511,7 +454,8 @@ class AppUsageManager(base_manager.BaseManager):
             or minutes > MAX_DAILY_MINUTES
         ):
             raise ValueError(
-                f"Invalid minutes value: {minutes}. Must be >= 0, APP_LIMIT_UNLIMITED (-2), or APP_LIMIT_REMOVE (-1) and less than 1440"
+                f"""Invalid minutes value: {minutes}. Must be >= 0, APP_LIMIT_UNLIMITED (-2),
+                or APP_LIMIT_REMOVE (-1) and less than 1440"""
             )
 
         def _restriction_builder(pkg: str) -> list[Any]:
@@ -568,6 +512,7 @@ class AppUsageManager(base_manager.BaseManager):
     async def async_allow_always_apps_in_downtime(
         self, targets: list[FamilyLinkTarget], allow: bool
     ) -> bool:
+        """Configure whether always-allowed apps can be accessed during bedtime/downtime."""
         return await self._async_set_always_allow_toggle(
             targets,
             allow,
@@ -578,6 +523,7 @@ class AppUsageManager(base_manager.BaseManager):
     async def async_allow_always_apps_in_schooltime(
         self, targets: list[FamilyLinkTarget], allow: bool
     ) -> bool:
+        """Configure whether always-allowed apps can be accessed during school time."""
         return await self._async_set_always_allow_toggle(
             targets,
             allow,
@@ -619,3 +565,66 @@ class AppUsageManager(base_manager.BaseManager):
             _action,
             post_action=None,
         )
+
+
+def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
+    """Parse the raw apps and usage API response dictionary into a
+    structured AppsAndUsage dataclass."""
+    apps_and_usage = AppsAndUsage()
+
+    apps = data.get("apps", [])
+    for app in apps:
+        package = app.get("packageName", "unknown")
+        if package == "unknown":
+            _LOGGER.debug("unknown package detected")
+        apps_and_usage.apps[package] = App(
+            package_name=package,
+            title=app.get("title", "unknown"),
+            short_name=get_short_app_name(app.get("title", "unknown")),
+            icon_url=app.get("iconUrl", "unknown"),
+            supervision_setting=app.get("supervisionSetting", None),
+            supervision_capabilities=app.get("supervisionCapabilities"),
+            no_ads=app.get("adSupportStatus", "") == "noAds",
+            device_ids=app.get("deviceIds"),
+            in_app_purchases=app.get("iapSupportStatus") == "noIap",
+        )
+    devices = data.get("deviceInfo", [])
+    for device in devices:
+        device_id = device.get("deviceId")
+        try:
+            last_activity_int = None
+            last_activity = device.get("lastActivityTimeMillis", 0)
+            if (
+                isinstance(last_activity, str) and last_activity.isdigit()
+            ) or isinstance(last_activity, (int, float)):
+                last_activity_int = int(last_activity)
+        except (TypeError, ValueError):
+            _LOGGER.debug(
+                "async_get_apps_and_usage: unable to get device last activity."
+            )
+        apps_and_usage.device_info[device_id] = DeviceInfo(
+            device_id=device_id,
+            model=device.get("displayInfo", {}).get("model", "unknown"),
+            name=device.get("displayInfo", {}).get("friendlyName", "unknown"),
+            last_activity_time_millis=last_activity_int,
+            capabilities=device.get("capabilityInfo", {}).get("capabilities", []),
+        )
+    uses = data.get("appUsageSessions", [])
+    for use in uses:
+        usage_str = use.get("usage", "")
+        try:
+            usage_seconds = float(usage_str.rstrip("s"))
+        except (ValueError, TypeError):
+            _LOGGER.debug("Invalid usage format: %s", usage_str)
+            usage_seconds = 0
+        apps_and_usage.app_usage.append(
+            AppUsage(
+                package=use.get("appId", {}).get("androidAppPackageName", "unknown"),
+                device=use.get("deviceMudId", "unknown"),
+                time_spent_seconds=usage_seconds,
+                year=use.get("date", {}).get("year", 0),
+                month=use.get("date", {}).get("month", 0),
+                day=use.get("date", {}).get("day", 0),
+            )
+        )
+    return apps_and_usage

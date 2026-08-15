@@ -14,11 +14,11 @@ import logging
 from typing import Any
 
 from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.family_link_http_client import (
-    FamilyLinkHTTPClient,
-)
 from custom_components.familylink.client.utils import (
     people_url,
+)
+from custom_components.familylink.family_link_http_client import (
+    FamilyLinkHTTPClient,
 )
 
 from .const import (
@@ -160,7 +160,7 @@ def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
         )
         # 3. get daily limits schedule
         parsed.daily_limits_schedule = _extract_daily_limits(data)
-
+        parsed.daily_limits_enabled = len(parsed.daily_limits_schedule) > 0
         # 4. get the overrides:
         parsed.overrides = _extract_overrides(data)
 
@@ -191,7 +191,7 @@ def parse_applied_limits_payload(raw_data: list) -> AppliedTimeLimitsData:
                 continue
             new_device = parse_device_time_limits(device_data)
             if new_device:
-                parsed.devices.append(new_device)
+                parsed.devices[new_device.device_id] = new_device
 
     return parsed
 

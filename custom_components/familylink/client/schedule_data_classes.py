@@ -79,7 +79,7 @@ class DeviceData:
 class AppliedTimeLimitsData:
     """The root payload for the appliedTimeLimits endpoint (from async_get_applied_time_limits)."""
 
-    devices: list[DeviceData] = field(default_factory=list)
+    devices: dict[str, DeviceData] = field(default_factory=dict)
 
 
 @dataclass
@@ -138,6 +138,7 @@ class TimeLimitData:
     # --- Top-Level Toggles & Rules (from _extract_revisions / parse_schedules) ---
     bedtime_enabled: bool = False
     school_time_enabled: bool = False
+    daily_limits_enabled: bool = False
     bedtime_rule_id: str | None = None
     schooltime_rule_id: str | None = None
     always_allow_downtime: bool | None = False

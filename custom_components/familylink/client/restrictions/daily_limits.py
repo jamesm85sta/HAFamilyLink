@@ -64,9 +64,7 @@ class DailyLimitManager(base_manager.BaseManager):
             return None
 
         # 1. Isolate the target device data
-        device = next(
-            (d for d in applied_data.devices if d.device_id == g_device_id), None
-        )
+        device = applied_data.devices[g_device_id]
         if not device or not device.daily_limits:
             return None
 

@@ -1,4 +1,4 @@
-"""Data models and data classes representing the Google Family Link ecosystem state[cite: 2]."""
+"""Data models and data classes representing the Google Family Link ecosystem state."""
 
 from __future__ import annotations
 
@@ -7,6 +7,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum, IntEnum
 from typing import Any, Protocol
+
+from custom_components.familylink.client.schedule_data_classes import (
+    DailyLimit,
+    TimeWindow,
+)
+
+# from .schedule_data_classes import DeviceData
 
 
 class HTTPClientProtocol(Protocol):
@@ -18,7 +25,12 @@ class HTTPClientProtocol(Protocol):
         url: str,
         data: Any = None,
         params: dict[str, Any] | None = None,
-    ) -> Any: ...
+    ) -> Any:
+        """A HTTP request function.
+        method: HTTP request GET,PUT,POST,DELETE
+        url: HTTP request url
+        data: HTTP request payload
+        params: HTTP request header parameters"""
 
 
 @dataclass
@@ -33,8 +45,8 @@ class FamilyLinkTarget:
 class LocationData:
     """Represents parsed location and device status data for a supervised child."""
 
-    latitude: float
-    longitude: float
+    latitude: float | None = None
+    longitude: float | None = None
     accuracy: int | None = None
     timestamp: int | None = None  # epoch milliseconds
     timestamp_iso: str | None = None
@@ -72,51 +84,36 @@ class Device:
 
     id: str
     name: str
-    status: DeviceStatus
-    device_type: str | None = None
-    last_seen: datetime | None = None
+    model: str | None = None
+    last_activity_time_millis: int | None = None
+    capabilities: list[str] = field(default_factory=list)
+    ###################
+    is_locked: bool = False
+    is_bonus_active: bool = False
+    bonus_seconds: int = 0
+    used_msec: int = 0
+    # Store all found limits and windows across the whole payload
+    daily_limits: list[DailyLimit] = field(default_factory=list)
+    ###############
+    location: Location | None = None
+    last_seen: str | None = None
     battery_level: int | None = None
-    location: dict[str, Any] | None = None
-    time_data: DeviceTimeData | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Device:
         """Create Device from dictionary data."""
-        status = DeviceStatus.UNKNOWN
-        if "locked" in data:
-            status = DeviceStatus.LOCKED if data["locked"] else DeviceStatus.UNLOCKED
-        elif "status" in data:
-            try:
-                status = DeviceStatus(data["status"])
-            except ValueError:
-                status = DeviceStatus.UNKNOWN
-
         return cls(
             id=data["id"],
             name=data.get("name", f"Device {data['id']}"),
-            status=status,
-            device_type=data.get("type"),
             last_seen=data.get("last_seen"),
             battery_level=data.get("battery_level"),
             location=data.get("location"),
         )
 
 
-###############REMOVE
-@dataclass
-class ScreenTime:
-    """Representation of daily screen time usage."""
-
-    date: date
-    total_seconds: int
-    formatted_time: str
-    app_breakdown: dict[str, int] = field(default_factory=dict)
-
-
-########################################
-
-
 class ApprovalStatus(IntEnum):
+    """Status enumeration for app purchase and download approval requests."""
+
     PENDING = 2
     APPROVED = 3
     DENIED = 4
@@ -197,12 +194,16 @@ class FamilyNotification:
 
 @dataclass
 class DailyUsage:
+    """Representation of daily aggregate screen time and per-app usage breakdown."""
+
     total_seconds: float = 0.0
     app_breakdown: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
 class ScreenTimeReport:
+    """Representation of an aggregated screen time report over a specified date range."""
+
     start_date: date
     end_date: date
     total_seconds: float = 0.0
@@ -221,6 +222,7 @@ class TimeLimits:
     school_time_enabled_today: bool = False
     school_time_schedule: dict[str, Any] | None = None
     daily_limit_enabled: bool = False
+    daily_limit_enabled_today: bool = False  # TODO:not wired in???
 
 
 @dataclass
@@ -232,33 +234,149 @@ class Location:
     place_name: str | None = None
     source_device_id: str | None = None
     source_device_name: str | None = None
+    timestamp: str | None = None
 
 
 @dataclass
 class Child:
     """Representation of a supervised child account."""
 
-    id: str
-    name: str
-    devices: list[Device] = field(default_factory=list)
-    screen_time: ScreenTime | None = None
-    time_limits: TimeLimits | None = None
+    id: str | None = None
+    name: str | None = None
+    role: str | None = None
+    email: str | None = None
+    first_name: str | None = None
+    family_name: str | None = None
+    gender: str | None = None
+    profile_image_url: str | None = None
+    birthday: date | None = None
+    ################################
+    bedtime_enabled: bool = False
+    school_time_enabled: bool = False
+    bedtime_rule_id: str | None = None
+    schooltime_rule_id: str | None = None
+    always_allow_downtime: bool | None = False
+    always_allow_schooltime: bool | None = False
+
+    bedtime_today: TimeWindow | None = None
+    schooltime_today: list[TimeWindow] = field(default_factory=list)
+    daily_limits_enabled: bool = False
+    daily_limit_today: DailyLimit | None = None
+    daily_limits_schedule: list[DailyLimit] = field(default_factory=list)
+
+    bedtime_windows: list[TimeWindow] = field(default_factory=list)
+    school_time_windows: list[TimeWindow] = field(default_factory=list)
+    ###########################
+    screen_time: ScreenTimeReport | None = None
+    devices: dict[str, Device] = field(default_factory=dict)
     location: Location | None = None
+    ####################################
     focus_mode_active: bool = False
 
 
 @dataclass
-class Parent:
+class Adult:
     """Representation of a family manager or parent."""
 
-    id: str
-    name: str
+    id: str | None = None
+    role: str | None = None
+    name: str | None = None
     email: str | None = None
+    first_name: str | None = None
+    family_name: str | None = None
+    gender: str | None = None
+    profile_image_url: str | None = None
+
+
+@dataclass
+class Family:
+    """Representation of the entire Family Link ecosystem state."""
+
+    adults: dict[str, Adult] = field(default_factory=dict)
+    children: dict[str, Child] = field(default_factory=dict)
 
 
 @dataclass
 class FamilyStatus:
-    """Representation of the entire Family Link ecosystem state."""
+    family: Family | None = None
+    notifications: list[FamilyNotification] = field(default_factory=list)
 
-    parents: list[Parent] = field(default_factory=list)
-    children: list[Child] = field(default_factory=list)
+
+@dataclass
+class AppsAndUsage:
+    """Individual usage session record for an app on a specific device and date."""
+
+    apps: dict[str, App] = field(default_factory=dict)
+    device_info: dict[str, DeviceInfo] = field(default_factory=dict)
+    app_usage: list[AppUsage] = field(default_factory=list)
+
+    @property
+    def _title_to_package_map(self) -> dict[str, str]:
+        """Internal property providing a lowercase app title to package name mapping."""
+        return {app.title.lower(): pkg for pkg, app in self.apps.items() if app.title}
+
+    def get_package_by_title(self, title: str) -> str | None:
+        """Find a package name instantly via O(1) dictionary lookup."""
+        return self._title_to_package_map.get(title.lower())
+
+    def get_title_by_package(self, package_name: str) -> str | None:
+        """Find an app title by its package name."""
+        app = self.apps.get(package_name)
+        return app.title if app else None
+
+
+@dataclass
+class App:
+    """Representation of an installed application and its supervision configuration."""
+
+    package_name: str | None = None
+    title: str | None = None
+    short_name: str | None = None
+    icon_url: str | None = None
+    supervision_setting: dict[str, Any] = field(default_factory=dict)
+    supervision_capabilities: list[str] = field(default_factory=list)
+    no_ads: str | None = None
+    device_ids: list[str] | None = None
+    in_app_purchases: bool | None = None
+
+    @property
+    def is_blocked(self) -> bool:
+        """Return True if the app is blocked/hidden."""
+        return self.supervision_setting.get("hidden", False)
+
+    @property
+    def is_always_allowed(self) -> bool:
+        """Return True if the app is configured to always allow."""
+        always_allow_info = self.supervision_setting.get("alwaysAllowedAppInfo") or {}
+        return (
+            always_allow_info.get("alwaysAllowedState") == "alwaysAllowedStateEnabled"
+        )
+
+    @property
+    def has_daily_limit(self) -> bool:
+        """Return True if a daily time limit is enabled for this app."""
+        usage_limit = self.supervision_setting.get("usageLimit") or {}
+        return usage_limit.get("enabled", False)
+
+
+@dataclass
+class AppUsage:
+    """Representation of daily app usage metrics for a specific package and device."""
+
+    package: str | None = None
+    device: str | None = None
+    time_spent_seconds: int | None = None
+    year: int | None = None
+    month: int | None = None
+    day: int | None = None
+
+
+@dataclass
+class DeviceInfo:
+    """Representation of device metadata, last activity time, and hardware capabilities."""
+
+    device_id: str | None = None
+    model: str | None = None
+    name: str | None = None
+    last_activity_time_millis: int | None = None
+    capabilities: list[str] = field(default_factory=list)
