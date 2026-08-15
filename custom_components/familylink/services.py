@@ -887,6 +887,7 @@ async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")
 
     coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+
     from .helpers import extract_ids_from_device
 
     target = extract_ids_from_device(call.hass, device_id, False)

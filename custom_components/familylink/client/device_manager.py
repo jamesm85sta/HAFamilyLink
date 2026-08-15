@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from custom_components.familylink.client.models import FamilyLinkTarget
 
 from homeassistant.util import dt as dt_util
 
@@ -46,7 +47,7 @@ class DeviceManager(base_manager.BaseManager):
         return getattr(device, "is_locked", False)
 
     async def async_toggle_device_lock(
-        self, device_ids: str | list[str], lock: bool
+        self, device_ids: list[FamilyLinkTarget], lock: bool
     ) -> bool:
         """Control a Family Link device (lock/unlock).
 
@@ -80,7 +81,7 @@ class DeviceManager(base_manager.BaseManager):
             _action,
         )
 
-    async def async_ring_device(self, device_ids: str | list[str]) -> bool:
+    async def async_ring_device(self, device_ids: list[FamilyLinkTarget]) -> bool:
         """Ring a Family Link device (make it sound to help locate it).
 
         Args:

@@ -68,13 +68,14 @@ class FamilyManager:
 def _parse_child(member):
     child = Child()
     child.id = member.get("userId")
-    child.name = member.get("displayName")
     child.role = member.get("role")
-    child.email = member.get("email")
-    child.first_name = member.get("givenName")
-    child.family_name = member.get("familyName")
-    child.gender = member.get("standardGender")
-    birthday_dict = member.get("birthday", {})
+    profile = member.get("profile", {})
+    child.name = profile.get("displayName")
+    child.email = profile.get("email")
+    child.first_name = profile.get("givenName")
+    child.family_name = profile.get("familyName")
+    child.gender = profile.get("standardGender")
+    birthday_dict = profile.get("birthday", {})
     try:
         child.birthday = date(
             year=birthday_dict.get("year"),
@@ -83,7 +84,7 @@ def _parse_child(member):
         )
     except (TypeError, ValueError):
         _LOGGER.debug("Couldn't parse birthday.")
-    child.profile_image_url = member.get("profileImageUrl")
+    child.profile_image_url = profile.get("profileImageUrl")
     return child
 
 
@@ -91,10 +92,11 @@ def _parse_adult(member):
     adult = Adult()
     adult.id = member.get("userId")
     adult.role = member.get("role")
-    adult.name = member.get("displayName")
-    adult.email = member.get("email")
-    adult.first_name = member.get("givenName")
-    adult.family_name = member.get("familyName")
-    adult.gender = member.get("standardGender")
-    adult.profile_image_url = member.get("profileImageUrl")
+    profile = member.get("profile", {})
+    adult.name = profile.get("displayName")
+    adult.email = profile.get("email")
+    adult.first_name = profile.get("givenName")
+    adult.family_name = profile.get("familyName")
+    adult.gender = profile.get("standardGender")
+    adult.profile_image_url = profile.get("profileImageUrl")
     return adult

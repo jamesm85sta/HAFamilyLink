@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-from familylink.client.models import Device
 
+from .client.models import Device, FamilyLinkTarget
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -24,7 +24,6 @@ from .const import (
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
-from .client.models import DeviceStatus, FamilyLinkTarget
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -75,9 +74,7 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
     ) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = device.get(
-            "name", f"{child_name} Device {self._device_id} Locked"
-        )
+        self._attr_name = device.name or f"{child_name} Device {self._device_id} Locked"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_lock"
 
     @property
@@ -90,17 +87,10 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
         if pending is not None:
             return pending
 
-        if self.coordinator.data and hasattr(self.coordinator.data, "children"):
-            child = self.coordinator.data.children.get(self._child_id)
-            if child and hasattr(child, "devices"):
-                device = child.devices.get(device_id)
-                if device:
-                    status = (
-                        device.get("status")
-                        if isinstance(device, dict)
-                        else getattr(device, "status", None)
-                    )
-                    return status == DeviceStatus.LOCKED
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            if child and device_id in child.devices:
+                return child.devices[device_id].is_locked
         return False
 
     @property
@@ -114,8 +104,9 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
         id = self._device_id
         self.coordinator.set_pending_device_state(id, DEVICE_LOCK_ACTION, state)
         self.async_write_ha_state()
+        target = FamilyLinkTarget(self._child_id, self._device_id)
         success = await self.coordinator.client.devices.async_toggle_device_lock(
-            self._device_id, state
+            [target], state
         )
         if not success:
             _LOGGER.error("Failed to unlock device %s", self._device_name)

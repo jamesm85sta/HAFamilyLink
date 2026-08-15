@@ -253,19 +253,15 @@ class Child:
     ################################
     bedtime_enabled: bool = False
     school_time_enabled: bool = False
-    bedtime_rule_id: str | None = None
-    schooltime_rule_id: str | None = None
     always_allow_downtime: bool | None = False
     always_allow_schooltime: bool | None = False
 
     bedtime_today: TimeWindow | None = None
-    schooltime_today: list[TimeWindow] = field(default_factory=list)
+    schooltime_today: list[TimeWindow] | None = field(default_factory=list)
     daily_limits_enabled: bool = False
     daily_limit_today: DailyLimit | None = None
     daily_limits_schedule: list[DailyLimit] = field(default_factory=list)
 
-    bedtime_windows: list[TimeWindow] = field(default_factory=list)
-    school_time_windows: list[TimeWindow] = field(default_factory=list)
     ###########################
     screen_time: ScreenTimeReport | None = None
     devices: dict[str, Device] = field(default_factory=dict)

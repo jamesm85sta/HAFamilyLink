@@ -25,6 +25,28 @@ from .time_data_parser import TimeDataParser
 
 _LOGGER = logging.getLogger(__name__)
 
+import json
+from dataclasses import asdict
+from datetime import date, datetime
+from enum import Enum
+
+
+def sanitize_for_json(obj):
+    """Recursively converts dates and enums to strings for JSON serialization (including dict keys)."""
+    if isinstance(obj, dict):
+        # Convert the key to a string if it's a date or enum, and recursively sanitize the value
+        return {
+            str(k) if isinstance(k, (date, datetime, Enum)) else k: sanitize_for_json(v)
+            for k, v in obj.items()
+        }
+    elif isinstance(obj, list):
+        return [sanitize_for_json(v) for v in obj]
+    elif isinstance(obj, (date, datetime)):
+        return obj.isoformat()
+    elif isinstance(obj, Enum):
+        return obj.value
+    return obj
+
 
 class FamilyLinkClient:
     """Facade class for interacting with Google Family Link API."""
@@ -116,11 +138,10 @@ class FamilyLinkClient:
             )
             child.always_allow_schooltime = time_data.always_allow_schooltime
 
-            child.daily_limits_enabeled = time_data.daily_limits_enabled
+            child.daily_limits_enabled = time_data.daily_limits_enabled
             child.daily_limits_schedule = (
                 await self.daily_limits.async_get_daily_limits_schedule(child_id)
             )
-            location = LocationData()
             if self.locations_enabled:
                 location = await self.devices.async_get_location(child.id)
                 child.location = Location(
@@ -133,9 +154,7 @@ class FamilyLinkClient:
             child.screen_time = await self.apps.async_get_daily_screen_time(child_id)
 
             device_app_data = await self.apps.async_get_apps_and_usage(child_id)
-            device_data = None
-            if device_app_data:
-                device_data = device_app_data.device_info
+            device_data = device_app_data.device_info
 
             applied_times = await self.time_data.get_applied_limits(child_id)
             for device_id, device_info in device_data.items():
@@ -144,8 +163,12 @@ class FamilyLinkClient:
                     name=device_info.name,
                     model=device_info.model,
                     capabilities=device_info.capabilities,
+                    last_activity_time_millis=device_info.last_activity_time_millis,
                 )
-                if child.location.source_device_id == device_id:
+                if (
+                    self.locations_enabled
+                    and child.location.source_device_id == device_id
+                ):
                     child.devices[device_id].battery_level = location.battery_level
                     child.devices[device_id].last_seen = location.timestamp_iso
 
@@ -165,5 +188,17 @@ class FamilyLinkClient:
                 )
 
         family_stat.notifications = await self.notifications.async_get_notifications()
+
+        # --- DEBUG DUMP START ---
+        try:
+            dump_path = "family_status_dump.json"
+            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
+            clean_dict = sanitize_for_json(asdict(family_stat))
+            with open(dump_path, "w", encoding="utf-8") as f:
+                json.dump(clean_dict, f, indent=2)
+            _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
+        except Exception as e:
+            _LOGGER.error("Failed to dump FamilyStatus: %s", e)
+        # --- DEBUG DUMP END ---
 
         return family_stat

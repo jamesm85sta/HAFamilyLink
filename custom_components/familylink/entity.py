@@ -5,7 +5,7 @@ from typing import Any
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from familylink.client.models import Device
+from .client.models import Device
 
 from .const import DOMAIN
 from .coordinator import FamilyLinkDataUpdateCoordinator
@@ -80,8 +80,8 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
             identifiers={(DOMAIN, f"{self._child_id}_{self._device_id}")},
             name=self._device_name,
             manufacturer="Google",
-            model=self._device.get("model", "Family Link Device"),
-            sw_version=self._device.get("version"),
+            model=self._device.model or "Family Link Device",
+            sw_version="1.0",
         )
 
         # Safely look up the parent device's internal HA registry ID
