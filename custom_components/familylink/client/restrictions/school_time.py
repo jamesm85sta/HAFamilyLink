@@ -6,6 +6,12 @@ restrictions, managing complex schedules with breaks, and applying
 temporary 'today only' overrides.
 """
 
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_SCHOOL_TIME_MODE,
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
+    requires_capabilities,
+)
+
 import asyncio
 import json
 import logging
@@ -78,6 +84,7 @@ class SchoolTimeManager(base_manager.BaseManager):
 
         return current_school_times if current_school_times else None
 
+    @requires_capabilities(CAPABILITY_SCHOOL_TIME_MODE)
     async def async_toggle_school_time_weekly_schedule(
         self, targets: list[FamilyLinkTarget], enable: bool, apply_today: bool = True
     ) -> bool:
@@ -134,8 +141,10 @@ class SchoolTimeManager(base_manager.BaseManager):
             "Successfully enabled school_time for devices: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=CAPABILITY_SCHOOL_TIME_MODE,
         )
 
+    @requires_capabilities(CAPABILITY_SCHOOL_TIME_MODE)
     async def async_update_school_time_schedule(
         self,
         targets: list[FamilyLinkTarget],
@@ -298,6 +307,7 @@ class SchoolTimeManager(base_manager.BaseManager):
             "Successfully set new school times for: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=CAPABILITY_SCHOOL_TIME_MODE,
         )
 
         if apply_today:
@@ -308,6 +318,7 @@ class SchoolTimeManager(base_manager.BaseManager):
 
         return success
 
+    @requires_capabilities(CAPABILITY_SCHOOL_TIME_MODE, CAPABILITY_TODAY_ONLY_OVERRIDES)
     async def async_update_school_time_override(
         self,
         targets: list[FamilyLinkTarget],
@@ -391,6 +402,10 @@ class SchoolTimeManager(base_manager.BaseManager):
             "Successfully applied school time override for today: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=[
+                CAPABILITY_SCHOOL_TIME_MODE,
+                CAPABILITY_TODAY_ONLY_OVERRIDES,
+            ],
         )
 
     async def _async_delete_override(self, account_id: str, override_id: str) -> None:

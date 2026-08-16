@@ -13,6 +13,11 @@ from zoneinfo import ZoneInfo
 from custom_components.familylink.client import (
     base_manager,
 )
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_BEDTIME,
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
+    requires_capabilities,
+)
 from custom_components.familylink.client.const import (
     DEFAULT_BEDTIME_END,
     DEFAULT_BEDTIME_START,
@@ -77,6 +82,7 @@ class BedtimeManager(base_manager.BaseManager):
 
         return current_bedtimes[0] if current_bedtimes else None
 
+    @requires_capabilities(CAPABILITY_BEDTIME)
     async def async_toggle_bedtime_weekly_schedule(
         self, targets: list[FamilyLinkTarget], enable: bool, apply_today: bool = True
     ) -> bool:
@@ -136,8 +142,10 @@ class BedtimeManager(base_manager.BaseManager):
             "Successfully enabled/disabled the weekly bedtime schedule: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=CAPABILITY_BEDTIME,
         )
 
+    @requires_capabilities(CAPABILITY_BEDTIME)
     async def async_update_bedtime_schedule(
         self,
         targets: list[FamilyLinkTarget],
@@ -222,6 +230,7 @@ class BedtimeManager(base_manager.BaseManager):
             "Successfully set new bedtime limit for: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=CAPABILITY_BEDTIME,
         )
 
         now_local = datetime.now(ZoneInfo(self.timezone))
@@ -232,6 +241,7 @@ class BedtimeManager(base_manager.BaseManager):
             )
         return success
 
+    @requires_capabilities(CAPABILITY_BEDTIME, CAPABILITY_TODAY_ONLY_OVERRIDES)
     async def async_update_bedtime_override(
         self,
         targets: list[FamilyLinkTarget],
@@ -320,6 +330,8 @@ class BedtimeManager(base_manager.BaseManager):
             "Successfully applied bedtime override for today: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=[CAPABILITY_BEDTIME, CAPABILITY_TODAY_ONLY_OVERRIDES],
+            match_any=False,
         )
 
     async def get_uuid_for_day(self, account_id: str, target_day: int) -> str | None:

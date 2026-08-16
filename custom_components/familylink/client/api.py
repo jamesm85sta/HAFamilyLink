@@ -13,6 +13,7 @@ from custom_components.familylink.client.app_manager import (
     AppUsageManager,
 )
 from custom_components.familylink.client.device_manager import DeviceManager
+from custom_components.familylink.client.exceptions import NoSupervisedChildrenError
 from custom_components.familylink.client.family_manager import FamilyManager
 from custom_components.familylink.client.models import (
     Device,
@@ -122,6 +123,11 @@ class FamilyLinkClient:
     async def async_get_family_state(self) -> FamilyStatus:
         family_stat = FamilyStatus()
         family_stat.family = await self.family.async_get_family_members()
+
+        if not family_stat.family or not family_stat.family.children:
+            raise NoSupervisedChildrenError(
+                "No supervised child accounts were found attached to this Google Family account."
+            )
 
         for child_id, child in family_stat.family.children.items():
             time_data = await self.time_data.get_schedule(child_id)

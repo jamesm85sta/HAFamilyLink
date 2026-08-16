@@ -31,6 +31,7 @@ from .const import (
     LOCK_NODE_DEVICE_ID_IDX,
     OVERRIDE_TYPE_BONUSTIME,
     OVERRIDE_TYPE_DAILYLIMIT,
+    OVERRIDE_TYPE_LOCKLATER,
     OVERRIDE_TYPE_LOCK,
     OVERRIDE_TYPE_SCHEDULE,
     PAYLOAD_IDX_BONUS_TIME,
@@ -399,6 +400,23 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
             # Type 10: [['1800']]
             try:
                 event.duration = int(payload[0][0])
+            except (ValueError, TypeError, IndexError):
+                pass
+        elif (
+            override_type == OVERRIDE_TYPE_BONUSTIME
+            and len(payload) >= 1
+            and isinstance(payload[0], list)
+        ):
+            # Type 10 (Android): [['1800', 0]] - seconds
+            try:
+                event.duration = int(payload[0][0])
+            except (ValueError, TypeError, IndexError):
+                pass
+
+        elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
+            # Type 6 (ChromeOS): ["1800000"] - milliseconds
+            try:
+                event.duration = int(payload[0]) // 1000
             except (ValueError, TypeError, IndexError):
                 pass
         if event not in overrides:

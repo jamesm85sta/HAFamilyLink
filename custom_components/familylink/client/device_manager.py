@@ -21,6 +21,11 @@ from custom_components.familylink.client.const import (
 )
 from custom_components.familylink.client.models import LocationData
 from custom_components.familylink.client.utils import people_url
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_RING,
+    CAPABILITY_ON_DEMAND_LOCK_DEVICE,
+    requires_capabilities,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,14 +43,13 @@ class DeviceManager(base_manager.BaseManager):
         if not applied_data or not applied_data.devices:
             return None
 
-        device = next(
-            (d for d in applied_data.devices if d.device_id == g_device_id), None
-        )
+        device = applied_data.devices.get(g_device_id)
         if not device:
             return None
 
-        return getattr(device, "is_locked", False)
+        return device.is_locked
 
+    @requires_capabilities(CAPABILITY_ON_DEMAND_LOCK_DEVICE)
     async def async_toggle_device_lock(
         self, device_ids: list[FamilyLinkTarget], lock: bool
     ) -> bool:
@@ -79,8 +83,10 @@ class DeviceManager(base_manager.BaseManager):
             device_ids,
             f"Successfully {action}ed devices: %s",
             _action,
+            required_capabilities=CAPABILITY_ON_DEMAND_LOCK_DEVICE,
         )
 
+    @requires_capabilities(CAPABILITY_RING)
     async def async_ring_device(self, device_ids: list[FamilyLinkTarget]) -> bool:
         """Ring a Family Link device (make it sound to help locate it).
 
@@ -107,6 +113,7 @@ class DeviceManager(base_manager.BaseManager):
             device_ids,
             "Successfully rang devices: %s",
             _action,
+            required_capabilities=CAPABILITY_RING,
         )
 
     async def async_get_location(

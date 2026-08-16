@@ -1,25 +1,21 @@
+import logging
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from custom_components.familylink.client.api_cache import APICache
+from custom_components.familylink.client.const import (
+    APP_DATA_CACHE_TTL,
+    SCREEN_TIME_QUERY_BUFFER_DAYS,
+)
 from custom_components.familylink.client.models import (
+    App,
     AppsAndUsage,
+    AppUsage,
     DailyUsage,
+    DeviceInfo,
     HTTPClientProtocol,
     ScreenTimeReport,
 )
-from datetime import date, datetime, timedelta
-
-from zoneinfo import ZoneInfo
-
-from custom_components.familylink.client.const import (
-    SCREEN_TIME_QUERY_BUFFER_DAYS,
-    APP_DATA_CACHE_TTL,
-)
-from custom_components.familylink.client.api_cache import APICache
-
-from custom_components.familylink.client.models import (
-    App,
-    AppUsage,
-    DeviceInfo,
-)
-import logging
 
 from .utils import get_short_app_name, people_url
 
@@ -85,13 +81,13 @@ class AppUsageData:
         data = await self._app_data_cache.get(url)
         return data
 
-    async def async_get_device_capabilties(self, child_id, device_id) -> list[str]:
+    async def async_get_device_capabilities(self, child_id, device_id) -> list[str]:
         data = await self.async_get_apps_and_usage(child_id)
         device_data = data.device_info.get(device_id, None)
         if not device_data:
             _LOGGER.error("device capabilities not found.")
             return []
-        return device_data.capabilitiesor []
+        return device_data.capabilities or []
 
     async def async_get_account_capabilties(self, child_id) -> list[str]:
         data = await self.async_get_apps_and_usage(child_id)

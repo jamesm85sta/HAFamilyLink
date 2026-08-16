@@ -10,16 +10,15 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from custom_components.familylink.client import family_manager
-from custom_components.familylink.client.models import FamilyLinkTarget
-from custom_components.familylink.client.time_data_parser import TimeDataParser
 from custom_components.familylink.client.app_data import AppUsageData
-
-from .models import HTTPClientProtocol
-
 from custom_components.familylink.client.exceptions import (
     CapabilityUnsupportedError,
     NoCapableDevicesError,
 )
+from custom_components.familylink.client.models import FamilyLinkTarget
+from custom_components.familylink.client.time_data_parser import TimeDataParser
+
+from .models import HTTPClientProtocol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +111,8 @@ class BaseManager:
             if not req_caps:
                 capable = True
             elif match_any:
+                capable = len(set(capabilities).intersection(req_caps)) > 0
+            else:
                 capable = set(req_caps).issubset(capabilities)
             if not capable:
                 _LOGGER.warning(
@@ -174,7 +175,7 @@ class BaseManager:
         for i, target in enumerate(targets):
             device_id = target.device_id
             account_id = target.account_id
-            capabilities = await self.app_data.async_get_device_capabilties(
+            capabilities = await self.app_data.async_get_device_capabilities(
                 account_id, device_id
             )
             if not req_caps:

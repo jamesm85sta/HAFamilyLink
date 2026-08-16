@@ -16,10 +16,17 @@ from zoneinfo import ZoneInfo
 from custom_components.familylink.client import (
     base_manager,
 )
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
+    CAPABILITY_UNLOCK_FOR,
+    requires_capabilities,
+)
 from custom_components.familylink.client.const import (
     MAX_DAILY_MINUTES,
     OVERRIDE_TYPE_BONUSTIME,
     OVERRIDE_TYPE_DAILYLIMIT,
+    OVERRIDE_TYPE_LOCKLATER,
     STATE_OFF,
     STATE_ON,
 )
@@ -83,6 +90,7 @@ class DailyLimitManager(base_manager.BaseManager):
 
         return limit_list[0] if limit_list else None
 
+    @requires_capabilities(CAPABILITY_TODAY_ONLY_OVERRIDES)
     async def async_set_today_daily_limit_override(
         self,
         targets: list[FamilyLinkTarget],
@@ -140,6 +148,7 @@ class DailyLimitManager(base_manager.BaseManager):
             "Successfully applied daily limit for today: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=CAPABILITY_TODAY_ONLY_OVERRIDES,
         )
 
     async def async_update_daily_limits_schedule(
@@ -219,17 +228,35 @@ class DailyLimitManager(base_manager.BaseManager):
             raise ValueError(f"invalid minutes supplied: {total_bonus_minutes}")
 
         bonus_seconds = total_bonus_minutes * 60
-        # fmt: off
-        payload = json.dumps(
-            [None,account_id,
-             [[None,None,OVERRIDE_TYPE_BONUSTIME,g_device_id,
-               None,None,None,None,None,None,None,None,
-              [[str(bonus_seconds), 0]],]],[1],]
+        capabilities = await self.app_data.async_get_device_capabilities(
+            child_id=account_id, device_id=g_device_id
         )
-        # fmt: on
+        if CAPABILITY_UNLOCK_FOR in capabilities:
+            # fmt: off
+            payload = json.dumps(
+                [None,account_id,
+                [[None,None,OVERRIDE_TYPE_BONUSTIME,g_device_id,
+                None,None,None,None,None,None,None,None,
+                [[str(bonus_seconds), 0]],]],[1],]
+            )
+            # fmt: on
+        else:
+            # fmt: off
+            payload = json.dumps(
+                [None,account_id,
+                 [[None,None,OVERRIDE_TYPE_LOCKLATER,g_device_id,
+                   None,None,None,None,None,None,
+                   [str(bonus_seconds*1000)]]],[1]]
+            )
+            # fmt: on
         url = people_url(account_id, "timeLimitOverrides:batchCreate")
         await self.http_client.async_request("POST", url, data=payload)
 
+    @requires_capabilities(
+        CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+        CAPABILITY_UNLOCK_FOR,
+        match_any=True,
+    )
     async def async_set_time_bonus(
         self, targets: list[FamilyLinkTarget], total_bonus_minutes: int = 30
     ) -> bool:
@@ -251,8 +278,9 @@ class DailyLimitManager(base_manager.BaseManager):
             # Grab existing data
             old_override_id = None
             bonus_data = await self.async_get_active_bonus(account_id, g_device_id)
-            if bonus_data and bonus_data.get("is_active"):
-                old_override_id = bonus_data.get("override_id")
+            old_override_id = None
+            if bonus_data and bonus_data.is_active:
+                old_override_id = bonus_data.override_id
             await self._async_execute_bonus_set(
                 account_id, g_device_id, total_bonus_minutes
             )
@@ -263,8 +291,18 @@ class DailyLimitManager(base_manager.BaseManager):
             "Successfully applied bonus time to: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=[
+                CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+                CAPABILITY_UNLOCK_FOR,
+            ],
+            match_any=True,
         )
 
+    @requires_capabilities(
+        CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+        CAPABILITY_UNLOCK_FOR,
+        match_any=True,
+    )
     async def async_adjust_time_bonus(
         self,
         targets: list[FamilyLinkTarget],
@@ -287,9 +325,10 @@ class DailyLimitManager(base_manager.BaseManager):
             bonus_data = await self.async_get_active_bonus(account_id, g_device_id)
             current_bonus_mins = 0
             old_override_id = None
-            if bonus_data and bonus_data.get("is_active"):
-                old_override_id = bonus_data.get("override_id")
-                current_bonus_mins = bonus_data.get("remaining_time", [0, 0])[0]
+            if bonus_data and bonus_data.is_active:
+                old_override_id = bonus_data.override_id
+                if bonus_data.remaining_time:
+                    current_bonus_mins = bonus_data.remaining_time[0]
 
             new_total_minutes = current_bonus_mins + additional_minutes
             new_total_minutes = max(
@@ -305,8 +344,18 @@ class DailyLimitManager(base_manager.BaseManager):
             "Successfully applied new bonus: %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=[
+                CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+                CAPABILITY_UNLOCK_FOR,
+            ],
+            match_any=True,
         )
 
+    @requires_capabilities(
+        CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+        CAPABILITY_UNLOCK_FOR,
+        match_any=True,
+    )
     async def async_cancel_time_bonus(self, targets: list[FamilyLinkTarget]) -> bool:
         """Cancel and revoke any active bonus time for the specified devices.
 
@@ -318,24 +367,27 @@ class DailyLimitManager(base_manager.BaseManager):
         """
 
         async def _action(account_id: str, g_device_id: str):
-            override_id = await self._async_get_override_id(
-                account_id, g_device_id, OVERRIDE_TYPE_BONUSTIME
-            )
-            if not override_id:
+            bonus_data = await self.async_get_active_bonus(account_id, g_device_id)
+            if not bonus_data or not bonus_data.override_id:
                 _LOGGER.debug(
                     "No active bonus override found for device %s", g_device_id
                 )
-                return True
+                return
 
             # Use POST with $httpMethod=DELETE query parameter (Google API convention)
             # TODO: can this be handelled by params? need to test
-            await self._async_delete_override(account_id, override_id)
+            await self._async_delete_override(account_id, bonus_data.override_id)
 
         return await self._async_process_devices(
             targets,
             "Successfully cancelled time bonus for %s",
             _action,
             self.time_data.clear_cache,
+            required_capabilities=[
+                CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+                CAPABILITY_UNLOCK_FOR,
+            ],
+            match_any=True,
         )
 
     async def _async_delete_override(self, account_id: str, override_id: str) -> None:
@@ -385,14 +437,14 @@ class DailyLimitManager(base_manager.BaseManager):
         time_data = await self.time_data.get_schedule(account_id)
         if not time_data or not time_data.overrides:
             return None
-
+        BONUS_TYPES = (OVERRIDE_TYPE_BONUSTIME, OVERRIDE_TYPE_LOCKLATER)
         # 1. Hunt for the most recent Type 10 (Bonus Time) override for this device
         most_recent = None
         highest_epoch = -1
 
         for override in time_data.overrides:
             if (
-                override.override_type == OVERRIDE_TYPE_BONUSTIME
+                override.override_type in BONUS_TYPES
                 and override.device_id == device_id
                 and override.applied_epoch_ms > highest_epoch
             ):
