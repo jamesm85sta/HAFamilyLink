@@ -12,8 +12,14 @@ from typing import Any
 from custom_components.familylink.client import family_manager
 from custom_components.familylink.client.models import FamilyLinkTarget
 from custom_components.familylink.client.time_data_parser import TimeDataParser
+from custom_components.familylink.client.app_data import AppUsageData
 
 from .models import HTTPClientProtocol
+
+from custom_components.familylink.client.exceptions import (
+    CapabilityUnsupportedError,
+    NoCapableDevicesError,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,6 +57,7 @@ class BaseManager:
     def __init__(
         self,
         http_client: HTTPClientProtocol,
+        app_data: AppUsageData,
         time_parser: TimeDataParser,
         family_mng: family_manager.FamilyManager,
         timezone: str = "UTC",
@@ -61,6 +68,7 @@ class BaseManager:
             family_mng: HTTP client for family management endpoints.
         """
         self.http_client = http_client
+        self.app_data = app_data
         self.time_data = time_parser
         self.family_manager = family_mng
         self.timezone = timezone
@@ -71,6 +79,8 @@ class BaseManager:
         success_msg: str,
         action_func: Callable[[str], Coroutine[Any, Any, None]],
         post_action: Callable[[str], Any] | None = None,
+        required_capabilities: str | list[str] | None = None,
+        match_any: bool = False,
     ) -> bool:
         """Private wrapper to handle account iteration, error handling,
         cache clearing, and throttling.
@@ -86,10 +96,34 @@ class BaseManager:
         Returns:
             True if all actions completed.
         """
+        req_caps = (
+            [required_capabilities]
+            if isinstance(required_capabilities, str)
+            else (required_capabilities or [])
+        )
+
+        succeeded: list[str] = []
+        unsupported: list[str] = []
 
         for i, target in enumerate(targets):
+            capabilities = await self.app_data.async_get_account_capabilties(
+                target.account_id
+            )
+            if not req_caps:
+                capable = True
+            elif match_any:
+                capable = set(req_caps).issubset(capabilities)
+            if not capable:
+                _LOGGER.warning(
+                    "Skipping account %s: No devices support capabilities %s",
+                    target.account_id,
+                    req_caps,
+                )
+                unsupported.append(target.account_id)
+                continue
             try:
                 await action_func(target.account_id)
+                succeeded.append(target.account_id)
             finally:
                 if post_action:
                     if inspect.iscoroutinefunction(post_action):
@@ -99,8 +133,12 @@ class BaseManager:
 
             if i != len(targets) - 1:
                 await asyncio.sleep(0.1)
-        _LOGGER.info(success_msg, targets)
-        return True
+
+        if targets and not succeeded and unsupported:
+            raise NoCapableDevicesError(unsupported, req_caps)
+        if succeeded:
+            _LOGGER.info(success_msg, succeeded)
+        return bool(succeeded)
 
     async def _async_process_devices(
         self,
@@ -108,6 +146,8 @@ class BaseManager:
         success_msg: str,
         action_func: Callable[[str, str], Coroutine[Any, Any, None]],
         post_action: Callable[[str], Any] | None = None,
+        required_capabilities: str | list[str] | None = None,
+        match_any: bool = False,
     ) -> bool:
         """Private wrapper to handle device iteration, error handling, cache
         clearing, and throttling.
@@ -123,20 +163,63 @@ class BaseManager:
         Returns:
             True if all actions completed.
         """
+        req_caps = (
+            [required_capabilities]
+            if isinstance(required_capabilities, str)
+            else (required_capabilities or [])
+        )
+
+        succeeded: list[str] = []
+        unsupported: list[str] = []
         for i, target in enumerate(targets):
+            device_id = target.device_id
+            account_id = target.account_id
+            capabilities = await self.app_data.async_get_device_capabilties(
+                account_id, device_id
+            )
+            if not req_caps:
+                capable = True
+            elif match_any:
+                capable = len(set(capabilities).intersection(req_caps)) > 0
+            else:
+                capable = set(req_caps).issubset(capabilities)
+            if not capable:
+                _LOGGER.warning(
+                    "Skipping device %s (%s): Missing required capabilities %s (Has: %s)",
+                    device_id,
+                    account_id,
+                    req_caps,
+                    capabilities,
+                )
+                unsupported.append(device_id)
+                continue
             try:
-                await action_func(target.account_id, target.device_id)
+                await action_func(account_id, device_id)
+                succeeded.append(device_id)
             finally:
                 if post_action:
                     if inspect.iscoroutinefunction(post_action):
-                        await post_action(target.account_id)
+                        await post_action(account_id)
                     else:
-                        post_action(target.account_id)
+                        post_action(account_id)
 
             if i != len(targets) - 1:
                 await asyncio.sleep(0.1)
-        _LOGGER.info(success_msg, targets)
-        return True
+
+        if targets and not succeeded and unsupported:
+            raise CapabilityUnsupportedError(unsupported, req_caps)
+
+        if succeeded:
+            if unsupported:
+                _LOGGER.info(
+                    "%s (Skipped unsupported devices: %s)",
+                    success_msg % succeeded,
+                    unsupported,
+                )
+            else:
+                _LOGGER.info(success_msg, succeeded)
+
+        return bool(succeeded)
 
     async def _async_get_override_id(
         self, account_id: str, device_id: str, override_type: int

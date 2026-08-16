@@ -86,8 +86,8 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
 
         # Safely look up the parent device's internal HA registry ID
         device_registry = dr.async_get(self.coordinator.hass)
-        parent_device = device_registry.async_get_device(
-            identifiers={(DOMAIN, self._child_id)}
+        parent_device = device_registry.async_get_device_by_identifier(
+            (DOMAIN, self._child_id), self.coordinator.config_entry
         )
         if parent_device:
             device_info["via_device_id"] = parent_device.id

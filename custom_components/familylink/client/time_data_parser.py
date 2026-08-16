@@ -553,13 +553,21 @@ def is_override_event(item: Any) -> bool:
 def is_global_toggle(item: Any) -> bool:
     """
     Predicate matching a global settings toggle.
-    Shape: [state (0 or 1), mode (1 or 2), ...]
+    Shape: [[int,int],[int,int]]
     """
     return (
         isinstance(item, list)
-        and 2 <= len(item) <= 4  # Keep it tight to avoid false positives
-        and isinstance(item[0], int)
-        and item[1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
-        and isinstance(item[1], int)
-        and item[0] in (0, 1)
+        and 2 == len(item)
+        and isinstance(item[0], list)
+        and isinstance(item[1], list)
+        and len(item[0]) == 2
+        and len(item[1]) == 2
+        and isinstance(item[0][0], int)
+        and item[0][0] in (0, 1)
+        and isinstance(item[0][1], int)
+        and item[0][1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
+        and isinstance(item[1][0], int)
+        and item[1][0] in (0, 1)
+        and isinstance(item[1][1], int)
+        and item[1][1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
     )

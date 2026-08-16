@@ -94,6 +94,8 @@ class Device:
     used_msec: int = 0
     # Store all found limits and windows across the whole payload
     daily_limits: list[DailyLimit] = field(default_factory=list)
+    bedtime: list[TimeWindow] = field(default_factory=list)
+    schooltime: list[TimeWindow] = field(default_factory=list)
     ###############
     location: Location | None = None
     last_seen: str | None = None

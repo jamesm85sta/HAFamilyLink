@@ -12,11 +12,6 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client import (
-    base_manager,
-    family_manager,
-    time_data_parser,
-)
 from custom_components.familylink.client.api_cache import APICache
 from custom_components.familylink.client.const import (
     ACTION_STRING_DENY,
@@ -39,7 +34,7 @@ from custom_components.familylink.client.utils import get_short_app_name
 _LOGGER = logging.getLogger(__name__)
 
 
-class NotificationManager(base_manager.BaseManager):
+class NotificationManager:
     """
     Manager for interacting with Family Link notifications and app approvals.
 
@@ -50,17 +45,13 @@ class NotificationManager(base_manager.BaseManager):
     def __init__(
         self,
         http_client: HTTPClientProtocol,
-        time_parser: time_data_parser.TimeDataParser,
-        family_mng: family_manager.FamilyManager,
         timezone: str,
     ):
         """Initialize the NotificationManager."""
-        super().__init__(
-            http_client=http_client,
-            time_parser=time_parser,
-            family_mng=family_mng,
-            timezone=timezone,
-        )
+
+        self.http_client = http_client
+        self.timezone = timezone
+
         self._notification_cache = APICache(
             http_client=self.http_client,
             params={
