@@ -15,6 +15,13 @@ from .const import (
     DOMAIN,
     LOGGER_NAME,
 )
+from .client.const import (
+    DEFAULT_BEDTIME_END,
+    DEFAULT_BEDTIME_START,
+    DEFAULT_SCHOOL_START,
+    DEFAULT_SCHOOL_END,
+)
+
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .utils.tools import _verify_admin
 
@@ -195,7 +202,7 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         device = child.devices.get(self._device_id) if child else None
 
         if not child:
-            return [time(hour=21, minute=00), time(hour=8, minute=00)]
+            return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
         if getattr(device, "bedtime", None):
             return [
                 device.bedtime.start,
@@ -209,14 +216,14 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
                         entry.start,
                         entry.end,
                     ]
-        return [time(hour=21, minute=00), time(hour=8, minute=00)]
+        return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
 
     def get_today_schooltime(self) -> list[time]:
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
         times = []
         if not child:
-            return [time(hour=8, minute=30), time(hour=15, minute=30)]
+            return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]
         if getattr(device, "schooltime", None):
             for item in device.schooltime:
                 times.append(item.start)
@@ -231,4 +238,4 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
                     times.append(entry.end)
         if times:
             return sorted(times)
-        return [time(hour=8, minute=30), time(hour=15, minute=30)]
+        return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]
