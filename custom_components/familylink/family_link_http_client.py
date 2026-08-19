@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from logging import Logger
 import time
 from typing import Any
 
@@ -381,7 +382,7 @@ class FamilyLinkHTTPClient:
             "Cookie": cookie_header,
         }
 
-        _LOGGER.debug("API %s: %s, data: %s, params: %s, ", method, url, data, params)
+        # _LOGGER.debug("API %s: %s, data: %s, params: %s, ", method, url, data, params)
 
         # Use session.request to dynamically handle GET, POST, PUT, DELETE
         async with session.request(
@@ -449,9 +450,16 @@ class FamilyLinkHTTPClient:
             AuthenticationError: If the client is not authenticated or the retry fails permanently.
             NetworkError: If a general network or HTTP error occurs.
         """
+        log_path = self.hass.config.path("HTTP_requests.log")
+        if method != "GET":
+            with open(log_path, "a", encoding="utf-8") as f:
+                f.write(f"[{method}] {url}\nPAYLOAD: {data}\n\n")
+
         if not self.is_authenticated():
             raise AuthenticationError("Not authenticated")
-
+        _LOGGER.debug(
+            "HTTP Request %s: %s, data: %s, params: %s, ", method, url, data, params
+        )
         try:
             # First attempt
             return await self._async_request(

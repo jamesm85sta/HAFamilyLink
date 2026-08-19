@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
-from custom_components.familylink.client.models import FamilyLinkTarget
 
 from homeassistant.util import dt as dt_util
 
 from custom_components.familylink.client import (
     base_manager,
+)
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_ON_DEMAND_LOCK_DEVICE,
+    CAPABILITY_RING,
+    requires_capabilities,
 )
 from custom_components.familylink.client.const import (
     BASE_URL,
@@ -19,13 +23,8 @@ from custom_components.familylink.client.const import (
     LOCK_STATE_LOCKED,
     LOCK_STATE_UNLOCKED,
 )
-from custom_components.familylink.client.models import LocationData
+from custom_components.familylink.client.models import FamilyLinkTarget, LocationData
 from custom_components.familylink.client.utils import people_url
-from custom_components.familylink.client.capabilities import (
-    CAPABILITY_RING,
-    CAPABILITY_ON_DEMAND_LOCK_DEVICE,
-    requires_capabilities,
-)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,12 +76,13 @@ class DeviceManager(base_manager.BaseManager):
             payload = json.dumps(
                 [None, account_id, [[None, None, toggle, g_device_id]], [1]]
             )
-            await self.http_client.async_request("POST", url, data=payload)
+            await self.http_client.async_request(method="POST", url=url, data=payload)
 
         return await self._async_process_devices(
             device_ids,
             f"Successfully {action}ed devices: %s",
             _action,
+            self.time_data.clear_cache,
             required_capabilities=CAPABILITY_ON_DEMAND_LOCK_DEVICE,
         )
 

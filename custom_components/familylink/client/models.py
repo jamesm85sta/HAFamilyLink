@@ -93,9 +93,10 @@ class Device:
     bonus_seconds: int = 0
     used_msec: int = 0
     # Store all found limits and windows across the whole payload
-    daily_limits: list[DailyLimit] = field(default_factory=list)
-    bedtime: list[TimeWindow] = field(default_factory=list)
+    daily_limits: DailyLimit = field(default_factory=list)
+    bedtime: TimeWindow = field(default_factory=list)
     schooltime: list[TimeWindow] = field(default_factory=list)
+    screen_time_reports: dict[str, ScreenTimeReport] = field(default_factory=dict)
     ###############
     location: Location | None = None
     last_seen: str | None = None
@@ -253,19 +254,21 @@ class Child:
     profile_image_url: str | None = None
     birthday: date | None = None
     ################################
-    bedtime_enabled: bool = False
     school_time_enabled: bool = False
-    always_allow_downtime: bool | None = False
-    always_allow_schooltime: bool | None = False
+    school_time_schedule: list[TimeWindow] | None = field(default_factory=list)
 
-    bedtime_today: TimeWindow | None = None
-    schooltime_today: list[TimeWindow] | None = field(default_factory=list)
+    bedtime_enabled: bool = False
+    bedtime_schedule: list[TimeWindow] | None = None
+
     daily_limits_enabled: bool = False
-    daily_limit_today: DailyLimit | None = None
     daily_limits_schedule: list[DailyLimit] = field(default_factory=list)
 
+    always_allow_downtime: bool | None = False
+    always_allow_schooltime: bool | None = False
+    ##################################
+    apps: list[App] = field(default_factory=list)
     ###########################
-    screen_time: ScreenTimeReport | None = None
+    screen_time_reports: dict[str, ScreenTimeReport] = field(default_factory=dict)
     devices: dict[str, Device] = field(default_factory=dict)
     location: Location | None = None
     ####################################
@@ -361,7 +364,10 @@ class App:
 class AppUsage:
     """Representation of daily app usage metrics for a specific package and device."""
 
+    app_name: str | None = None
+    short_name: str | None = None
     package: str | None = None
+    device_id: str | None = None
     device: str | None = None
     time_spent_seconds: int | None = None
     year: int | None = None

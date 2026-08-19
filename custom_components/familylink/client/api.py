@@ -29,6 +29,7 @@ from custom_components.familylink.client.restrictions import (
 )
 
 from .time_data_parser import TimeDataParser
+from datetime import time
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +48,8 @@ def sanitize_for_json(obj):
         return obj.isoformat()
     elif isinstance(obj, Enum):
         return obj.value
+    elif isinstance(obj, time):
+        return str(obj)
     return obj
 
 
@@ -136,17 +139,12 @@ class FamilyLinkClient:
             child.bedtime_schedule = await self.bedtime.async_get_bedtime_schedule(
                 child_id
             )
-            child.bedtime_today = (
-                await self.bedtime.async_get_applied_bedtime_for_today(child_id)
-            )
+
             child.always_allow_downtime = time_data.always_allow_downtime
 
             child.school_time_enabled = time_data.school_time_enabled
             child.school_time_schedule = (
                 await self.school_time.async_get_school_time_schedule(child_id)
-            )
-            child.schooltime_today = (
-                await self.school_time.async_get_applied_school_time_for_today(child_id)
             )
             child.always_allow_schooltime = time_data.always_allow_schooltime
 
@@ -154,6 +152,8 @@ class FamilyLinkClient:
             child.daily_limits_schedule = (
                 await self.daily_limits.async_get_daily_limits_schedule(child_id)
             )
+            app_full_data = await self.apps_data.async_get_apps_and_usage(child.id)
+            child.apps = app_full_data.apps
             if self.locations_enabled:
                 location = await self.devices.async_get_location(child.id)
                 child.location = Location(
@@ -163,14 +163,18 @@ class FamilyLinkClient:
                     location.source_device_id,
                     timestamp=location.timestamp_iso,
                 )
-            child.screen_time = await self.apps_data.async_get_daily_screen_time(
-                child_id
-            )
+            child.screen_time_reports[
+                "today"
+            ] = await self.apps_data.async_get_daily_screen_time(child.id)
+            child.screen_time_reports[
+                "7_day"
+            ] = await self.apps_data.async_get_rolling_7_days_screen_time(child.id)
+            child.screen_time_reports[
+                "30_day"
+            ] = await self.apps_data.async_get_all_data_screen_time(child.id)
 
             device_app_data = await self.apps_data.async_get_apps_and_usage(child_id)
             device_data = device_app_data.device_info
-            bedtime_rule = time_data.bedtime_rule_id
-            school_time_rule = time_data.schooltime_rule_id
             applied_times = await self.time_data.get_applied_limits(child_id)
             for device_id, device_info in device_data.items():
                 child.devices[device_id] = Device(
@@ -188,25 +192,39 @@ class FamilyLinkClient:
                     child.devices[device_id].last_seen = location.timestamp_iso
 
                 time_limits = applied_times.devices.get(device_id, {})
-                if not applied_times:
+                if not time_limits:
                     continue
                 child.devices[device_id].is_locked = time_limits.is_locked
                 child.devices[device_id].is_bonus_active = time_limits.is_bonus_active
                 child.devices[device_id].bonus_seconds = time_limits.bonus_seconds
                 child.devices[device_id].used_msec = time_limits.used_msec
-                for item in time_limits.time_windows:
-                    if (
-                        school_time_rule == item.parent_rule_id
-                        and item not in child.devices[device_id].schooltime
-                    ):
-                        child.devices[device_id].schooltime.append(item)
-                    elif (
-                        bedtime_rule in item.parent_rule_id
-                        and item not in child.devices[device_id].bedtime
-                    ):
-                        child.devices[device_id].bedtime.append(item)
-                    else:
-                        _LOGGER.debug("unknown rule id dected: %s", item.parent_rule_id)
+                child.devices[device_id].screen_time_reports[
+                    "today"
+                ] = await self.apps_data.async_get_daily_screen_time(
+                    child.id, device_id
+                )
+                child.devices[device_id].screen_time_reports[
+                    "7_day"
+                ] = await self.apps_data.async_get_rolling_7_days_screen_time(
+                    child.id, device_id
+                )
+                child.devices[device_id].screen_time_reports[
+                    "30_day"
+                ] = await self.apps_data.async_get_all_data_screen_time(
+                    child.id, device_id
+                )
+                child.devices[
+                    device_id
+                ].bedtime = await self.bedtime.async_get_applied_bedtime_for_today(
+                    child.id, device_id
+                )
+                child.devices[
+                    device_id
+                ].schooltime = (
+                    await self.school_time.async_get_applied_school_time_for_today(
+                        child.id, device_id
+                    )
+                )
                 child.devices[
                     device_id
                 ].daily_limit_today = (
@@ -225,7 +243,7 @@ class FamilyLinkClient:
             clean_dict = sanitize_for_json(asdict(family_stat))
             with open(dump_path, "w", encoding="utf-8") as f:
                 json.dump(clean_dict, f, indent=2)
-            _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
+            # _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
         except Exception as e:
             _LOGGER.error("Failed to dump FamilyStatus: %s", e)
         try:
@@ -234,7 +252,7 @@ class FamilyLinkClient:
             clean_dict = sanitize_for_json(asdict(time_data))
             with open(dump_path, "w", encoding="utf-8") as f:
                 json.dump(clean_dict, f, indent=2)
-            _LOGGER.debug("Successfully dumped time_data to %s", dump_path)
+            # _LOGGER.debug("Successfully dumped time_data to %s", dump_path)
         except Exception as e:
             _LOGGER.error("Failed to dump time_data: %s", e)
         try:
@@ -243,7 +261,7 @@ class FamilyLinkClient:
             clean_dict = sanitize_for_json(asdict(applied_times))
             with open(dump_path, "w", encoding="utf-8") as f:
                 json.dump(clean_dict, f, indent=2)
-            _LOGGER.debug("Successfully dumped applied_times to %s", dump_path)
+            # _LOGGER.debug("Successfully dumped applied_times to %s", dump_path)
         except Exception as e:
             _LOGGER.error("Failed to dump applied_times: %s", e)
         # --- DEBUG DUMP END ---

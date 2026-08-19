@@ -55,7 +55,7 @@ class BaseManager:
 
     def __init__(
         self,
-        http_client: HTTPClientProtocol,
+        http_client,
         app_data: AppUsageData,
         time_parser: TimeDataParser,
         family_mng: family_manager.FamilyManager,

@@ -45,7 +45,9 @@ COOKIE_EXPIRY_BUFFER: Final = 3600  # 1 hour buffer before expiry
 DEVICE_LOCK_ACTION: Final = "lock"
 DEVICE_UNLOCK_ACTION: Final = "unlock"
 
-
+CHILD_BEDTIME_SCHEDULE: Final = "bedtime_schedule_state"
+CHILD_SCHOOLTIME_SCHEDULE: Final = "school_time_schedule_state"
+CHILD_DAILY_LIMIT_SCHEDULE: Final = "daily_limit_schedule_state"
 # Error codes
 ERROR_AUTH_FAILED: Final = "auth_failed"
 ERROR_TIMEOUT: Final = "timeout"
@@ -87,3 +89,12 @@ SERVICE_REFRESH_LOCATION: Final = "refresh_location"
 
 # Device remote actions
 SERVICE_RING_DEVICE: Final = "ring_device"
+
+DEVICE_TODAY_DL_OVERRIDE = "device_today_daily_limit_override_state"
+DEVICE_TODAY_BT_OVERRIDE = "device_today_bed_time_override_state"
+DEVICE_TODAY_ST_OVERRIDE = "device_today_school_time_override_state"
+
+DEVICE_TODAY_BT_ST_VAL_OVERRIDE = "device_today_bedtime_start_override_value"
+DEVICE_TODAY_BT_END_VAL_OVERRIDE = "device_today_bedtime_end_override_value"
+DEVICE_TODAY_ST_ST_VAL_OVERRIDE = "device_today_school_time_start_override_value"
+DEVICE_TODAY_ST_END_VAL_OVERRIDE = "device_today_school_time_end_override_value"

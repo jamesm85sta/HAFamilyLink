@@ -43,12 +43,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             self._options = dict(self.config_entry.options or self.config_entry.data)
 
         coordinator = self.hass.data[DOMAIN][self.config_entry.entry_id]
-        children = coordinator.data.get("children_data", [])
+        children = coordinator.data.family.children
 
         # Build dynamic target choices
         options_map = {"general": "General Integration Settings"}
-        for child in children:
-            options_map[f"child_{child['child_id']}"] = f"{child['child_name']} Options"
+        for child in children.values():
+            options_map[f"child_{child.id}"] = f"{child.name} Options"
 
         if user_input is not None:
             target = user_input.get("config_target")
@@ -116,10 +116,17 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         ),
                     ): bool,
                     vol.Optional(
+                        "use_first_names",
+                        default=current_options.get(
+                            "use_first_names",
+                            current_data.get("use_first_names", True),
+                        ),
+                    ): bool,
+                    vol.Optional(
                         "enable_admin_protections",
                         default=current_options.get(
                             "enable_admin_protections",
-                            current_data.get("enable_admin_protections", False),
+                            current_data.get("enable_admin_protections", True),
                         ),
                     ): bool,
                 }
@@ -135,15 +142,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         # Locate the specific child and their installed apps
         child_name = "Child"
         installed_apps = []
-        for child in coordinator.data.get("children_data", []):
-            if child["child_id"] == self._selected_child_id:
-                child_name = child.get("child_name", "Child")
+        for child in coordinator.data.family.children.values():
+            if child.id == self._selected_child_id:
+                child_name = child.name
                 # Extract app titles fetched by coordinator
-                installed_apps = [
-                    app.get("title")
-                    for app in child.get("apps", [])
-                    if app.get("title")
-                ]
+                installed_apps = child.apps
                 break
 
         if user_input is not None:

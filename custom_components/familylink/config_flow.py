@@ -202,6 +202,14 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     vol.Coerce(int), vol.Range(min=10, max=120)
                 ),
                 vol.Optional(CONF_ENABLE_LOCATION_TRACKING, default=False): bool,
+                vol.Optional(
+                    "use_first_names",
+                    default=True,
+                ): bool,
+                vol.Optional(
+                    "enable_admin_protections",
+                    default=True,
+                ): bool,
             }
         )
 

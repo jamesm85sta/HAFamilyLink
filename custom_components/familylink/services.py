@@ -882,6 +882,21 @@ def _get_coordinator_for_target(
 #         _LOGGER.error(f"Error ringing device: {err}")
 #         raise
 
+# async def handle_dismiss_notification(call):
+#         notif_id = call.data.get("notification_id")
+#         coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+
+#         # Add to the local blocklist
+#         coordinator.dismissed_ids.add(notif_id)
+
+#         # Save to disk so it survives HA restarts
+#         await coordinator.store.async_save({
+#             "dismissed_ids": list(coordinator.dismissed_ids)
+#         })
+
+#         # Force the UI to update immediately
+#         coordinator.async_set_updated_data(coordinator.data)
+
 
 async def handle_dev_test(call: ServiceCall) -> None:
     device_id = call.data.get("entity_id")

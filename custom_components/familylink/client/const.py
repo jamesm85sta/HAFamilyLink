@@ -1,6 +1,7 @@
 """Constants for the Google Family Link integration."""
 
 from typing import Final
+from datetime import time
 
 # =====================================================================
 # API & Connection Settings
@@ -89,10 +90,10 @@ ACTION_STRING_DENY: Final = "Deny"
 # =====================================================================
 # Default Schedules & Time Boundaries
 # =====================================================================
-DEFAULT_BEDTIME_START: Final = (21, 0)
-DEFAULT_BEDTIME_END: Final = (7, 0)
-DEFAULT_SCHOOL_START: Final = (8, 30)
-DEFAULT_SCHOOL_END: Final = (16, 0)
+DEFAULT_BEDTIME_START: Final = time(21, 0)
+DEFAULT_BEDTIME_END: Final = time(7, 0)
+DEFAULT_SCHOOL_START: Final = time(8, 30)
+DEFAULT_SCHOOL_END: Final = time(16, 0)
 
 MAX_DAILY_MINUTES: Final = 1440  # 24 * 60 minutes
 SCREEN_TIME_HISTORY_LIMIT_DAYS: Final = 30

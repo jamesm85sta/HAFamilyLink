@@ -7,6 +7,7 @@ and applied time limit API endpoints.
 
 from dataclasses import dataclass, field
 from typing import Any
+from datetime import time
 
 
 @dataclass
@@ -15,10 +16,11 @@ class TimeWindow:
 
     day: int
     enabled: bool
-    start: list[int]
-    end: list[int]
+    start: time
+    end: time
     slot_id: str  # The string at index 0 (CAMQ... or UUID)
     parent_rule_id: str | None  # The string at index 7 (UUID)
+    last_modified: int | None = None
 
     def to_dict(self, include_id: bool = False) -> dict[str, Any]:
         """
@@ -45,6 +47,7 @@ class DailyLimit:
     day: int  # 1-7
     enabled: bool  # True if state_flag == 2
     minutes: int  # Allowed time in minutes
+    last_modified: int = 0
 
     def to_dict(self, include_id: bool = False) -> dict[str, Any]:
         """
@@ -123,8 +126,8 @@ class OverrideEvent:
     state_flag: int | None = None  # e.g., 1 or 2
     day_id: str | None = None  # The day schedule/limit UUID
     duration: int | None = None  # Minutes (for type 8) or Seconds (for type 10)
-    start_time: list[int] | None = None  # [H, M] for type 9
-    end_time: list[int] | None = None  # [H, M] for type 9
+    start_time: time | None = None  # [H, M] for type 9
+    end_time: time | None = None  # [H, M] for type 9
 
 
 @dataclass

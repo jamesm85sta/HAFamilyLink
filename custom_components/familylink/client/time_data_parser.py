@@ -11,6 +11,7 @@ safely-typed Python dataclasses.
 from __future__ import annotations
 
 import logging
+from datetime import time
 from typing import Any
 
 from custom_components.familylink.client.api_cache import APICache
@@ -31,8 +32,8 @@ from .const import (
     LOCK_NODE_DEVICE_ID_IDX,
     OVERRIDE_TYPE_BONUSTIME,
     OVERRIDE_TYPE_DAILYLIMIT,
-    OVERRIDE_TYPE_LOCKLATER,
     OVERRIDE_TYPE_LOCK,
+    OVERRIDE_TYPE_LOCKLATER,
     OVERRIDE_TYPE_SCHEDULE,
     PAYLOAD_IDX_BONUS_TIME,
     PAYLOAD_IDX_DATA,
@@ -160,8 +161,9 @@ def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
             data, parsed.bedtime_rule_id, parsed.schooltime_rule_id
         )
         # 3. get daily limits schedule
-        parsed.daily_limits_schedule = _extract_daily_limits(data)
-        parsed.daily_limits_enabled = len(parsed.daily_limits_schedule) > 0
+        parsed.daily_limits_enabled, parsed.daily_limits_schedule = (
+            _extract_daily_limits_schedule(data)
+        )
         # 4. get the overrides:
         parsed.overrides = _extract_overrides(data)
 
@@ -305,7 +307,7 @@ def _extract_bonus_time(lock_data: list) -> int:
         else:
             _LOGGER.debug("_extract_bonus_time: unable to parse the bonus_seconds")
 
-    except (IndexError, TypeError, ValueError):
+    except IndexError, TypeError, ValueError:
         _LOGGER.debug("error attempting to extract the bonus seconds/")
     return 0
 
@@ -337,6 +339,32 @@ def _extract_toggle_array(data: list) -> tuple[bool, bool] | tuple[None, None]:
             elif mode == TOGGLE_ALWAYS_ALLOW_SCHOOLTIME:
                 always_allow_schooltime = is_enabled
     return always_allow_downtime, always_allow_schooltime
+
+
+def _extract_daily_limits_schedule(data: list) -> tuple[bool, list[DailyLimit]]:
+    """
+    Hunts for daily limit configurations and deduplicates identical entries.
+    """
+    daily_limits = []
+    daily_schedule_enabled = None
+    for item in extract_nodes(data, is_daily_limit_schedule):
+        try:
+            last_mod = int(item[5])
+        except (ValueError, TypeError, IndexError):
+            last_mod = 0
+        daily_schedule_enabled = item[0] == STATE_ON
+        for subitem in item[2]:
+            if is_daily_limit(subitem):
+                new_daily_limit = DailyLimit(
+                    id=subitem[0],
+                    day=subitem[1],
+                    enabled=(subitem[2] == STATE_ON),
+                    minutes=subitem[3],
+                    last_modified=last_mod,
+                )
+                if new_daily_limit not in daily_limits:
+                    daily_limits.append(new_daily_limit)
+    return daily_schedule_enabled, daily_limits
 
 
 def _extract_daily_limits(data: list) -> list[DailyLimit]:
@@ -388,8 +416,8 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
         elif override_type == OVERRIDE_TYPE_SCHEDULE and len(payload) >= 4:
             # Type 9: [state, [start_h, start_m], [end_h, end_m], rule_id]
             event.state_flag = payload[0]
-            event.start_time = payload[1]
-            event.end_time = payload[2]
+            event.start_time = time(payload[1][0], payload[1][1])
+            event.end_time = time(payload[2][0], payload[2][1])
             event.day_id = payload[3]
 
         elif (
@@ -400,7 +428,7 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
             # Type 10: [['1800']]
             try:
                 event.duration = int(payload[0][0])
-            except (ValueError, TypeError, IndexError):
+            except ValueError, TypeError, IndexError:
                 pass
         elif (
             override_type == OVERRIDE_TYPE_BONUSTIME
@@ -410,14 +438,14 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
             # Type 10 (Android): [['1800', 0]] - seconds
             try:
                 event.duration = int(payload[0][0])
-            except (ValueError, TypeError, IndexError):
+            except ValueError, TypeError, IndexError:
                 pass
 
         elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
             # Type 6 (ChromeOS): ["1800000"] - milliseconds
             try:
                 event.duration = int(payload[0]) // 1000
-            except (ValueError, TypeError, IndexError):
+            except ValueError, TypeError, IndexError:
                 pass
         if event not in overrides:
             overrides.append(event)
@@ -439,12 +467,17 @@ def _extract_schedules(
     full_schedule = []
     for item in extract_nodes(data, is_time_window):
         parent_rule = item[7] if isinstance(item[7], str) else None
+        try:
+            last_mod = int(item[6])
+        except (ValueError, TypeError, IndexError):
+            last_mod = 0
         new_item = TimeWindow(
             slot_id=item[0],
             day=item[1],
             enabled=(item[2] == STATE_ON),
-            start=item[3],
-            end=item[4],
+            start=time(item[3][0], item[3][1]),
+            end=time(item[4][0], item[4][1]),
+            last_modified=last_mod,
             parent_rule_id=parent_rule,
         )
         if new_item.parent_rule_id == bedtime_rule and new_item not in bed_schedule:
@@ -461,7 +494,8 @@ def _extract_schedules(
             and new_item.parent_rule_id != schooltime_rule
         ):
             _LOGGER.debug("Unknown rule_id detected in schedule %s", new_item)
-        full_schedule.append(new_item)
+        if new_item not in full_schedule:
+            full_schedule.append(new_item)
     if bedtime_rule is not None and schooltime_rule is not None:
         return bed_schedule, school_schedule
     return full_schedule
@@ -486,14 +520,14 @@ def _extract_revisions(data: list) -> tuple[str, bool, str, bool]:
         # Safely extract the timestamp from the [timestamp, nanos] list
         try:
             ts = int(ts_data[0]) if ts_data else 0
-        except (ValueError, TypeError, IndexError):
+        except ValueError, TypeError, IndexError:
             ts = 0
         # Only update if this revision is NEWER than what we already found
-        if type_flag == TYPE_BEDTIME and ts > latest_bedtime_ts:
+        if type_flag == TYPE_BEDTIME and ts >= latest_bedtime_ts:
             bedtime_rule_id = rule_id
             bedtime_enabled = is_enabled
             latest_bedtime_ts = ts
-        elif type_flag == TYPE_SCHOOLTIME and ts > latest_schooltime_ts:
+        elif type_flag == TYPE_SCHOOLTIME and ts >= latest_schooltime_ts:
             schooltime_rule_id = rule_id
             school_time_enabled = is_enabled
             latest_schooltime_ts = ts
@@ -513,6 +547,16 @@ def is_revision(item: Any) -> bool:
         and item[1] in (TYPE_BEDTIME, TYPE_SCHOOLTIME)
         and item[2] in (STATE_OFF, STATE_ON)
         and isinstance(item[3], list)
+    )
+
+
+def is_daily_limit_schedule(item: Any) -> bool:
+    return (
+        isinstance(item, list)
+        and len(item) > 3
+        and isinstance(item[2], list)
+        and any(is_daily_limit(sub_item) for sub_item in item[2])
+        and isinstance(item[0], int)
     )
 
 

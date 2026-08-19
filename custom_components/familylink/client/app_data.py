@@ -79,6 +79,14 @@ class AppUsageData:
             return AppsAndUsage()
         url = people_url(child_id, "appsandusage")
         data = await self._app_data_cache.get(url)
+        if data and data.app_usage:
+            for use in data.app_usage:
+                app_obj = data.apps.get(use.package)
+                use.app_name = app_obj.title if app_obj else use.package
+                if app_obj and app_obj.short_name:
+                    use.short_name = app_obj.short_name
+                else:
+                    use.short_name = get_short_app_name(use.app_name)
         return data
 
     async def async_get_device_capabilities(self, child_id, device_id) -> list[str]:
@@ -171,9 +179,9 @@ class AppUsageData:
             child_id: the google id representing the child
             device_id: The google id representing the device(optional).
         """
-        start_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
+        end_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
 
-        end_date = datetime.now(ZoneInfo(self.timezone)) - timedelta(days=29)
+        start_date = datetime.now(ZoneInfo(self.timezone)) - timedelta(days=29)
         return await self.async_get_screen_time(
             child_id,
             start_date,
@@ -439,6 +447,7 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
                 package=use.get("appId", {}).get("androidAppPackageName", "unknown"),
                 device=use.get("deviceMudId", "unknown"),
                 time_spent_seconds=usage_seconds,
+                device_id=use.get("deviceMudId", ""),
                 year=use.get("date", {}).get("year", 0),
                 month=use.get("date", {}).get("month", 0),
                 day=use.get("date", {}).get("day", 0),

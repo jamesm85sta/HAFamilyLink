@@ -15,7 +15,7 @@ from custom_components.familylink.client.capabilities import (
 import asyncio
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import base_manager
@@ -49,44 +49,39 @@ class SchoolTimeManager(base_manager.BaseManager):
         return time_limits.school_time_schedule
 
     async def async_get_applied_school_time_for_today(
-        self, account_id: str
+        self, account_id: str, g_device_id: str
     ) -> list[TimeWindow] | None:
         """
         Retrieves today's active school schedule directly from the device's
         applied limits payload.
         """
         applied_data = await self.time_data.get_applied_limits(account_id)
+        if not applied_data or not applied_data.devices:
+            return None
         schedule_data = await self.time_data.get_schedule(account_id)
         if not schedule_data or not schedule_data.schooltime_rule_id:
             return None
-        rule_id = schedule_data.schooltime_rule_id
-        # 2. Filter for today's ISO weekday (1-7)
+        device = applied_data.devices[g_device_id]
+        if not device or not device.time_windows:
+            return None
         now_local = datetime.now(ZoneInfo(self.timezone))
         today = now_local.isoweekday()
-        if not applied_data or not applied_data.devices:
-            return None
-        current_school_times = []
-        for device in applied_data.devices.values():
-            if not device or not device.time_windows:
-                continue
-            for time_window in device.time_windows:
-                if (
-                    time_window.enabled
-                    and time_window.day == today
-                    and time_window.parent_rule_id == rule_id
-                    and time_window not in current_school_times
-                ):
-                    current_school_times.append(time_window)
-        _LOGGER.debug(
-            "Temporary testing in async_get_applied_school_time_for_today %s",
-            current_school_times,
-        )
+        rule_id = schedule_data.schooltime_rule_id
 
-        return current_school_times if current_school_times else None
+        current_school_times = []
+        for time_window in device.time_windows:
+            if time_window.day == today and time_window.parent_rule_id == rule_id:
+                current_school_times.append(time_window)
+        if not current_school_times:
+            return None
+        current_school_times.sort(
+            key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
+        )
+        return current_school_times
 
     @requires_capabilities(CAPABILITY_SCHOOL_TIME_MODE)
     async def async_toggle_school_time_weekly_schedule(
-        self, targets: list[FamilyLinkTarget], enable: bool, apply_today: bool = True
+        self, targets: list[FamilyLinkTarget], enable: bool
     ) -> bool:
         """Toggle the weekly school time schedule on or off.
 
@@ -105,10 +100,6 @@ class SchoolTimeManager(base_manager.BaseManager):
             raise ValueError(
                 "must provide a value for an enable value async_toggle_school_time"
             )
-        if apply_today:
-            success = await self.async_update_school_time_override(targets, enable)
-            if not success:
-                return success
 
         async def _action(account_id: str):
             toggle = STATE_ON if enable else STATE_OFF
@@ -122,15 +113,15 @@ class SchoolTimeManager(base_manager.BaseManager):
             rule_id = time_limit_data.schooltime_rule_id
             if rule_id is None:
                 _LOGGER.debug("Could not find school time rule ID for:%s", account_id)
-                return False
+                raise ValueError("CRITICAL: Missing school time rule ID!")
             url = people_url(account_id, "timeLimit:update")
             # fmt: off
-            payload = [
+            payload = json.dumps( [
                 None,
                 account_id,
                 [[None, None, None, None],
                     None,None,None,[None, [[rule_id, toggle]]],],
-                None,[1],]
+                None,[1],])
             # fmt: on
             await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
@@ -150,10 +141,10 @@ class SchoolTimeManager(base_manager.BaseManager):
         targets: list[FamilyLinkTarget],
         days: list[int],
         enabled: bool,
-        start: tuple[int, int] | None = None,
-        end: tuple[int, int] | None = None,
-        break_start: tuple[int, int] | None = None,
-        break_end: tuple[int, int] | None = None,
+        start: time | None = None,
+        end: time | None = None,
+        break_start: time | None = None,
+        break_end: time | None = None,
         apply_today: bool = True,
     ):
         """Update the permanent weekly schedule for school time.
@@ -186,19 +177,8 @@ class SchoolTimeManager(base_manager.BaseManager):
             raise ValueError(
                 "both break start and end times must be provided or neither."
             )
-        if start and not (0 <= start[0] <= 23 and 0 <= start[1] <= 59):
-            raise ValueError("Invalid start time.")
-        if end and not (0 <= end[0] <= 23 and 0 <= end[1] <= 59):
-            raise ValueError("Invalid end time.")
-        if break_start and not (
-            0 <= break_start[0] <= 23 and 0 <= break_start[1] <= 59
-        ):
-            raise ValueError("Invalid break_start time.")
-        if break_end and not (0 <= break_end[0] <= 23 and 0 <= break_end[1] <= 59):
-            raise ValueError("Invalid break_end time.")
         if start and end and start == end:
             raise ValueError("school_time start and end times cannot be identical.")
-
         if start and end and end < start:
             start, end = end, start
         if break_start == break_end:
@@ -256,7 +236,11 @@ class SchoolTimeManager(base_manager.BaseManager):
                         # 2. Map the existing slots to the requested intervals
                         for i, slot_id in enumerate(slot_ids):
                             time_updates.append(
-                                [slot_id, list(intervals[i][0]), list(intervals[i][1])]
+                                [
+                                    slot_id,
+                                    [intervals[i][0].hour, intervals[i][0].minute],
+                                    [intervals[i][1].hour, intervals[i][1].minute],
+                                ]
                             )
                             state_updates.append([slot_id, toggle])
 
@@ -268,8 +252,14 @@ class SchoolTimeManager(base_manager.BaseManager):
                                         None,  # No UUID yet
                                         day,  # Day integer
                                         2,  # State ON
-                                        list(intervals[i][0]),  # Start Time
-                                        list(intervals[i][1]),  # End Time
+                                        [
+                                            intervals[i][0].hour,
+                                            intervals[i][0].minute,
+                                        ],  # Start Time
+                                        [
+                                            intervals[i][1].hour,
+                                            intervals[i][1].minute,
+                                        ],  # End Time
                                         None,
                                         None,
                                         rule_id,  # Parent Rule ID
@@ -323,8 +313,8 @@ class SchoolTimeManager(base_manager.BaseManager):
         self,
         targets: list[FamilyLinkTarget],
         enable: bool,
-        start: tuple[int, int] | None = None,
-        end: tuple[int, int] | None = None,
+        start: time | None = None,
+        end: time | None = None,
     ) -> bool:
         """Create a 'Today Only' override for the school time schedule.
 
@@ -342,10 +332,6 @@ class SchoolTimeManager(base_manager.BaseManager):
         Raises:
             ValueError: If input times are invalid, out of bounds, or if the enable state is missing.
         """
-        if start and not (0 <= start[0] <= 23 and 0 <= start[1] <= 59):
-            raise ValueError("Invalid start time.")
-        if end and not (0 <= end[0] <= 23 and 0 <= end[1] <= 59):
-            raise ValueError("Invalid end time.")
         if enable is None:
             raise ValueError(
                 "must provide a value for an enable value async_update_school_time_override"
@@ -361,7 +347,7 @@ class SchoolTimeManager(base_manager.BaseManager):
                 _LOGGER.error(
                     "Could not fetch bedtime schedule for account %s", account_id
                 )
-                return False
+                raise ValueError("CRITICAL: Missing school time rule ID!")
             rule_id = schedule_data.schooltime_rule_id
             # try to load the regular weekly schedule if no override
             def_start, def_end = None, None
@@ -390,7 +376,7 @@ class SchoolTimeManager(base_manager.BaseManager):
             payload = json.dumps(
                 [None,account_id,
                 [[None,None,OVERRIDE_TYPE_SCHEDULE,None,None,None,None,None,None,None,None,None,
-                    [toggle,list(resolved_start),list(resolved_end),None,[ today,rule_id]]]]
+                [toggle, [resolved_start.hour, resolved_start.minute], [resolved_end.hour, resolved_end.minute], None, [today, rule_id]]]]
                 ,[1]]
             )
             # fmt: on

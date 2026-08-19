@@ -7,7 +7,7 @@ restrictions and applying temporary 'today only' overrides.
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from custom_components.familylink.client import (
@@ -47,40 +47,36 @@ class BedtimeManager(base_manager.BaseManager):
         return time_limits.bedtime_schedule
 
     async def async_get_applied_bedtime_for_today(
-        self, account_id: str
+        self, account_id: str, g_device_id: str
     ) -> TimeWindow | None:
         """
         Retrieves today's active bedtime limit directly from the device's
         applied limits payload.
         """
         applied_data = await self.time_data.get_applied_limits(account_id)
+        if not applied_data or not applied_data.devices:
+            return None
         schedule_data = await self.time_data.get_schedule(account_id)
         if not schedule_data or not schedule_data.bedtime_rule_id:
             return None
-        rule_id = schedule_data.bedtime_rule_id
-        # 2. Filter for today's ISO weekday (1-7)
+        device = applied_data.devices[g_device_id]
+        if not device or not device.time_windows:
+            return None
         now_local = datetime.now(ZoneInfo(self.timezone))
         today = now_local.isoweekday()
-        if not applied_data or not applied_data.devices:
+        rule_id = schedule_data.bedtime_rule_id
+        today_entry = [
+            entry
+            for entry in device.time_windows
+            if entry.day == today and entry.parent_rule_id == rule_id
+        ]
+        # 2. Filter for today's ISO weekday (1-7)
+        if not today_entry:
             return None
-        current_bedtimes = []
-        for device in applied_data.devices.values():
-            if not device or not device.time_windows:
-                continue
-            for time_window in device.time_windows:
-                if (
-                    time_window.enabled
-                    and time_window.day == today
-                    and time_window.parent_rule_id == rule_id
-                    and time_window not in current_bedtimes
-                ):
-                    current_bedtimes.append(time_window)
-        _LOGGER.debug(
-            "Temporary testing in async_get_applied_bedtime_for_today %s",
-            current_bedtimes,
+        today_entry.sort(
+            key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
         )
-
-        return current_bedtimes[0] if current_bedtimes else None
+        return today_entry[0]
 
     @requires_capabilities(CAPABILITY_BEDTIME)
     async def async_toggle_bedtime_weekly_schedule(
@@ -122,7 +118,7 @@ class BedtimeManager(base_manager.BaseManager):
                 _LOGGER.debug(
                     "async_toggle_bedtime_weekly_schedule: unable to get rule id"
                 )
-                return False
+                raise ValueError("CRITICAL: Missing school time rule ID!")
             url = people_url(account_id, "timeLimit:update")
             # fmt: off
 
@@ -134,7 +130,7 @@ class BedtimeManager(base_manager.BaseManager):
             )
             # fmt: on
             await self.http_client.async_request(
-                "POST", url, data=payload, params={"$httpMethod": "PUT"}
+                method="POST", url=url, data=payload, params={"$httpMethod": "PUT"}
             )
 
         return await self._async_process_accounts(
@@ -151,8 +147,8 @@ class BedtimeManager(base_manager.BaseManager):
         targets: list[FamilyLinkTarget],
         days: list[int] | None,
         enabled: bool,
-        start: tuple[int, int] | None = None,
-        end: tuple[int, int] | None = None,
+        start: time | None = None,
+        end: time | None = None,
         apply_today: bool = True,
     ):
         """Update the permanent weekly schedule for bedtime.
@@ -204,7 +200,9 @@ class BedtimeManager(base_manager.BaseManager):
                 if enabled and start and end:
                     if slot_times is None:
                         slot_times = []
-                    slot_times.append([slot_id, list(start), list(end)])
+                    slot_times.append(
+                        [slot_id, [start.hour, start.minute], [end.hour, end.minute]]
+                    )
             if not slot_toggles and not slot_times:
                 _LOGGER.error(
                     "No valid bedtime slots found to update for account %s", account_id
@@ -246,8 +244,8 @@ class BedtimeManager(base_manager.BaseManager):
         self,
         targets: list[FamilyLinkTarget],
         enable: bool,
-        start: tuple[int, int] | None = None,
-        end: tuple[int, int] | None = None,
+        start: time | None = None,
+        end: time | None = None,
     ) -> bool:
         """Create a 'Today Only' override for the bedtime schedule.
 
@@ -274,6 +272,10 @@ class BedtimeManager(base_manager.BaseManager):
             raise ValueError("Invalid start time.")
         if end and not (0 <= end[0] <= 23 and 0 <= end[1] <= 59):
             raise ValueError("Invalid end time.")
+        if start and end and start == end:
+            raise ValueError("Bedtime start and end times cannot be identical.")
+        if start and end and start < end:
+            start, end = end, start
 
         async def _action(account_id: str):
 
@@ -312,7 +314,7 @@ class BedtimeManager(base_manager.BaseManager):
             payload = json.dumps(
             [None,account_id,
              [[None,None,OVERRIDE_TYPE_SCHEDULE,None,None,None,None,None,None,None,None,None,
-               [toggle,list(resolved_start),list(resolved_end),day_code]]],[1]]
+               [toggle, [resolved_start.hour, resolved_start.minute], [resolved_end.hour, resolved_end.minute], day_code]]],[1]]
             )
             # fmt: on
             _LOGGER.debug(

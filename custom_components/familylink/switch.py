@@ -5,27 +5,35 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from .client.models import Device, FamilyLinkTarget
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
+from .client.models import Device, FamilyLinkTarget, TimeWindow
 from .const import (
-    ATTR_DEVICE_TYPE,
-    ATTR_LAST_SEEN,
-    ATTR_LOCKED,
+    CHILD_BEDTIME_SCHEDULE,
+    CHILD_DAILY_LIMIT_SCHEDULE,
+    CHILD_SCHOOLTIME_SCHEDULE,
     DEVICE_LOCK_ACTION,
-    DEVICE_UNLOCK_ACTION,
+    DEVICE_TODAY_BT_OVERRIDE,
+    DEVICE_TODAY_DL_OVERRIDE,
     DOMAIN,
     LOGGER_NAME,
+    DEVICE_TODAY_ST_OVERRIDE,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
+
+from custom_components.familylink.client.capabilities import (
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
+    is_action_supported,
+)
 
 
 async def async_setup_entry(
@@ -39,27 +47,136 @@ async def async_setup_entry(
     entities = []
 
     # Create switch entities for each child and their devices
-    for child_data in (
-        coordinator.data.family.children.values() if coordinator.data else []
+    for child_id, child in (
+        coordinator.data.family.children.items() if coordinator.data else []
     ):
-        child_id = child_data.id
-        child_name = child_data.first_name
+        child_capabilities = set()
+        for device_id, device in child.devices.items():
+            capabilities = device.capabilities
+            child_capabilities.update(capabilities)
+            if is_action_supported(
+                capabilities, coordinator.client.devices.async_toggle_device_lock
+            ):
+                entities.append(
+                    FamilyLinkDeviceLock(
+                        coordinator, device, child_id, child.first_name
+                    )
+                )
 
-        _LOGGER.debug("Creating switches for %s", child_name)
+            if CAPABILITY_TODAY_ONLY_OVERRIDES in capabilities:
+                entities.append(DailyLimitDeviceTodaySwitch(coordinator, child, device))
+                entities.append(BedtimeDeviceTodaySwitch(coordinator, child, device))
+                entities.append(SchoolTimeDeviceTodaySwitch(coordinator, child, device))
+        if is_action_supported(
+            child_capabilities, coordinator.client.devices.async_toggle_device_lock
+        ):
+            entities.append(FamilyLinkChildMasterLock(coordinator, child))
 
         # Create time limit control switches for this child
-        # entities.append(FamilyLinkBedtimeSwitch(coordinator, child_id, child_name))
-        # entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child_id, child_name))
-        # entities.append(FamilyLinkDailyLimitSwitch(coordinator, child_id, child_name))
-        # entities.append(FamilyLinkFocusSwitch(coordinator, child_id, child_name))
+        entities.append(FamilyLinkDailyLimitSwitch(coordinator, child))
+        if is_action_supported(
+            child_capabilities,
+            coordinator.client.bedtime.async_toggle_bedtime_weekly_schedule,
+        ):
+            entities.append(FamilyLinkBedtimeSwitch(coordinator, child))
+        if is_action_supported(
+            child_capabilities,
+            coordinator.client.school_time.async_toggle_school_time_weekly_schedule,
+        ):
+            entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child))
+        # Create time limit control switches for this child
+
+        # entities.append(FamilyLinkFocusSwitch(coordinator, child))
         # Create device lock/unlock switches for each device
-        for device in child_data.devices.values():
-            entities.append(
-                FamilyLinkDeviceLock(coordinator, device, child_id, child_name)
-            )
 
     _LOGGER.debug("Created %d total switch entities", len(entities))
     async_add_entities(entities, update_before_add=True)
+
+
+class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
+    """Master switch to lock/unlock all of a child's devices simultaneously."""
+
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
+        """Initialize the master lock switch."""
+        super().__init__(coordinator, child.id, child.first_name)
+
+        self._attr_name = None
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_master_lock"
+        self._attr_icon = "mdi:lock-alert"
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if ALL capable devices are currently locked."""
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            if child and child.devices:
+                # Only check devices that actually support locking
+                capable_devices = [
+                    d
+                    for d in child.devices.values()
+                    if is_action_supported(
+                        d.capabilities,
+                        self.coordinator.client.devices.async_toggle_device_lock,
+                    )
+                ]
+                if not capable_devices:
+                    return False
+
+            # Returns True if at least one device is unlocked
+            return any(not d.is_locked for d in capable_devices)
+        return False
+
+    @property
+    def icon(self) -> str:
+        """Return dynamic icon based on device state."""
+        if not self.is_on:
+            return "mdi:shield-loc"
+        return "mdi:lock-open-variant"
+
+    async def toggle(self, state: bool) -> None:
+        await _verify_admin(self)
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if not child or not child.devices:
+            return
+
+        targets = []
+        for device in child.devices.values():
+            if is_action_supported(
+                device.capabilities,
+                self.coordinator.client.devices.async_toggle_device_lock,
+            ):
+                targets.append(FamilyLinkTarget(self._child_id, device.id))
+                self.coordinator.set_pending_device_state(
+                    device.id, DEVICE_LOCK_ACTION, state
+                )
+
+        if not targets:
+            _LOGGER.warning("No capable devices found to lock for %s", self._child_name)
+            return
+
+        # Fire the batch request
+        success = await self.coordinator.client.devices.async_toggle_device_lock(
+            targets, state
+        )
+
+        self.coordinator.async_set_updated_data(self.coordinator.data)
+
+        # Manually revert all device states if it fails
+        if not success:
+            _LOGGER.error("Failed to toggle master lock for %s", self._child_name)
+            for target in targets:
+                self.coordinator.set_pending_device_state(
+                    target.device_id, DEVICE_LOCK_ACTION, not state
+                )
+            self.coordinator.async_set_updated_data(self.coordinator.data)
+
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.toggle(False)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.toggle(True)
 
 
 class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
@@ -74,7 +191,7 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
     ) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = device.name or f"{child_name} Device {self._device_id} Locked"
+        self._attr_name = None
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_lock"
 
     @property
@@ -90,52 +207,47 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
         if self.coordinator.data and self.coordinator.data.family:
             child = self.coordinator.data.family.children.get(self._child_id)
             if child and device_id in child.devices:
-                return child.devices[device_id].is_locked
-        return False
+                return not child.devices[device_id].is_locked
+        return True
 
     @property
     def icon(self) -> str:
         """Return dynamic icon based on device state."""
-        if self.is_on:
+        if not self.is_on:
             return "mdi:cellphone-lock"
         return "mdi:cellphone"  # Normal/usable
 
-    async def toggle(self, state: bool) -> None:
-        id = self._device_id
-        self.coordinator.set_pending_device_state(id, DEVICE_LOCK_ACTION, state)
-        self.async_write_ha_state()
+    async def mytoggle(self, state: bool) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)
-        success = await self.coordinator.client.devices.async_toggle_device_lock(
+        api_call = self.coordinator.client.devices.async_toggle_device_lock(
             [target], state
         )
-        if not success:
-            _LOGGER.error("Failed to unlock device %s", self._device_name)
-            self.coordinator.set_pending_device_state(id, DEVICE_LOCK_ACTION, not state)
-            self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
+        await self.async_execute_device_action(
+            is_admin_func=True,
+            pending_key=DEVICE_LOCK_ACTION,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle device lock state",
+        )
 
-    async def async_turn_on(self) -> None:
-        await self.toggle(True)
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
 
-    async def async_turn_off(self) -> None:
-        await self.toggle(False)
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
 
 
 class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of bedtime (downtime) control as a switch."""
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
-    ) -> None:
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator, child_id, child_name)
+        super().__init__(coordinator, child.id, child.first_name)
 
-        self._attr_name = f"{child_name} Bedtime"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_bedtime"
-        self._attr_entity_category = EntityCategory.CONFIG
+        self._attr_name = f"{child.first_name} Bedtime"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_bedtime"
+        # self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def is_on(self) -> bool:
@@ -147,18 +259,15 @@ class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
         not populated (e.g. first refresh before appliedTimeLimits returns).
         """
         # Check for pending state first (takes precedence for 5 seconds after change)
-        pending_state = self.coordinator.get_pending_time_limit_state(
-            self._child_id, "bedtime"
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_BEDTIME_SCHEDULE
         )
-        if pending_state is not None:
-            return pending_state
-        child_data = self._get_child_data() or {}
-        today = child_data.get("bedtime_enabled_today")
-        if today is not None:
-            return today
-        weekly = child_data.get("bedtime_enabled")
-        if weekly is not None:
-            return weekly
+        if pending is not None:
+            return pending
+
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            return child.bedtime_enabled
         return False
 
     @property
@@ -166,73 +275,37 @@ class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
         """Return the icon for the switch."""
         return "mdi:sleep" if self.is_on else "mdi:sleep-off"
 
-    async def async_turn_on(self) -> None:
-        """Enable bedtime."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot enable bedtime: client not connected")
-            return
-        _LOGGER.debug("Enabling bedtime for child %s", self._child_name)
-
-        # Set pending state immediately for instant UI feedback
-        self.coordinator.set_pending_time_limit_state(self._child_id, "bedtime", True)
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_enable_bedtime(
-            account_id=self._child_id
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id)
+        api_call = self.coordinator.client.bedtime.async_toggle_bedtime_weekly_schedule(
+            [target], state
         )
 
-        if not success:
-            _LOGGER.error("Failed to enable bedtime for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "bedtime", None
-            )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully enabled bedtime for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
-
-    async def async_turn_off(self) -> None:
-        """Disable bedtime."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot disable bedtime: client not connected")
-            return
-        _LOGGER.debug("Disabling bedtime for child %s", self._child_name)
-
-        # Set pending state immediately for instant UI feedback
-        self.coordinator.set_pending_time_limit_state(self._child_id, "bedtime", False)
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_disable_bedtime(
-            account_id=self._child_id
+        await self.async_execute_child_action(
+            is_admin_func=True,
+            pending_key=CHILD_BEDTIME_SCHEDULE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="failed to enable/disable bedtime schedule",
         )
 
-        if not success:
-            _LOGGER.error("Failed to disable bedtime for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "bedtime", None
-            )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully disabled bedtime for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
 
 
 class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of school time (evening limit) control as a switch."""
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
-    ) -> None:
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator, child_id, child_name)
-        self._attr_name = f"{child_name} School Time"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_school_time"
-        self._attr_entity_category = EntityCategory.CONFIG
+        super().__init__(coordinator, child.id, child.first_name)
+        self._attr_name = f"{child.first_name} School Time"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_school_time"
+        # self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def is_on(self) -> bool:
@@ -244,18 +317,14 @@ class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
         not populated.
         """
         # Check for pending state first (takes precedence for 5 seconds after change)
-        pending_state = self.coordinator.get_pending_time_limit_state(
-            self._child_id, "school_time"
+        pending_state = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_SCHOOLTIME_SCHEDULE
         )
         if pending_state is not None:
             return pending_state
-        child_data = self._get_child_data() or {}
-        today = child_data.get("school_time_enabled_today")
-        if today is not None:
-            return today
-        weekly = child_data.get("school_time_enabled")
-        if weekly is not None:
-            return weekly
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            return child.school_time_enabled
         return False
 
     @property
@@ -263,93 +332,51 @@ class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
         """Return the icon for the switch."""
         return "mdi:school" if self.is_on else "mdi:school-outline"
 
-    async def async_turn_on(self) -> None:
-        """Enable school time."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot enable school time: client not connected")
-            return
-        _LOGGER.debug("Enabling school time for child %s", self._child_name)
-
-        self.coordinator.set_pending_time_limit_state(
-            self._child_id, "school_time", True
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id)
+        api_call = self.coordinator.client.school_time.async_toggle_school_time_weekly_schedule(
+            [target], state
         )
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_enable_school_time(
-            account_id=self._child_id
+        await self.async_execute_child_action(
+            is_admin_func=True,
+            pending_key=CHILD_SCHOOLTIME_SCHEDULE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to enable/disable school time schedule.",
         )
 
-        if not success:
-            _LOGGER.error("Failed to enable school time for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "school_time", None
-            )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully enabled school time for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
 
-    async def async_turn_off(self) -> None:
-        """Disable school time."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot disable school time: client not connected")
-            return
-        _LOGGER.debug("Disabling school time for child %s", self._child_name)
-
-        self.coordinator.set_pending_time_limit_state(
-            self._child_id, "school_time", False
-        )
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_disable_school_time(
-            account_id=self._child_id
-        )
-
-        if not success:
-            _LOGGER.error("Failed to disable school time for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "school_time", None
-            )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully disabled school time for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
 
 
 class FamilyLinkDailyLimitSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of daily limit control as a switch."""
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
-    ) -> None:
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator, child_id, child_name)
+        super().__init__(coordinator, child.id, child.first_name)
 
-        self._attr_name = f"{child_name} Daily Limit"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_daily_limit"
-        self._attr_entity_category = EntityCategory.CONFIG
+        self._attr_name = f"{child.first_name} Daily Limit"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_daily_limit"
+        # self._attr_entity_category = EntityCategory.CONFIG
 
     @property
     def is_on(self) -> bool:
         """Return True if daily limit is enabled."""
         # Check for pending state first (takes precedence for 5 seconds after change)
-        pending_state = self.coordinator.get_pending_time_limit_state(
-            self._child_id, "daily_limit"
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_DAILY_LIMIT_SCHEDULE
         )
-        if pending_state is not None:
-            return pending_state
+        if pending is not None:
+            return pending
 
-        # Otherwise use actual state from API (read from time limit configuration)
-        child_data = self._get_child_data() or {}
-        daily_limit_enabled = child_data.get("daily_limit_enabled")
-        if daily_limit_enabled is not None:
-            return daily_limit_enabled
-        # Default to False if unknown
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            return child.daily_limits_enabled
         return False
 
     @property
@@ -357,59 +384,42 @@ class FamilyLinkDailyLimitSwitch(FamilyLinkAccountEntity, SwitchEntity):
         """Return the icon for the switch."""
         return "mdi:timer" if self.is_on else "mdi:timer-off"
 
-    async def async_turn_on(self) -> None:
-        """Enable daily limit."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot enable daily limit: client not connected")
-            return
-        _LOGGER.debug("Enabling daily limit for child %s", self._child_name)
+    async def mytoggle(self, state: bool) -> None:
 
-        self.coordinator.set_pending_time_limit_state(
-            self._child_id, "daily_limit", True
-        )
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_enable_daily_limit(
-            account_id=self._child_id
-        )
-
-        if not success:
-            _LOGGER.error("Failed to enable daily limit for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "daily_limit", None
+        target = FamilyLinkTarget(self._child_id)
+        api_call = (
+            self.coordinator.client.daily_limits.async_toggle_daily_limits_schedule(
+                targets=[target], enable=state
             )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully enabled daily limit for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
-
-    async def async_turn_off(self) -> None:
-        """Disable daily limit."""
-        await _verify_admin(self)
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot disable daily limit: client not connected")
-            return
-        _LOGGER.debug("Disabling daily limit for child %s", self._child_name)
-
-        self.coordinator.set_pending_time_limit_state(
-            self._child_id, "daily_limit", False
         )
-        self.async_write_ha_state()
-
-        success = await self.coordinator.client.async_disable_daily_limit(
-            account_id=self._child_id
+        await self.async_execute_child_action(
+            is_admin_func=True,
+            pending_key=CHILD_DAILY_LIMIT_SCHEDULE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle Daily limit schedule.",
         )
 
-        if not success:
-            _LOGGER.error("Failed to disable daily limit for %s", self._child_name)
-            self.coordinator.set_pending_time_limit_state(
-                self._child_id, "daily_limit", None
-            )
-            self.async_write_ha_state()
-        else:
-            _LOGGER.info("Successfully disabled daily limit for %s", self._child_name)
-            await self.coordinator.async_request_refresh()
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = super().extra_state_attributes
+
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if not child or not child.daily_limits_schedule:
+            return attributes
+        schedule_list = [
+            {"day": entry.day, "minutes": entry.minutes, "enabled": entry.enabled}
+            for entry in child.daily_limits_schedule
+        ]
+        attributes["daily_limit_schedule"] = schedule_list
+        return attributes
 
 
 class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
@@ -479,3 +489,240 @@ class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
         }
         attributes.update(additional_attributes)
         return attributes
+
+
+class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
+    """Switch to toggle whether a limit is enforced today."""
+
+    _attr_icon = "mdi:timer-check-outline"
+
+    def __init__(self, coordinator, child, device):
+        super().__init__(coordinator, device, child.id, child.first_name)
+        self._attr_name = f"{device.name} Daily Limit Today:"
+        self._attr_unique_id = (
+            f"{DOMAIN}_{child.id}_{device.id}_enforce_daily_limit_today"
+        )
+
+    @property
+    def available(self):
+        child = self.coordinator.data.family.children.get(self._child_id)
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_DAILY_LIMIT_SCHEDULE
+        )
+        if pending is not None:
+            return pending
+
+        if not child:
+            return False
+        if not child.daily_limits_enabled:
+            return False
+        return child.daily_limits_enabled
+
+    @property
+    def is_on(self) -> bool:
+        """Check if today's limit is actively enforced."""
+        pending = self.coordinator.get_pending_device_state(
+            self._device_id,
+            DEVICE_TODAY_DL_OVERRIDE,  # Use a new constant here
+        )
+        if pending is not None:
+            return pending
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not child or not device:
+            return False
+
+        if not child.daily_limits_enabled:
+            return False
+
+        if getattr(device, "daily_limit_today", None):
+            return device.daily_limit_today.enabled
+
+        if child.daily_limits_schedule:
+            today_idx = dt_util.now().isoweekday()
+            for entry in child.daily_limits_schedule:
+                if entry.day == today_idx:
+                    return entry.enabled
+
+        return False
+
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id, self._device_id)
+        api_call = (
+            self.coordinator.client.daily_limits.async_set_today_daily_limit_override(
+                [target], minutes=self.get_today_target_minutes(), enabled=state
+            )
+        )
+
+        await self.async_execute_device_action(
+            is_admin_func=True,
+            pending_key=DEVICE_TODAY_DL_OVERRIDE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle today's limit override",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
+
+
+class BedtimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
+    """Switch to toggle whether a limit is enforced today."""
+
+    _attr_icon = "mdi:timer-check-outline"
+
+    # TODO: bedtime today times....
+    def __init__(self, coordinator, child, device):
+        super().__init__(coordinator, device, child.id, child.first_name)
+        self._attr_name = f"{device.name} Bedtime Today"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_enforce_bedtime_today"
+
+    @property
+    def available(self):
+        child = self.coordinator.data.family.children.get(self._child_id)
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_BEDTIME_SCHEDULE
+        )
+        if pending is not None:
+            return pending
+        if not child:
+            return False
+        if not child.bedtime_enabled:
+            return False
+        return child.bedtime_enabled
+
+    @property
+    def is_on(self) -> bool:
+        """Check if today's limit is actively enforced."""
+        pending = self.coordinator.get_pending_device_state(
+            self._device_id,
+            DEVICE_TODAY_BT_OVERRIDE,
+        )
+        if pending is not None:
+            return pending
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not child or not device:
+            return False
+
+        if not child.bedtime_enabled:
+            return False
+
+        if getattr(device, "bedtime", None):
+            return device.bedtime.enabled
+
+        if child.bedtime_schedule:
+            today_idx = dt_util.now().isoweekday()
+            for entry in child.bedtime_schedule:
+                if entry.day == today_idx:
+                    return entry.enabled
+
+        return False
+
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id, self._device_id)
+        times = self.get_today_bedtime()
+        api_call = self.coordinator.client.bedtime.async_update_bedtime_override(
+            [target],
+            enable=state,
+            start=times[0],
+            end=times[1],
+        )
+
+        await self.async_execute_device_action(
+            is_admin_func=True,
+            pending_key=DEVICE_TODAY_BT_OVERRIDE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle today's limit override",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
+
+
+class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
+    """Switch to toggle whether a limit is enforced today."""
+
+    _attr_icon = "mdi:timer-check-outline"
+
+    # TODO: bedtime today times....
+    def __init__(self, coordinator, child, device):
+        super().__init__(coordinator, device, child.id, child.first_name)
+        self._attr_name = f"{device.name} School Time Today"
+        self._attr_unique_id = (
+            f"{DOMAIN}_{child.id}_{device.id}_enforce_school_time_today"
+        )
+
+    @property
+    def available(self):
+        child = self.coordinator.data.family.children.get(self._child_id)
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, CHILD_SCHOOLTIME_SCHEDULE
+        )
+        if pending is not None:
+            return pending
+        if not child:
+            return False
+        if not child.school_time_enabled:
+            return False
+        return child.school_time_enabled
+
+    @property
+    def is_on(self) -> bool:
+        """Check if today's limit is actively enforced."""
+        pending = self.coordinator.get_pending_device_state(
+            self._device_id,
+            DEVICE_TODAY_ST_OVERRIDE,
+        )
+        if pending is not None:
+            return pending
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not child or not device:
+            return False
+
+        if getattr(device, "schooltime", None):
+            enabled = any(item.enabled for item in device.schooltime)
+            return enabled and child.school_time_enabled
+
+        return child.school_time_enabled
+
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id, self._device_id)
+        start = (self.get_today_schooltime())[0]
+        end = (self.get_today_schooltime())[-1]
+        api_call = (
+            self.coordinator.client.school_time.async_update_school_time_override(
+                [target],
+                enable=state,
+                start=start,
+                end=end,
+            )
+        )
+
+        await self.async_execute_device_action(
+            is_admin_func=True,
+            pending_key=DEVICE_TODAY_ST_OVERRIDE,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle today's limit override",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)

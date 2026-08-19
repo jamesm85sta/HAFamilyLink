@@ -19,11 +19,12 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 PLATFORMS: list[Platform] = [
     # Platform.BINARY_SENSOR,
-    # Platform.BUTTON,
+    Platform.BUTTON,
     # Platform.DEVICE_TRACKER,
     # Platform.SENSOR,
     Platform.SWITCH,
-    # Platform.TIME,
+    Platform.TIME,
+    Platform.NUMBER,
 ]
 
 

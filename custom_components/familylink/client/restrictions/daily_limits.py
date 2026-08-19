@@ -78,17 +78,48 @@ class DailyLimitManager(base_manager.BaseManager):
         # 2. Filter for today's ISO weekday (1-7)
         now_local = datetime.now(ZoneInfo(self.timezone))
         today = now_local.isoweekday()
-
-        limit_list = []
-        for limit in device.daily_limits:
-            if limit.day == today and limit.enabled:
-                limit_list.append(limit)
-        if len(limit_list) > 1:
+        today_limits = [limit for limit in device.daily_limits if limit.day == today]
+        if not today_limits:
+            return None
+        today_limits.sort(
+            key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
+        )
+        if len(today_limits) > 1:
             _LOGGER.debug(
                 "async_get_applied_daily_limit_for_today: more than 1 rule found!"
             )
 
-        return limit_list[0] if limit_list else None
+        return today_limits[0]
+
+    async def async_toggle_daily_limits_schedule(
+        self, targets: list[FamilyLinkTarget], enable: bool
+    ):
+        if enable is None:
+            raise ValueError(
+                "must provide a value for an enable value async_toggle_school_time"
+            )
+        _LOGGER.error("!!! TRACER BULLET 2: THE NEW SWITCH CODE IS RUNNING !!!")
+
+        async def _action(account_id: str):
+            toggle = STATE_ON if enable else STATE_OFF
+            url = people_url(account_id, "timeLimit:update")
+            # fmt: off
+            payload = json.dumps([None,"105419771194439796076",
+                       [None,[[toggle,None,None,None]]]
+                       ,None,[1]])
+            # fmt: on
+            _LOGGER.error("!!! TRACER BULLET3: THE NEW SWITCH CODE IS RUNNING !!!")
+            _LOGGER.error(type(self.http_client))
+            await self.http_client.async_request(
+                "POST", url, data=payload, params={"$httpMethod": "PUT"}
+            )
+
+        return await self._async_process_accounts(
+            targets,
+            "Successfully enabled daily limits for children: %s",
+            _action,
+            self.time_data.clear_cache,
+        )
 
     @requires_capabilities(CAPABILITY_TODAY_ONLY_OVERRIDES)
     async def async_set_today_daily_limit_override(

@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
-
+from homeassistant.helpers.storage import Store
 from custom_components.familylink.client.models import FamilyStatus
 
 from .client.api import FamilyLinkClient
@@ -22,6 +22,10 @@ from .const import (
     DOMAIN,
     LOGGER_NAME,
 )
+
+
+STORAGE_VERSION = 1
+STORAGE_KEY = "familylink_dismissed_notifications"
 from .exceptions import FamilyLinkException, SessionExpiredError
 from .family_link_http_client import FamilyLinkHTTPClient
 
@@ -48,6 +52,12 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             CONF_UPDATE_INTERVAL,
             entry.data.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
         )
+        self.use_first_name = entry.options.get(
+            "use_first_names",
+            entry.data.get("use_first_names", True),
+        )
+        self.store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self.dismissed_ids = set()
         super().__init__(
             hass,
             _LOGGER,
@@ -59,6 +69,16 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             update_interval,
             self._location_tracking_enabled,
         )
+
+    async def async_config_entry_first_refresh(self):
+        # Load dismissed IDs from disk on startup
+        stored_data = await self.store.async_load()
+        if stored_data:
+            self.dismissed_ids = set(stored_data.get("dismissed_ids", []))
+
+        self._async_update_data()
+
+        await super().async_config_entry_first_refresh()
 
     async def _async_update_data(self) -> FamilyStatus:
         """Fetch data from Family Link API."""
@@ -72,8 +92,21 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Auth notification flag reset after successful data fetch"
                 )
+            if result and result.family and result.family.children:
+                for child in result.family.children.values():
+                    if self.use_first_name:
+                        child.name = child.first_name
             self.last_update_success = True
             self.data = result
+
+            google_active_ids = {n.notification_id for n in result.notifications}
+
+            # Remove any dismissed IDs that Google has stopped sending us anyway
+            original_count = len(self.dismissed_ids)
+            self.dismissed_ids = self.dismissed_ids.intersection(google_active_ids)
+            if len(self.dismissed_ids) < original_count:
+                await self.store.async_save({"dismissed_ids": list(self.dismissed_ids)})
+
             return result
 
         except SessionExpiredError as err:
