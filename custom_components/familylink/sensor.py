@@ -70,6 +70,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
     """Sensor showing remaining screen time for a device."""
 
+    _attr_translation_key = "time_remaining_sensor"
+
     def __init__(
         self,
         coordinator,
@@ -80,7 +82,6 @@ class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
         super().__init__(coordinator, device, child.id, child.first_name)
 
         # Removed the colon for cleaner UI sorting!
-        self._attr_name = f"{self._device_name} Screen Time Remaining"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{self._device_id}_screen_time_remaining"
         )
@@ -164,12 +165,12 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
 
     _attr_icon = "mdi:clock-alert-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "next_restriction"
 
     def __init__(self, coordinator, child, device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
 
-        self._attr_translation_key = "next_restriction"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_next_restriction"
 
     def _calculate_time_until(self, target_dt: datetime) -> str:
@@ -281,6 +282,7 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
     _attr_state_class = SensorStateClass.TOTAL
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
     _attr_icon = "mdi:cellphone-information"
+    _attr_translation_key = "screen_time_sensor"
 
     def __init__(
         self,
@@ -290,8 +292,8 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
     ) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, child.id, child.first_name)
-
         self._period = period
+        self._attr_translation_key = f"screen_time_{period}"
 
         # Format the name based on the period (e.g., "Ben Screen Time (7 Days)")
         period_label = period.replace("_", " ").title()
@@ -300,7 +302,6 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
         elif period == "30_day":
             period_label = "30 Days"
 
-        self._attr_name = f"{child.first_name} Screen Time ({period_label})"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_screen_time_{period}"
 
     @property
@@ -353,13 +354,13 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
 
 class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "app_sensor"
 
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator=coordinator, child_id=child.id, child_name=child.first_name
         )
-        self._attr_name = f"{child.first_name} Apps Installed:"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_child_apps_info"
 
     @property
@@ -388,7 +389,7 @@ class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
 
         if not child or not child.apps:
             return attributes
-        attributes["number apps"] = len(child.apps)
+        attributes["number_apps"] = len(child.apps)
         attributes["number_blocked_apps"] = sum(
             1 for app in child.apps.values() if app.is_blocked
         )
@@ -420,15 +421,7 @@ class FamilyLinkDeviceScreenTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
         super().__init__(coordinator, device, child.id, child.first_name)
 
         self._period = period
-
-        # Format the name based on the period
-        period_label = period.replace("_", " ").title()
-        if period == "7_day":
-            period_label = "7 Days"
-        elif period == "30_day":
-            period_label = "30 Days"
-
-        self._attr_name = f"{device.name} Screen Time ({period_label})"
+        self._attr_translation_key = f"dev_screen_time_{period}"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_screen_time_{period}"
 
     @property
@@ -482,13 +475,13 @@ class FamilyLinkChildInfoSensor(FamilyLinkAccountEntity, SensorEntity):
 
     _attr_icon = "mdi:account-child"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_translation_key = "child_info"
 
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the sensor."""
         super().__init__(
             coordinator=coordinator, child_id=child.id, child_name=child.first_name
         )
-        self._attr_name = f"{child.first_name} Child Info"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_child_info"
 
     @property
@@ -576,6 +569,7 @@ class FamilyLinkBatteryLevelSensor(FamilyLinkDeviceEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_icon = "mdi:battery"
+    _attr_translation_key = "sensor_battery_level"
 
     def __init__(
         self,
@@ -586,7 +580,6 @@ class FamilyLinkBatteryLevelSensor(FamilyLinkDeviceEntity, SensorEntity):
         """Initialize the sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
 
-        self._attr_name = f"{self._device_name} Battery Level"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_battery_level"
 
     @property

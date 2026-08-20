@@ -50,9 +50,10 @@ async def async_setup_entry(
 
 
 class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
+    _attr_translation_key = "time_bedtime_start"
+
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} Bedtime Today Start"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_bedtime_today_start"
         self._attr_icon = "mdi:clock-end"
 
@@ -128,9 +129,10 @@ class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 
 class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
+    _attr_translation_key = "time_bedtime_end"
+
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} Bedtime Today Stop"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_bedtime_today_end"
         self._attr_icon = "mdi:clock-end"
 
@@ -206,9 +208,10 @@ class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 
 class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
+    _attr_translation_key = "time_school_time_start"
+
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} School Time Today Start"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_school_time_today_start"
         )
@@ -288,9 +291,10 @@ class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 
 class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
+    _attr_translation_key = "time_school_time_end"
+
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} School Time Today Stop"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_school_time_today_end"
         self._attr_icon = "mdi:clock-end"
 

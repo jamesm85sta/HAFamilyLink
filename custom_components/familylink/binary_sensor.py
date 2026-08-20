@@ -29,26 +29,15 @@ async def async_setup_entry(
     coordinator = hass.data[DOMAIN][entry.entry_id]
     entities = []
 
-    for child_id, child in (
-        coordinator.data.family.children.items() if coordinator.data else []
-    ):
-        for device_id, device in child.devices.items():
+    for child in coordinator.data.family.children.values() if coordinator.data else []:
+        for device in child.devices.values():
             device_caps = device.capabilities or []
-
-            # 1. Bedtime Active
+            entities.append(DailyLimitReachedBinarySensor(coordinator, child, device))
             if "capabilityBedtime" in device_caps:
                 entities.append(BedtimeActiveBinarySensor(coordinator, child, device))
-
-            # 2. School Time Active
             if "capabilitySchoolTimeMode" in device_caps:
                 entities.append(
                     SchoolTimeActiveBinarySensor(coordinator, child, device)
-                )
-
-            # 3. Daily Limit Reached
-            if "capabilityAppUsageLimit" in device_caps:
-                entities.append(
-                    DailyLimitReachedBinarySensor(coordinator, child, device)
                 )
 
     if entities:
@@ -58,13 +47,12 @@ async def async_setup_entry(
 class BedtimeActiveBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
     """Binary sensor indicating if device is currently in bedtime window."""
 
-    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    # _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_translation_key = "bedtime_active"
 
     def __init__(self, coordinator, child, device) -> None:
         """Initialize the bedtime active sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
-
-        self._attr_name = "bedtime_active"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_bedtime_active"
 
     @property
@@ -110,12 +98,11 @@ class SchoolTimeActiveBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
     """Binary sensor indicating if device is currently in school time window."""
 
     _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_translation_key = "schooltime_active"
 
     def __init__(self, coordinator, child, device) -> None:
         """Initialize the school time active sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
-
-        self._attr_name = "schooltime_active"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{self._device_id}_schooltime_active"
         )
@@ -171,11 +158,12 @@ class SchoolTimeActiveBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
 class DailyLimitReachedBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
     """Binary sensor indicating if device has reached its daily time limit."""
 
+    _attr_translation_key = "daily_limit_reached"
+
     def __init__(self, coordinator, child, device) -> None:
         """Initialize the daily limit reached sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
 
-        self._attr_name = "daily_limit_reached"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{self._device_id}_daily_limit_reached"
         )

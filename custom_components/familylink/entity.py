@@ -113,6 +113,7 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         self.model = "Google v1"
         self._device_id = device.id
         self._device_name = device.name
+        self._attr_has_entity_name = True
 
     @property
     def device_info(self) -> DeviceInfo:

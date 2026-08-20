@@ -305,11 +305,6 @@ class AppUsageData:
                     + session.time_spent_seconds
                 )
 
-        if not app_breakdown:
-            _LOGGER.debug(
-                "No app usage data found for %s-%s", start_date.date(), end_date.date()
-            )
-
         return ScreenTimeReport(
             start_date=start_boundary,
             end_date=end_boundary,

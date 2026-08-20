@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from dataclasses import asdict
-from datetime import date, datetime
-from enum import Enum
 
 from custom_components.familylink.client.app_data import AppUsageData
 from custom_components.familylink.client.app_manager import (
@@ -29,28 +25,8 @@ from custom_components.familylink.client.restrictions import (
 )
 
 from .time_data_parser import TimeDataParser
-from datetime import time
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def sanitize_for_json(obj):
-    """Recursively converts dates and enums to strings for JSON serialization (including dict keys)."""
-    if isinstance(obj, dict):
-        # Convert the key to a string if it's a date or enum, and recursively sanitize the value
-        return {
-            str(k) if isinstance(k, (date, datetime, Enum)) else k: sanitize_for_json(v)
-            for k, v in obj.items()
-        }
-    elif isinstance(obj, list):
-        return [sanitize_for_json(v) for v in obj]
-    elif isinstance(obj, (date, datetime)):
-        return obj.isoformat()
-    elif isinstance(obj, Enum):
-        return obj.value
-    elif isinstance(obj, time):
-        return str(obj)
-    return obj
 
 
 class FamilyLinkClient:
@@ -237,33 +213,56 @@ class FamilyLinkClient:
 
         # --- DEBUG DUMP START ---
 
-        try:
-            dump_path = "family_status_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(family_stat))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump FamilyStatus: %s", e)
-        try:
-            dump_path = "time_data_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(time_data))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped time_data to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump time_data: %s", e)
-        try:
-            dump_path = "applied_times_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(applied_times))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped applied_times to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump applied_times: %s", e)
+        # import json
+
+        # from dataclasses import asdict
+        # from datetime import date, datetime,time
+        # from enum import Enum
+        # def sanitize_for_json(obj):
+        #     """Recursively converts dates and enums to strings for JSON serialization (including dict keys)."""
+        #     if isinstance(obj, dict):
+        #         # Convert the key to a string if it's a date or enum, and recursively sanitize the value
+        #         return {
+        #             str(k) if isinstance(k, (date, datetime, Enum)) else k: sanitize_for_json(v)
+        #             for k, v in obj.items()
+        #         }
+        #     elif isinstance(obj, list):
+        #         return [sanitize_for_json(v) for v in obj]
+        #     elif isinstance(obj, (date, datetime)):
+        #         return obj.isoformat()
+        #     elif isinstance(obj, Enum):
+        #         return obj.value
+        #     elif isinstance(obj, time):
+        #         return str(obj)
+        #     return obj
+
+        # try:
+        #     dump_path = "family_status_dump.json"
+        #     # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
+        #     clean_dict = sanitize_for_json(asdict(family_stat))
+        #     with open(dump_path, "w", encoding="utf-8") as f:
+        #         json.dump(clean_dict, f, indent=2)
+        #     # _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
+        # except Exception as e:
+        #     _LOGGER.error("Failed to dump FamilyStatus: %s", e)
+        # try:
+        #     dump_path = "time_data_dump.json"
+        #     # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
+        #     clean_dict = sanitize_for_json(asdict(time_data))
+        #     with open(dump_path, "w", encoding="utf-8") as f:
+        #         json.dump(clean_dict, f, indent=2)
+        #     # _LOGGER.debug("Successfully dumped time_data to %s", dump_path)
+        # except Exception as e:
+        #     _LOGGER.error("Failed to dump time_data: %s", e)
+        # try:
+        #     dump_path = "applied_times_dump.json"
+        #     # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
+        #     clean_dict = sanitize_for_json(asdict(applied_times))
+        #     with open(dump_path, "w", encoding="utf-8") as f:
+        #         json.dump(clean_dict, f, indent=2)
+        #     # _LOGGER.debug("Successfully dumped applied_times to %s", dump_path)
+        # except Exception as e:
+        #     _LOGGER.error("Failed to dump applied_times: %s", e)
         # --- DEBUG DUMP END ---
 
         return family_stat

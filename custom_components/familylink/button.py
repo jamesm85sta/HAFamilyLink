@@ -72,6 +72,8 @@ async def async_setup_entry(
 class RingDeviceButton(FamilyLinkDeviceEntity, ButtonEntity):
     """Button to ring a Family Link device (make it sound to help locate it)."""
 
+    _attr_translation_key = "ring_button"
+
     def __init__(
         self,
         coordinator: FamilyLinkDataUpdateCoordinator,
@@ -81,7 +83,6 @@ class RingDeviceButton(FamilyLinkDeviceEntity, ButtonEntity):
     ) -> None:
         """Initialize the button."""
         super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = f"{device.name} Ring"
         self._attr_unique_id = f"{DOMAIN}_{child_id}_{device.id}_ring"
         self._attr_icon = "mdi:bell-ring"
 

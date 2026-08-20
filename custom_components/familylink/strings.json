@@ -1,111 +1,306 @@
 {
-	"options": {
-		"step": {
-			"init": {
-				"title": "Family Link Control Panel",
-				"description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customize individual child profiles."
-			},
-			"general_settings": {
-				"title": "General Settings",
-				"description": "### Core Parameters\nFine-tune how frequently Home Assistant talks to Google's backend.",
-				"data": {
-				"update_interval": "Update Interval (seconds)",
-				"timeout": "Request Timeout (seconds)",
-				"enable_location_tracking": "Enable Location Tracking"
-				},
-				"data_description": {
-				"update_interval": "Lowering this makes updates faster but consumes more resources."
-				}
-			},
-			"child_apps": {
-				"title": "Child Options",
-				"description": "### Focus Mode Configuration for **{child_name}**\nCheck the boxes below to specify which apps are allowed to run during study sessions.",
-				"data": {
-				"allowed_apps": "Whitelisted Applications"
-				}
-			}
-		}
-	},
-	"config": {
-		"step": {
-			"user": {
-				"title": "Google Family Link",
-				"description": "Choose how to connect to the Family Link Auth service.",
-				"menu_options": {
-					"auto_detect": "Auto-detect (add-on or local file)",
-					"manual_url": "Manual URL configuration (Docker standalone)"
-				}
-			},
-			"manual_url": {
-				"title": "Authentication Server URL",
-				"description": "No local authentication source was detected. Please enter the URL of your Family Link Auth container.\n\nExample: `http://192.168.1.100:8099` or `http://familylink-auth:8099`\n\nIf the auth server requires an API key (auth container v1.7.0+), append it to the URL: `http://192.168.1.100:8099?api_key=<key>` (key in the container's `data/api_key` file).",
-				"data": {
-					"auth_url": "Authentication Server URL"
-				}
-			},
-			"configure": {
-				"title": "Configure Family Link",
-				"description": "Authentication source: {auth_source}",
-				"data": {
-					"name": "Integration Name",
-					"update_interval": "Update Interval (seconds)",
-					"timeout": "Request Timeout (seconds)",
-					"enable_location_tracking": "Enable GPS location tracking"
-				},
-				"data_description": {
-					"enable_location_tracking": "When enabled, each location poll may send a notification to the child's device. Disabled by default for privacy."
-				}
-			}
-		},
-		"error": {
-			"cannot_connect": "Cannot connect to authentication server. Please verify the URL and ensure the container is running.",
-			"invalid_auth": "No cookies found. Please authenticate first using the Family Link Auth add-on or container.",
-			"url_required": "URL is required",
-			"no_cookies": "Server is reachable but no cookies found. Please authenticate first via the web interface.",
-			"invalid_api_key": "The server requires an API key. Append ?api_key=<key> to the URL — the key is in the 'api_key' file of the auth container's data directory (e.g. ./data/api_key).",
-			"unknown": "Unexpected error occurred"
-		},
-		"abort": {
-			"already_configured": "Integration is already configured",
-			"invalid_config": "Invalid configuration"
-		}
-	},
-	"entity": {
-		"sensor": {
-			"daily_screen_time": {
-				"name": "Daily Screen Time"
-			},
-			"screen_time_formatted": {
-				"name": "Screen Time (formatted)"
-			},
-			"installed_apps": {
-				"name": "Installed Apps"
-			},
-			"blocked_apps": {
-				"name": "Blocked Apps"
-			},
-			"apps_with_time_limits": {
-				"name": "Apps with Time Limits"
-			},
-			"device_count": {
-				"name": "Device Count"
-			},
-			"child_info": {
-				"name": "Child Info"
-			},
-			"top_app": {
-				"name": "Top App {rank}"
-			}
-		},
-		"switch": {
-			"device_lock": {
-				"name": "Device Lock"
-			}
-		},
-		"device_tracker": {
-			"location": {
-				"name": "Location"
-			}
-		}
-	}
+  "options": {
+    "step": {
+      "init": {
+        "title": "Family Link Control Panel",
+        "description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customize individual child profiles."
+      },
+      "general_settings": {
+        "title": "General Settings",
+        "description": "### Core Parameters\nFine-tune how frequently Home Assistant talks to Google's backend.",
+        "data": {
+          "update_interval": "Update Interval (seconds)",
+          "timeout": "Request Timeout (seconds)",
+          "enable_location_tracking": "Enable Location Tracking"
+        },
+        "data_description": {
+          "update_interval": "Lowering this makes updates faster but consumes more resources."
+        }
+      },
+      "child_apps": {
+        "title": "Child Options",
+        "description": "### Focus Mode Configuration for **{child_name}**\nCheck the boxes below to specify which apps are allowed to run during study sessions.",
+        "data": {
+          "allowed_apps": "Whitelisted Applications"
+        }
+      }
+    }
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Google Family Link",
+        "description": "Choose how to connect to the Family Link Auth service.",
+        "menu_options": {
+          "auto_detect": "Auto-detect (add-on or local file)",
+          "manual_url": "Manual URL configuration (Docker standalone)"
+        }
+      },
+      "manual_url": {
+        "title": "Authentication Server URL",
+        "description": "No local authentication source was detected. Please enter the URL of your Family Link Auth container.\n\nExample: `http://192.168.1.100:8099` or `http://familylink-auth:8099`\n\nIf the auth server requires an API key (auth container v1.7.0+), append it to the URL: `http://192.168.1.100:8099?api_key=<key>` (key in the container's `data/api_key` file).",
+        "data": {
+          "auth_url": "Authentication Server URL"
+        }
+      },
+      "configure": {
+        "title": "Configure Family Link",
+        "description": "Authentication source: {auth_source}",
+        "data": {
+          "name": "Integration Name",
+          "update_interval": "Update Interval (seconds)",
+          "timeout": "Request Timeout (seconds)",
+          "enable_location_tracking": "Enable GPS location tracking"
+        },
+        "data_description": {
+          "enable_location_tracking": "When enabled, each location poll may send a notification to the child's device. Disabled by default for privacy."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to authentication server. Please verify the URL and ensure the container is running.",
+      "invalid_auth": "No cookies found. Please authenticate first using the Family Link Auth add-on or container.",
+      "url_required": "URL is required",
+      "no_cookies": "Server is reachable but no cookies found. Please authenticate first via the web interface.",
+      "invalid_api_key": "The server requires an API key. Append ?api_key=<key> to the URL — the key is in the 'api_key' file of the auth container's data directory (e.g. ./data/api_key).",
+      "unknown": "Unexpected error occurred"
+    },
+    "abort": {
+      "already_configured": "Integration is already configured",
+      "invalid_config": "Invalid configuration"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bedtime_active": {
+        "name": "Bedtime Active",
+        "state": {
+          "on": "Active",
+          "off": "Not Active"
+        }
+      },
+      "schooltime_active": {
+        "name": "School Time Active",
+        "state": {
+          "on": "Active",
+          "off": "Not Active"
+        }
+      },
+      "daily_limit_reached": {
+        "name": "Daily Limit Reached",
+        "state": {
+          "on": "Reached",
+          "off": "Not Reached"
+        }
+      }
+    },
+    "button": {
+      "ring_button": {
+        "name": "Ring"
+      }
+    },
+    "sensor": {
+      "time_remaining_sensor": {
+        "name": "Screen Time Remaining",
+        "state_attributes": {
+          "total_allowed_minutes": { "name": "Total Allowed Minutes" },
+          "used_minutes": { "name": "Used Minutes" },
+          "daily_limit_enabled": { "name": "Daily Limit Enabled" },
+          "percentage_used": { "name": "Percent Used" }
+        }
+      },
+      "next_restriction": {
+        "name": "Next Restriction",
+        "state_attributes": {
+          "target_timestamp": { "name": "Next Event Time" },
+          "restriction_type": { "name": "Next Restriction" }
+        }
+      },
+      "screen_time_today": {
+        "name": "Screen Time (Today)",
+        "state_attributes": {
+          "top_apps": {
+            "name": "Top Apps"
+          },
+          "start_date": {
+            "name": "Start Date"
+          },
+          "end_date": {
+            "name": "End Date"
+          }
+        }
+      },
+      "screen_time_7_day": {
+        "name": "Screen Time (7 Days)",
+        "state_attributes": {
+          "top_apps": {
+            "name": "Top Apps"
+          },
+          "start_date": {
+            "name": "Start Date"
+          },
+          "end_date": {
+            "name": "End Date"
+          }
+        }
+      },
+      "screen_time_30_day": {
+        "name": "Screen Time (30 Days)",
+        "state_attributes": {
+          "top_apps": {
+            "name": "Top Apps"
+          },
+          "start_date": {
+            "name": "Start Date"
+          },
+          "end_date": {
+            "name": "End Date"
+          }
+        }
+      },
+      "app_sensor": {
+        "name": "Apps Installed:",
+        "state_attributes": {
+          "number_apps": { "name": "Number of Apps" },
+          "number_blocked_apps": { "name": "Number of Blocked Apps" },
+          "number_time_limited_apps": {
+            "name": "Number of Apps with Time Limits"
+          },
+          "number_always_allow_apps": {
+            "name": "Number of Always Allowed Apps"
+          }
+        }
+      },
+      "dev_screen_time_today": {
+        "name": "Screen Time Today",
+        "state_attributes": {
+          "top_apps": { "name": "Top Apps" },
+          "start_date": { "name": "Start Date" },
+          "end_date": { "name": "End Date" }
+        }
+      },
+      "dev_screen_time_7_day": {
+        "name": "Screen Time Last 7 Days",
+        "state_attributes": {
+          "top_apps": { "name": "Top Apps" },
+          "start_date": { "name": "Start Date" },
+          "end_date": { "name": "End Date" }
+        }
+      },
+      "dev_screen_time_30_day": {
+        "name": "Screen Time Last 30 Days",
+        "state_attributes": {
+          "top_apps": { "name": "Top Apps" },
+          "start_date": { "name": "Start Date" },
+          "end_date": { "name": "End Date" }
+        }
+      },
+      "child_info": {
+        "name": "Child Information",
+        "state_attributes": {
+          "user_id": { "name": "User Id" },
+          "role": { "name": "Role" },
+          "name": { "name": "Name" },
+          "given_name": { "name": "Given Name" },
+          "family_name": { "name": "Family Name" },
+          "email": { "name": "Email" },
+          "birthday": { "name": "Birthday" },
+          "gender": { "name": "Gender" }
+        }
+      },
+      "sensor_battery_level": {
+        "name": "Battery Level",
+        "state_attributes": {
+          "last_seen": { "name": "Last Seen" }
+        }
+      }
+    },
+    "switch": {
+      "switch_bedtime_schedule": {
+        "name": "Bedtime Schedule",
+        "state_attributes": {
+          "bedtime_schedule": {
+            "name": "Bedtime Schedule"
+          }
+        }
+      },
+      "switch_school_time_schedule": {
+        "name": "School Time Schedule",
+        "state_attributes": {
+          "school_time_schedule": {
+            "name": "School Time Schedule"
+          }
+        }
+      },
+      "switch_daily_limit_schedule": {
+        "name": "Daily Limit Schedule",
+        "state_attributes": {
+          "daily_limit_schedule": {
+            "name": "Daily Limit Schedule"
+          }
+        }
+      },
+      "switch_daily_limit_today": {
+        "name": "Daily Limit Today"
+      },
+      "switch_bedtime_today": {
+        "name": "Bedtime Today"
+      },
+      "switch_school_time_today": {
+        "name": "School Time Today"
+      }
+    },
+    "time": {
+      "time_bedtime_start": {
+        "name": "Bedtime Today Start",
+        "state_attributes": {
+          "is_override_active": { "name": "Override Active" }
+        }
+      },
+      "time_bedtime_end": {
+        "name": "Bedtime Today End",
+        "state_attributes": {
+          "is_override_active": { "name": "Override Active" }
+        }
+      },
+      "time_school_time_start": {
+        "name": "School Time Today Start",
+        "state_attributes": {
+          "is_override_active": { "name": "Override Active" }
+        }
+      },
+      "time_school_time_end": {
+        "name": "School Time Today End",
+        "state_attributes": {
+          "is_override_active": "Override Active"
+        }
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Location",
+        "state_attributes": {
+          "source_device": {
+            "name": "Reporting Device"
+          },
+          "place_name": {
+            "name": "Current Place"
+          },
+          "location_timestamp": {
+            "name": "Last Updated"
+          }
+        }
+      }
+    },
+    "number": {
+      "daily_limit_today": {
+        "name": "Daily Limit Today",
+        "state_attributes": {
+          "is_override_active": {
+            "name": "Override Active"
+          }
+        }
+      }
+    }
+  }
 }

@@ -145,7 +145,6 @@ class DeviceManager(base_manager.BaseManager):
         data = await self.http_client.async_request(
             "GET", url, params=params, allow_404=True
         )
-        _LOGGER.debug(data)
 
         if not isinstance(data, list) or len(data) < 2:
             return None

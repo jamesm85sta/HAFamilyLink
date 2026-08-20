@@ -241,11 +241,12 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
 class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of bedtime (downtime) control as a switch."""
 
+    _attr_translation_key = "switch_bedtime_schedule"
+
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, child.id, child.first_name)
 
-        self._attr_name = f"{child.first_name} Bedtime"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_bedtime"
         # self._attr_entity_category = EntityCategory.CONFIG
 
@@ -317,10 +318,11 @@ class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
 class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of school time (evening limit) control as a switch."""
 
+    _attr_translation_key = "switch_school_time_schedule"
+
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, child.id, child.first_name)
-        self._attr_name = f"{child.first_name} School Time"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_school_time"
         # self._attr_entity_category = EntityCategory.CONFIG
 
@@ -390,11 +392,12 @@ class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
 class FamilyLinkDailyLimitSwitch(FamilyLinkAccountEntity, SwitchEntity):
     """Representation of daily limit control as a switch."""
 
+    _attr_translation_key = "switch_daily_limit_schedule"
+
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, child.id, child.first_name)
 
-        self._attr_name = f"{child.first_name} Daily Limit"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_daily_limit"
         # self._attr_entity_category = EntityCategory.CONFIG
 
@@ -468,7 +471,6 @@ class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
         """Initialize the switch entity."""
         super().__init__(coordinator, child_id, child_name)
 
-        self._attr_name = f"{self._child_name} Focus Mode Master"
         self._attr_unique_id = f"familylink_focus_mode_master_{self._child_id}"
         self._attr_icon = "mdi:center-focus-strong"
         self._attr_entity_category = EntityCategory.CONFIG
@@ -529,10 +531,10 @@ class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
     _attr_icon = "mdi:timer-check-outline"
+    _attr_translation_key = "switch_daily_limit_today"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} Daily Limit Today:"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_enforce_daily_limit_today"
         )
@@ -609,11 +611,10 @@ class BedtimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
     _attr_icon = "mdi:timer-check-outline"
+    _attr_translation_key = "switch_bedtime_today"
 
-    # TODO: bedtime today times....
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} Bedtime Today"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_enforce_bedtime_today"
 
     @property
@@ -689,11 +690,10 @@ class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
     _attr_icon = "mdi:timer-check-outline"
+    _attr_translation_key = "switch_school_time_today"
 
-    # TODO: bedtime today times....
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} School Time Today"
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_enforce_school_time_today"
         )

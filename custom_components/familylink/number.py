@@ -30,8 +30,6 @@ async def async_setup_entry(
     entities = []
 
     for child in coordinator.data.family.children.values() if coordinator.data else []:
-        child_id = child.id
-        child_name = child.first_name
         child_capabilities = set()
 
         for device in child.devices.values():
@@ -81,10 +79,11 @@ class DailyLimitDeviceNumber(FamilyLinkDeviceEntity, NumberEntity):
     _attr_native_max_value = 480  # 8 hours
     _attr_native_step = 5
     _attr_mode = NumberMode.BOX
+    _attr_translation_key = "daily_limit_today"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
-        self._attr_name = f"{device.name} Daily Limit Today Minutes:"
+
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_daily_limit_number"
 
     def _get_today_schedule_minutes(self, child):

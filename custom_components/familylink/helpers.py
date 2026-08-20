@@ -3,10 +3,13 @@ import logging
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-
+from .coordinator import FamilyLinkDataUpdateCoordinator
+from .exceptions import FamilyLinkException
+from homeassistant.helpers import entity_registry as er
 from custom_components.familylink.const import (
     DOMAIN,
 )
+from homeassistant.exceptions import ServiceValidationError
 
 from .client.models import FamilyLinkTarget
 
@@ -208,3 +211,93 @@ def get_google_device_ids_from_child_id(
                     break
 
     return google_device_ids
+
+
+def _get_coordinator_for_target(
+    hass: HomeAssistant,
+    entity_id: str | None = None,
+    device_id: str | None = None,
+    child_id: str | None = None,
+) -> FamilyLinkDataUpdateCoordinator:
+    """Find the correct coordinator with optimized registry lookups."""
+    domain_data = hass.data.get(DOMAIN, {})
+    if not domain_data:
+        raise ServiceValidationError("Family Link integration is not loaded.")
+    target_entry_id = None
+    # 1. Resolve via Entity Registry
+    if entity_id:
+        ent_reg = er.async_get(hass)
+        entity_entry = ent_reg.async_get(entity_id)
+        if entity_entry:
+            if entity_entry.platform != DOMAIN:
+                raise ServiceValidationError(
+                    f"Entity '{entity_id}' does not belong to the Family Link integration."
+                )
+            target_entry_id = entity_entry.config_entry_id
+    # 2. Resolve via Device Registry (Optimized)
+    if not target_entry_id and device_id:
+        dev_reg = dr.async_get(hass)
+        device_entry = dev_reg.async_get(device_id)
+        if device_entry:
+            for entry_id in device_entry.config_entries:
+                if entry_id in domain_data:
+                    target_entry_id = entry_id
+                    break
+
+            if not target_entry_id:
+                raise ServiceValidationError(
+                    f"Device '{device_id}' does not belong to the Family Link integration."
+                )
+    # 3. Return Coordinator if pinpointed
+    if target_entry_id:
+        if target_entry_id in domain_data:
+            coordinator = domain_data[target_entry_id]
+            if coordinator.client is None:
+                raise FamilyLinkException("Family Link client is not connected.")
+            return coordinator
+        else:
+            raise ServiceValidationError(
+                "The target Family Link account is currently unavailable."
+            )
+    # If entity/device were explicitly passed but failed to resolve, abort.
+    if entity_id or device_id:
+        raise ServiceValidationError(
+            "Provided entity or device could not be resolved in the Home Assistant registry."
+        )
+    # 4. Fallback: Resolve via Child ID
+    if child_id:
+        matched_coordinators = []
+        for coord in domain_data.values():
+            if coord and coord.data and getattr(coord.data, "family", None):
+                if child_id in coord.data.family.children:
+                    matched_coordinators.append(coord)
+
+        if len(matched_coordinators) == 1:
+            coordinator = matched_coordinators[0]
+            if coordinator.client is None:
+                raise FamilyLinkException("Family Link client is not connected.")
+            return coordinator
+        elif len(matched_coordinators) > 1:
+            raise ServiceValidationError(
+                "This child account exists in multiple configurations. "
+                "You must provide an 'entity_id' or 'device_id' to specify the target."
+            )
+        else:
+            raise ServiceValidationError(
+                f"Could not find child account '{child_id}' in any configuration."
+            )
+
+    # 5. Final fallback: Global domain call
+    if len(domain_data) == 1:
+        coordinator = next(iter(domain_data.values()))
+        if coordinator.client is None:
+            raise FamilyLinkException("Family Link client is not connected.")
+        return coordinator
+    elif len(domain_data) > 1:
+        raise ServiceValidationError(
+            "Multiple Family Link accounts are configured. You must provide an target ID."
+        )
+
+    raise ServiceValidationError(
+        "Could not determine which Family Link account to target."
+    )
