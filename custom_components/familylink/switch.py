@@ -12,7 +12,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .client.models import Device, FamilyLinkTarget, TimeWindow
+from .client.models import Device, FamilyLinkTarget
 from .const import (
     CHILD_BEDTIME_SCHEDULE,
     CHILD_DAILY_LIMIT_SCHEDULE,
@@ -20,9 +20,9 @@ from .const import (
     DEVICE_LOCK_ACTION,
     DEVICE_TODAY_BT_OVERRIDE,
     DEVICE_TODAY_DL_OVERRIDE,
+    DEVICE_TODAY_ST_OVERRIDE,
     DOMAIN,
     LOGGER_NAME,
-    DEVICE_TODAY_ST_OVERRIDE,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
@@ -51,7 +51,7 @@ async def async_setup_entry(
         coordinator.data.family.children.items() if coordinator.data else []
     ):
         child_capabilities = set()
-        for device_id, device in child.devices.items():
+        for device in child.devices.values():
             capabilities = device.capabilities
             child_capabilities.update(capabilities)
             if is_action_supported(
@@ -290,6 +290,23 @@ class FamilyLinkBedtimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
             error_message="failed to enable/disable bedtime schedule",
         )
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = super().extra_state_attributes
+        child = self.coordinator.data.family.children.get(self._child_id)
+
+        if child and child.bedtime_schedule:
+            attributes["bedtime_schedule"] = [
+                {
+                    "day": entry.day,
+                    "start": str(entry.start),
+                    "end": str(entry.end),
+                    "enabled": entry.enabled,
+                }
+                for entry in child.bedtime_schedule
+            ]
+        return attributes
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self.mytoggle(True)
 
@@ -331,6 +348,23 @@ class FamilyLinkSchoolTimeSwitch(FamilyLinkAccountEntity, SwitchEntity):
     def icon(self) -> str:
         """Return the icon for the switch."""
         return "mdi:school" if self.is_on else "mdi:school-outline"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = super().extra_state_attributes
+        child = self.coordinator.data.family.children.get(self._child_id)
+
+        if child and child.school_time_schedule:
+            attributes["school_time_schedule"] = [
+                {
+                    "day": entry.day,
+                    "start": str(entry.start),
+                    "end": str(entry.end),
+                    "enabled": entry.enabled,
+                }
+                for entry in child.school_time_schedule
+            ]
+        return attributes
 
     async def mytoggle(self, state: bool) -> None:
         target = FamilyLinkTarget(self._child_id)
@@ -551,7 +585,7 @@ class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
         target = FamilyLinkTarget(self._child_id, self._device_id)
         api_call = (
             self.coordinator.client.daily_limits.async_set_today_daily_limit_override(
-                [target], minutes=self.get_today_target_minutes(), enabled=state
+                [target], minutes=self.get_today_daily_limit(), enabled=state
             )
         )
 

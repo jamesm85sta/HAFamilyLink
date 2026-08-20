@@ -93,7 +93,7 @@ class Device:
     bonus_seconds: int = 0
     used_msec: int = 0
     # Store all found limits and windows across the whole payload
-    daily_limits: DailyLimit = field(default_factory=list)
+    daily_limit: DailyLimit | None = None
     bedtime: TimeWindow = field(default_factory=list)
     schooltime: list[TimeWindow] = field(default_factory=list)
     screen_time_reports: dict[str, ScreenTimeReport] = field(default_factory=dict)

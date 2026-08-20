@@ -92,10 +92,10 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(
                     "Auth notification flag reset after successful data fetch"
                 )
-            if result and result.family and result.family.children:
-                for child in result.family.children.values():
-                    if self.use_first_name:
-                        child.name = child.first_name
+            # if result and result.family and result.family.children:
+            # for child in result.family.children.values():
+            #    if self.use_first_name:
+            #        child.name = child.first_name
             self.last_update_success = True
             self.data = result
 

@@ -20,6 +20,7 @@ from .client.const import (
     DEFAULT_BEDTIME_START,
     DEFAULT_SCHOOL_START,
     DEFAULT_SCHOOL_END,
+    DEFAULT_DAILY_LIMIT,
 )
 
 from .coordinator import FamilyLinkDataUpdateCoordinator
@@ -175,13 +176,13 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         # 4. Sync Everything
         await self.coordinator.async_request_refresh()
 
-    def get_today_target_minutes(self) -> int:
+    def get_today_daily_limit(self) -> int:
         """Shared logic to determine today's target limit."""
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
 
         if not child:
-            return 90
+            return DEFAULT_DAILY_LIMIT
 
         # 1. The Explicit Override Value
         if getattr(device, "daily_limit_today", None):
@@ -195,7 +196,7 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
                     return entry.minutes
 
         # 3. Generic Fallback
-        return 90
+        return DEFAULT_DAILY_LIMIT
 
     def get_today_bedtime(self) -> list[time]:
         child = self.coordinator.data.family.children.get(self._child_id)

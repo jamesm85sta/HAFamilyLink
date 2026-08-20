@@ -136,7 +136,7 @@ class DailyLimitDeviceNumber(FamilyLinkDeviceEntity, NumberEntity):
         device = child.devices.get(self._device_id) if child else None
         if not child or not device:
             return None
-        return self.get_today_target_minutes()
+        return self.get_today_daily_limit()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

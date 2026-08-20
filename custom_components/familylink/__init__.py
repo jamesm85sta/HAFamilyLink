@@ -18,10 +18,10 @@ from .services import async_setup_services, async_unload_services
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 PLATFORMS: list[Platform] = [
-    # Platform.BINARY_SENSOR,
+    Platform.BINARY_SENSOR,
     Platform.BUTTON,
-    # Platform.DEVICE_TRACKER,
-    # Platform.SENSOR,
+    Platform.DEVICE_TRACKER,
+    Platform.SENSOR,
     Platform.SWITCH,
     Platform.TIME,
     Platform.NUMBER,

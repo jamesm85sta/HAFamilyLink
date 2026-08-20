@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
-import json
 import logging
-from homeassistant.util import dt as dt_util
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -13,12 +11,13 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
-from .const import CONF_ENABLE_LOCATION_TRACKING, DOMAIN, LOGGER_NAME
+from .const import (
+    DOMAIN,
+    LOGGER_NAME,
+)
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 
@@ -26,10 +25,11 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
 from .client.capabilities import (
-    CAPABILITY_TODAY_ONLY_OVERRIDES,
-    CAPABILITY_ON_DEMAND_LOCK_DEVICE,
-    CAPABILITY_RING,
     CAPABILITY_BATTERY_REPORTING,
+    CAPABILITY_APP_ACTIVITY,
+    CAPABILITY_APP_USAGE_LIMIT,
+    CAPABILITY_BEDTIME,
+    CAPABILITY_SCHOOL_TIME_MODE,
 )
 
 
@@ -37,47 +37,32 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     entities = []
 
-    for child_id, child in coordinator.data.family.children.items():
+    for child in coordinator.data.family.children.values():
         # ... (Child-level entities here) ...
+        entities.append(FamilyLinkChildInfoSensor(coordinator, child))
+        entities.append(FamilyLinkAppSensor(coordinator, child))
+        for period in ["today", "7_day", "30_day"]:
+            entities.append(FamilyLinkScreenTimeSensor(coordinator, child, period))
 
-        for device_id, device in child.devices.items():
+        for device in child.devices.values():
             device_caps = device.capabilities or []
+            entities.append(NextRestrictionSensor(coordinator, child, device))
 
-            # 1. Base Entities (Always spawned)
-            entities.extend(
-                [
-                    FamilyLinkScreenTimeSensor(coordinator, child, device=device),
-                    ScreenTimeRemainingSensor(coordinator, child, device),
-                    DailyLimitDeviceSensor(
-                        coordinator, child, device
-                    ),  # The read-only state
-                ]
-            )
-
-            # 2. Capability-Gated Entities!
-
-            # Only spawn override controls if the device supports today-only overrides
-            if CAPABILITY_TODAY_ONLY_OVERRIDES in device_caps:  #
-                entities.extend(
-                    [
-                        DailyLimitDeviceNumber(coordinator, child, device),
-                        ClearOverrideButton(coordinator, child, device),
-                    ]
-                )
-
-            # Only spawn the lock switch if the device supports on-demand locking
-            if CAPABILITY_ON_DEMAND_LOCK_DEVICE in device_caps:  #
-                entities.append(DeviceLockSwitch(coordinator, child, device))
-
-            # Only spawn the ring button if the device supports it
-            if CAPABILITY_RING in device_caps:  # [cite: 9]
-                entities.append(RingDeviceButton(coordinator, child, device))
-
-            # Only spawn the battery sensor if the device reports it
-            if CAPABILITY_BATTERY_REPORTING in device_caps:  # [cite: 9]
+            if CAPABILITY_APP_USAGE_LIMIT in device_caps:
+                entities.append(ScreenTimeRemainingSensor(coordinator, child, device))
+            if CAPABILITY_BATTERY_REPORTING in device_caps:
                 entities.append(
                     FamilyLinkBatteryLevelSensor(coordinator, child, device)
                 )
+            if CAPABILITY_APP_ACTIVITY in device_caps:
+                for period in ["today", "7_day", "30_day"]:
+                    entities.append(
+                        FamilyLinkDeviceScreenTimeSensor(
+                            coordinator, child, device, period
+                        )
+                    )
+
+            # FamilyLinkScreenTimeSensor(coordinator, child, device=device),
 
     async_add_entities(entities, update_before_add=True)
 
@@ -87,17 +72,17 @@ class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
 
     def __init__(
         self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
+        coordinator,
+        child,
         device,
-        child_id: str,
-        child_name: str,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device, child_id, child_name)
+        super().__init__(coordinator, device, child.id, child.first_name)
 
+        # Removed the colon for cleaner UI sorting!
         self._attr_name = f"{self._device_name} Screen Time Remaining"
         self._attr_unique_id = (
-            f"{DOMAIN}_{child_id}_{self._device_id}_screen_time_remaining"
+            f"{DOMAIN}_{child.id}_{self._device_id}_screen_time_remaining"
         )
         self._attr_icon = "mdi:clock-time-four-outline"
         self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
@@ -105,454 +90,486 @@ class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
         self._attr_state_class = SensorStateClass.MEASUREMENT
 
     @property
-    def native_value(self) -> int | None:
+    def available(self) -> bool:
+        """Sensor is only available if Daily Limits are active today."""
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
-        if not child or not device:
-            return None
-        if not child.daily_limits_enabled:
-            return None
+
+        if not child or not child.daily_limits_enabled:
+            return False
+
+        # 1. Check applied override
         if getattr(device, "daily_limit_today", None):
-            return device.daily_limit_today.minutes
-        if getattr(child, "daily_limit_today", None):
-            return child.daily_limit_today.minutes
+            return device.daily_limit_today.enabled
 
-        if device.is_bonus_active:
-            pass  # TODO: add stuff here
+        # 2. Check scheduled day
+        if child.daily_limits_schedule:
+            today_idx = dt_util.now().isoweekday()
+            for entry in child.daily_limits_schedule:
+                if entry.day == today_idx:
+                    return entry.enabled
 
-        return None
+        return False
+
+    @property
+    def native_value(self) -> int | None:
+        """Calculate Remaining Minutes = Allowed - Used."""
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not child or not device or not self.available:
+            return None
+
+        # Use your existing helper to safely get today's target minutes
+        allowed_minutes = self.get_today_daily_limit()
+
+        # Convert used milliseconds to minutes safely
+        used_minutes = getattr(device, "used_msec", 0) // 60000
+
+        # Calculate remaining time, preventing negative numbers if they went over
+        remaining = allowed_minutes - used_minutes
+        return max(0, remaining)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
+        """Return extra state attributes safely."""
+        attributes = dict(super().extra_state_attributes or {})
+
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
 
         if not child or not device:
-            return {}
+            return attributes
 
-        attributes = dict(super().extra_state_attributes or {})
+        allowed_minutes = self.get_today_daily_limit()
+        used_minutes = getattr(device, "used_msec", 0) // 60000
 
-        attributes["total_allowed_minutes"] = (
-            self.coordinator.data.children[self._child_id]
-            .devices[self._device_id]
-            .daily_limit_today.minutes
-        )
-        attributes["used_minutes"] = (
-            self.coordinator.data.family.children[self._child_id]
-            .devices[self._device_id]
-            .used_msec
-        ) // 60000
-        attributes["daily_limit_enabled"] = self.coordinator.data.children[
-            self._child_id
-        ].daily_limits_enabled
+        attributes["total_allowed_minutes"] = allowed_minutes
+        attributes["used_minutes"] = used_minutes
+        attributes["daily_limit_enabled"] = child.daily_limits_enabled
 
-        # Calculate percentage used
-        used = (
-            self.coordinator.data.family.children[self._child_id]
-            .devices[self._device_id]
-            .used_msec
-        ) // 60000
-        limit = 0
-        limit_list = (
-            self.coordinator.data.family.children[self._child_id]
-            .devices[self._device_id]
-            .daily_limits
-        )
-        if len(limit_list) > 0:
-            limit = limit_list.minutes
-            used = (
-                self.coordinator.data.family.children[self._child_id]
-                .devices[self._device_id]
-                .used_msec
-            ) // 60000
+        # Calculate percentage used safely
+        if allowed_minutes > 0:
+            percent_used = (used_minutes / allowed_minutes) * 100
+            # Cap at 100% just in case usage exceeds the limit
+            attributes["percentage_used"] = min(round(percent_used, 1), 100.0)
+        else:
+            attributes["percentage_used"] = 0.0
 
-        attributes["percentage_used"] = (
-            round((used / limit) * 100, 1) if limit and limit > 0 else 0
-        )
         return attributes
 
 
 class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
-    """Sensor showing the next upcoming time restriction."""
+    """Sensor showing the next upcoming time restriction as a human-readable string."""
 
-    # TODO:Instead of doing math, just return the absolute UTC datetime object of the next restriction (e.g., 2026-08-17T20:00:00Z).
+    _attr_icon = "mdi:clock-alert-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        device,
-        child_id: str,
-        child_name: str,
-    ) -> None:
+    def __init__(self, coordinator, child, device) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = f"{self._device_name} Next Restriction"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_next_restriction"
-        self._attr_icon = "mdi:clock-alert-outline"
-        self._attr_device_calss = SensorDeviceClass.TIMESTAMP
+        super().__init__(coordinator, device, child.id, child.first_name)
 
-    def _calculate_time_until(self, target_ms: int) -> str | None:
-        """Calculate human-readable time until target timestamp."""
-        now_ms = int(datetime.now().timestamp() * 1000)
-        diff_ms = target_ms - now_ms
+        self._attr_translation_key = "next_restriction"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_next_restriction"
 
-        if diff_ms <= 0:
+    def _calculate_time_until(self, target_dt: datetime) -> str:
+        """Calculate human-readable time until target datetime."""
+        now = dt_util.now()
+        diff = target_dt - now
+
+        if diff.total_seconds() <= 0:
             return "Active now"
 
-        diff_seconds = diff_ms // 1000
+        diff_seconds = int(diff.total_seconds())
         hours = diff_seconds // 3600
         minutes = (diff_seconds % 3600) // 60
 
         if hours > 0:
-            return f"in {hours}h{minutes:02d}"
+            return f"in {hours}h {minutes:02d}m"
         else:
-            return f"in {minutes}min"
+            return f"in {minutes}m"
 
     @property
-    def native_value(self) -> str | None:
-        """Return description of next restriction."""
-        time_data = self._get_device_time_data() or {}
+    def native_value(self) -> datetime.datetime | None:
+        """Return the timezone-aware datetime of the next restriction."""
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
 
-        # Check if bedtime is active
-        if time_data.get("bedtime_active"):
-            bedtime_window = time_data.get("bedtime_window")
-            if bedtime_window:
-                end_ms = bedtime_window.get("end_ms")
-                if end_ms:
-                    return f"Bedtime (ends {self._calculate_time_until(end_ms)})"
+        if not child or not device:
+            return None
 
-        # Check if school time is active
-        if time_data.get("schooltime_active"):
-            schooltime_window = time_data.get("schooltime_window")
-            if schooltime_window:
-                end_ms = schooltime_window.get("end_ms")
-                if end_ms:
-                    return f"School time (ends {self._calculate_time_until(end_ms)})"
+        now = dt_util.now()
+        upcoming_events = []
 
-        # Check upcoming bedtime
-        bedtime_window = time_data.get("bedtime_window")
-        if bedtime_window:
-            start_ms = bedtime_window.get("start_ms")
-            if start_ms:
-                time_until = self._calculate_time_until(start_ms)
-                if time_until and time_until != "Active now":
-                    return f"Bedtime {time_until}"
+        # 1. Evaluate Bedtime (Master switch ON + Hardware supports it)
+        if child.bedtime_enabled and CAPABILITY_BEDTIME in device.capabilities:
+            times = self.get_today_bedtime()
+            if times and len(times) == 2:
+                bedtime_start, bedtime_end = times
 
-        # Check upcoming school time
-        schooltime_window = time_data.get("schooltime_window")
-        if schooltime_window:
-            start_ms = schooltime_window.get("start_ms")
-            if start_ms:
-                time_until = self._calculate_time_until(start_ms)
-                if time_until and time_until != "Active now":
-                    return f"School time {time_until}"
+                start_dt = datetime.combine(now.date(), bedtime_start, now.tzinfo)
+                end_dt = datetime.combine(now.date(), bedtime_end, now.tzinfo)
 
-        # Check if daily limit is about to be reached
-        remaining = time_data.get("remaining_minutes", 0)
-        if time_data.get("daily_limit_enabled") and remaining > 0 and remaining <= 30:
-            return f"Daily limit {remaining}min remaining"
+                if end_dt <= start_dt:
+                    end_dt += timedelta(days=1)
 
-        return "No restrictions"
+                if start_dt <= now:
+                    start_dt += timedelta(days=1)
+                if end_dt <= now:
+                    end_dt += timedelta(days=1)
+
+                upcoming_events.append(("Bedtime Starts", start_dt))
+                upcoming_events.append(("Bedtime Ends", end_dt))
+
+        # 2. Evaluate School Time (Master switch ON + Hardware supports it)
+        if (
+            child.school_time_enabled
+            and CAPABILITY_SCHOOL_TIME_MODE in device.capabilities
+        ):
+            school_times = self.get_today_schooltime()
+            if school_times and len(school_times) >= 2:
+                school_start = school_times[0]
+                school_end = school_times[-1]
+
+                start_dt = datetime.combine(now.date(), school_start, now.tzinfo)
+                end_dt = datetime.combine(now.date(), school_end, now.tzinfo)
+
+                if end_dt <= start_dt:
+                    end_dt += timedelta(days=1)
+
+                if start_dt <= now:
+                    start_dt += timedelta(days=1)
+                if end_dt <= now:
+                    end_dt += timedelta(days=1)
+
+                upcoming_events.append(("School Time Starts", start_dt))
+                upcoming_events.append(("School Time Ends", end_dt))
+
+        if not upcoming_events:
+            return "No restrictions"
+
+        # 3. Sort by closest future datetime
+        upcoming_events.sort(key=lambda x: x[1])
+        next_event_name, next_event_dt = upcoming_events[0]
+
+        # Save to instance so attributes can read the exact timestamp
+        self._next_event_name = next_event_name
+        self._next_event_dt = next_event_dt
+
+        # Format the final string (e.g., "Bedtime Ends in 2h 15m")
+        time_string = self._calculate_time_until(next_event_dt)
+        return f"{next_event_name} {time_string}"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
         attributes = dict(super().extra_state_attributes or {})
 
-        time_data = self._get_device_time_data() or {}
+        # Keep the exact timestamp in the attributes for automations
+        if hasattr(self, "_next_event_dt"):
+            attributes["target_timestamp"] = self._next_event_dt.isoformat()
+        if hasattr(self, "_next_event_name"):
+            attributes["restriction_type"] = self._next_event_name
 
-        attributes["bedtime_active"] = time_data.get("bedtime_active", False)
-        attributes["schooltime_active"] = time_data.get("schooltime_active", False)
-
-        # Add window details if available
-        bedtime_window = time_data.get("bedtime_window")
-        if bedtime_window:
-            start_ms = bedtime_window.get("start_ms")
-            end_ms = bedtime_window.get("end_ms")
-            if start_ms:
-                try:
-                    attributes["bedtime_start"] = datetime.fromtimestamp(
-                        start_ms / 1000
-                    ).isoformat()
-                except (ValueError, OSError):
-                    pass
-            if end_ms:
-                try:
-                    attributes["bedtime_end"] = datetime.fromtimestamp(
-                        end_ms / 1000
-                    ).isoformat()
-                except (ValueError, OSError):
-                    pass
-
-        schooltime_window = time_data.get("schooltime_window")
-        if schooltime_window:
-            start_ms = schooltime_window.get("start_ms")
-            end_ms = schooltime_window.get("end_ms")
-            if start_ms:
-                try:
-                    attributes["schooltime_start"] = datetime.fromtimestamp(
-                        start_ms / 1000
-                    ).isoformat()
-                except (ValueError, OSError):
-                    pass
-            if end_ms:
-                try:
-                    attributes["schooltime_end"] = datetime.fromtimestamp(
-                        end_ms / 1000
-                    ).isoformat()
-                except (ValueError, OSError):
-                    pass
         return attributes
 
 
 class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
-    """Unified screen time sensor providing Today's state and historical attributes."""
+    """Sensor for Child's Screen Time over a specific period."""
 
     _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_icon = "mdi:timer-outline"
-    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_icon = "mdi:cellphone-information"
 
     def __init__(
         self,
         coordinator: FamilyLinkDataUpdateCoordinator,
         child,
-        device=None,
+        period: str,  # "today", "7_day", or "30_day"
     ) -> None:
-        """Initialize the unified sensor."""
-        # If device is passed, we act as a Device Entity, otherwise an Account Entity
-        if device:
-            super().__init__(coordinator, device, child.id, child.first_name)
-            self._is_device = True
-            self._attr_name = f"{device.name} Screen Time"
-            self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_screen_time"
-        else:
-            super().__init__(coordinator, child.id, child.first_name)
-            self._is_device = False
-            self._attr_name = f"{child.first_name} Total Screen Time"
-            self._attr_unique_id = f"{DOMAIN}_{child.id}_total_screen_time"
+        """Initialize the sensor."""
+        super().__init__(coordinator, child.id, child.first_name)
 
-    def _get_target(self):
-        """Get the specific child or device object from coordinator."""
-        if not self.coordinator.data:
-            return None
-        child = self.coordinator.data.family.children.get(self._child_id)
-        if not child:
-            return None
-        return child.devices.get(self._device_id) if self._is_device else child
+        self._period = period
 
-    def _format_top_apps(self, report) -> list:
-        """Helper to safely slice and format the top 10 apps."""
-        if not report or not report.app_breakdown:
-            return []
+        # Format the name based on the period (e.g., "Ben Screen Time (7 Days)")
+        period_label = period.replace("_", " ").title()
+        if period == "7_day":
+            period_label = "7 Days"
+        elif period == "30_day":
+            period_label = "30 Days"
 
-        sorted_apps = sorted(
-            report.app_breakdown.items(), key=lambda x: x[1], reverse=True
-        )
-        return [
-            {
-                "name": name,
-                "minutes": round(seconds / 60),
-                "formatted": f"{int(seconds // 3600)}h {int((seconds % 3600) // 60)}m",
-            }
-            for name, seconds in sorted_apps[:10]
-        ]
+        self._attr_name = f"{child.first_name} Screen Time ({period_label})"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_screen_time_{period}"
 
     @property
     def native_value(self) -> int | None:
-        """The main dashboard state is ALWAYS 'Today'."""
-        target = self._get_target()
-        if not target or not target.screen_time_reports:
+        """Return the total screen time in minutes."""
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if not child or not child.screen_time_reports:
             return None
 
-        today = target.screen_time_reports.get("today")
-        return round(today.total_seconds / 60) if today else 0
+        report = child.screen_time_reports.get(self._period)
+        if not report:
+            return 0
+
+        # Convert total_seconds to minutes
+        return int(report.total_seconds // 60)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose all periods and top apps as structured attributes."""
+        """Return the Top Apps breakdown in attributes."""
         attributes = dict(super().extra_state_attributes or {})
-        target = self._get_target()
+        child = self.coordinator.data.family.children.get(self._child_id)
 
-        if not target or not target.screen_time_reports:
+        if not child or not child.screen_time_reports:
             return attributes
 
-        reports = target.screen_time_reports
-        today = reports.get("today")
-        seven_day = reports.get("7_day")
-        thirty_day = reports.get("30_day")
+        report = child.screen_time_reports.get(self._period)
+        if not report or not report.app_breakdown:
+            return attributes
 
-        attributes.update(
-            {
-                "today_top_apps": self._format_top_apps(today),
-                "7_day_total_minutes": round(seven_day.total_seconds / 60)
-                if seven_day
-                else 0,
-                "7_day_top_apps": self._format_top_apps(seven_day),
-                "30_day_total_minutes": round(thirty_day.total_seconds / 60)
-                if thirty_day
-                else 0,
-                "30_day_top_apps": self._format_top_apps(thirty_day),
-            }
+        # 1. Get the app breakdown dictionary {"App Name": seconds}
+        app_breakdown = report.app_breakdown
+
+        # 2. Sort it by highest usage first
+        sorted_apps = sorted(
+            app_breakdown.items(), key=lambda item: item[1], reverse=True
         )
+
+        # 3. Take the Top 10 and format them nicely into minutes
+        top_apps = {}
+        for app_name, seconds in sorted_apps[:10]:
+            if seconds >= 60:  # Only bother showing apps used for at least 1 minute
+                top_apps[app_name] = f"{int(seconds // 60)} min"
+
+        attributes["top_apps"] = top_apps
+        attributes["start_date"] = report.start_date
+        attributes["end_date"] = report.end_date
 
         return attributes
 
 
-class FamilyLinkAppSupervisionSensor:
-    pass
+class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
+        """Initialize the sensor."""
+        super().__init__(
+            coordinator=coordinator, child_id=child.id, child_name=child.first_name
+        )
+        self._attr_name = f"{child.first_name} Apps Installed:"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_child_apps_info"
+
+    @property
+    def native_value(self):
+        child = self.coordinator.data.family.children.get(self._child_id, None)
+        if not child or not child.apps:
+            return None
+        return sum(
+            1
+            for app in child.apps.values()
+            if app.device_ids != [] and app.device_ids is not None
+        )
+
+    @property
+    def available(self) -> bool:
+        child = self.coordinator.data.family.children.get(self._child_id, None)
+        if not child:
+            return False
+        return child.apps != [] and child is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        child = self.coordinator.data.family.children.get(self._child_id, None)
+
+        attributes = dict(super().extra_state_attributes or {})
+
+        if not child or not child.apps:
+            return attributes
+        attributes["number apps"] = len(child.apps)
+        attributes["number_blocked_apps"] = sum(
+            1 for app in child.apps.values() if app.is_blocked
+        )
+        attributes["number_time_limited_apps"] = sum(
+            1 for app in child.apps.values() if app.has_daily_limit
+        )
+        attributes["number_always_allow_apps"] = sum(
+            1 for app in child.apps.values() if app.is_always_allowed
+        )
+        return attributes
+
+
+class FamilyLinkDeviceScreenTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
+    """Sensor for a specific device's Screen Time over a specific period."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:cellphone-information"
+
+    def __init__(
+        self,
+        coordinator,
+        child,
+        device,
+        period: str,  # "today", "7_day", or "30_day"
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device, child.id, child.first_name)
+
+        self._period = period
+
+        # Format the name based on the period
+        period_label = period.replace("_", " ").title()
+        if period == "7_day":
+            period_label = "7 Days"
+        elif period == "30_day":
+            period_label = "30 Days"
+
+        self._attr_name = f"{device.name} Screen Time ({period_label})"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_screen_time_{period}"
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the total screen time in minutes for this specific device."""
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not device or getattr(device, "screen_time_reports", None) is None:
+            return None
+
+        report = device.screen_time_reports.get(self._period)
+        if not report:
+            return 0
+
+        return int(report.total_seconds // 60)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the Top Apps breakdown for this specific device."""
+        attributes = dict(super().extra_state_attributes or {})
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not device or getattr(device, "screen_time_reports", None) is None:
+            return attributes
+
+        report = device.screen_time_reports.get(self._period)
+        if not report or not report.app_breakdown:
+            return attributes
+
+        app_breakdown = report.app_breakdown
+        sorted_apps = sorted(
+            app_breakdown.items(), key=lambda item: item[1], reverse=True
+        )
+
+        top_apps = {}
+        for app_name, seconds in sorted_apps[:10]:
+            if seconds >= 60:
+                top_apps[app_name] = f"{int(seconds // 60)} min"
+
+        attributes["top_apps"] = top_apps
+        attributes["start_date"] = report.start_date
+        attributes["end_date"] = report.end_date
+
+        return attributes
 
 
 class FamilyLinkChildInfoSensor(FamilyLinkAccountEntity, SensorEntity):
     """Sensor for supervised child information."""
 
     _attr_icon = "mdi:account-child"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
-    ) -> None:
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the sensor."""
         super().__init__(
-            coordinator=coordinator, child_id=child_id, child_name=child_name
+            coordinator=coordinator, child_id=child.id, child_name=child.first_name
         )
-        self._attr_name = f"{child_name} Child Info"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_child_info"
+        self._attr_name = f"{child.first_name} Child Info"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_child_info"
 
     @property
     def native_value(self) -> str | None:
         """Return the child's display name."""
-        child_data = self._get_child_data()
-        if not child_data or "child" not in child_data:
-            return None
-
-        child = child_data["child"]
+        child = self.coordinator.data.family.children.get(self._child_id, None)
         if not child:
             return None
-
-        return child.get("profile", {}).get("displayName", "Unknown")
+        return child.name
 
     @property
     def available(self) -> bool:
         """Return True if entity is available."""
-        child_data = self._get_child_data()
-        return (
-            self.coordinator.last_update_success
-            and child_data is not None
-            and "child" in child_data
-            and child_data["child"] is not None
-        )
+        return self.coordinator.data.family.children.get(self._child_id) is not None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
+        child = self.coordinator.data.family.children.get(self._child_id, None)
+
         attributes = dict(super().extra_state_attributes or {})
 
-        child_data = self._get_child_data()
-        if not child_data or "child" not in child_data:
-            return attributes
-
-        child = child_data["child"]
         if not child:
             return attributes
 
-        profile = child.get("profile", {})
-        birthday = profile.get("birthday", {})
-
-        attributes["user_id"] = child.get("userId")
-        attributes["role"] = child.get("role")
-        attributes["display_name"] = profile.get("displayName")
-        attributes["given_name"] = profile.get("givenName")
-        attributes["family_name"] = profile.get("familyName")
-        attributes["email"] = profile.get("email")
-
-        if birthday and all(
-            birthday.get(k) is not None for k in ("year", "month", "day")
-        ):
-            attributes["birthday"] = (
-                f"{birthday['year']}-{birthday['month']:02d}-{birthday['day']:02d}"
-            )
-        if "ageBandLabel" in child:
-            attributes["age_band"] = child["ageBandLabel"]
-
+        attributes["user_id"] = child.id
+        attributes["role"] = child.role
+        attributes["name"] = child.name
+        attributes["given_name"] = child.first_name
+        attributes["family_name"] = child.family_name
+        attributes["email"] = child.email
+        attributes["birthday"] = child.birthday
+        attributes["gender"] = child.gender
         return attributes
 
-
-class DailyLimitDeviceSensor(FamilyLinkDeviceEntity, SensorEntity):
-    """Sensor showing daily limit quota for a specific device."""
-
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        device,
-        child_id: str,
-        child_name: str,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator, device, child_id, child_name)
-        self._attr_name = f"{self._device_name} Daily Limit"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_daily_limit"
-        self._attr_icon = "mdi:timer-outline"
-        self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
-        self._attr_device_class = SensorDeviceClass.DURATION
-        self._attr_state_class = SensorStateClass.MEASUREMENT
-
     @property
-    def native_value(self) -> int | None:
-        """Return configured daily limit in minutes."""
-        time_data = self._get_device_time_data()
-        return time_data.get("daily_limit_minutes", 0) if time_data else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
-        attributes = dict(super().extra_state_attributes or {})
-        time_data = self._get_device_time_data() or {}
-        attributes["enabled"] = time_data.get("daily_limit_enabled", False)
-        return attributes
+    def entity_picture(self) -> str | None:
+        """Return the child's Google Profile Picture for the dashboard UI."""
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if child and child.profile_image_url:
+            return child.profile_image_url
+        return None
 
 
-class ActiveBonusSensor(FamilyLinkDeviceEntity, SensorEntity):
-    """Sensor showing active time bonus for a device."""
+# class ActiveBonusSensor(FamilyLinkDeviceEntity, SensorEntity):
+#     """Sensor showing active time bonus for a device."""
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        device,
-        child_id: str,
-        child_name: str,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator, device, child_id, child_name)
+#     def __init__(
+#         self,
+#         coordinator: FamilyLinkDataUpdateCoordinator,
+#         device,
+#         child_id: str,
+#         child_name: str,
+#     ) -> None:
+#         """Initialize the sensor."""
+#         super().__init__(coordinator, device, child_id, child_name)
 
-        self._attr_name = f"{self._device_name} Active Bonus"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_active_bonus"
-        self._attr_icon = "mdi:clock-plus-outline"
-        self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
-        self._attr_device_class = SensorDeviceClass.DURATION
-        self._attr_state_class = SensorStateClass.MEASUREMENT
+#         self._attr_name = f"{self._device_name} Active Bonus"
+#         self._attr_unique_id = f"{DOMAIN}_{child_id}_{self._device_id}_active_bonus"
+#         self._attr_icon = "mdi:clock-plus-outline"
+#         self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
+#         self._attr_device_class = SensorDeviceClass.DURATION
+#         self._attr_state_class = SensorStateClass.MEASUREMENT
 
-    @property
-    def native_value(self) -> int | None:
-        """Return active bonus time in minutes."""
-        time_data = self._get_device_time_data()
-        return time_data.get("bonus_minutes", 0) if time_data else None
+#     @property
+#     def native_value(self) -> int | None:
+#         """Return active bonus time in minutes."""
+#         time_data = self._get_device_time_data()
+#         return time_data.get("bonus_minutes", 0) if time_data else None
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
-        attributes = dict(super().extra_state_attributes or {})
-        time_data = self._get_device_time_data() or {}
-        bonus_mins = time_data.get("bonus_minutes", 0)
-        attributes["has_bonus"] = bonus_mins > 0
-        return attributes
+#     @property
+#     def extra_state_attributes(self) -> dict[str, Any]:
+#         """Return extra state attributes."""
+#         attributes = dict(super().extra_state_attributes or {})
+#         time_data = self._get_device_time_data() or {}
+#         bonus_mins = time_data.get("bonus_minutes", 0)
+#         attributes["has_bonus"] = bonus_mins > 0
+#         return attributes
 
 
-class FamilyLinkBatteryLevelSensor(FamilyLinkAccountEntity, SensorEntity):
+class FamilyLinkBatteryLevelSensor(FamilyLinkDeviceEntity, SensorEntity):
     """Sensor for device battery level (from location data)."""
 
     _attr_device_class = SensorDeviceClass.BATTERY
@@ -563,62 +580,36 @@ class FamilyLinkBatteryLevelSensor(FamilyLinkAccountEntity, SensorEntity):
     def __init__(
         self,
         coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
+        child,
+        device,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(
-            coordinator=coordinator, child_id=child_id, child_name=child_name
-        )
+        super().__init__(coordinator, device, child.id, child.first_name)
 
-        self._attr_name = f"{child_name} Battery Level"
-        self._attr_unique_id = f"{DOMAIN}_{child_id}_battery_level"
+        self._attr_name = f"{self._device_name} Battery Level"
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_battery_level"
 
     @property
     def native_value(self) -> int | None:
-        """Return the battery level percentage."""
-        child_data = self._get_child_data()
-        if not child_data or "location" not in child_data:
-            return None
-
-        location = child_data["location"]
-        if not location:
-            return None
-
-        return location.get("battery_level")
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+        return getattr(device, "battery_level", None)
 
     @property
     def available(self) -> bool:
-        """Return True if entity is available."""
-        child_data = self._get_child_data()
-        if not (
-            self.coordinator.last_update_success
-            and child_data is not None
-            and "location" in child_data
-            and child_data["location"] is not None
-        ):
-            return False
-
-        # Only available if we have battery data
-        return child_data["location"].get("battery_level") is not None
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+        return device is not None and getattr(device, "battery_level", None) is not None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
+        """Return extra state attributes safely."""
         attributes = dict(super().extra_state_attributes or {})
 
-        child_data = self._get_child_data()
-        if not child_data or "location" not in child_data:
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id) if child else None
+
+        if not child or not device:
             return attributes
-
-        location = child_data["location"]
-        if not location:
-            return attributes
-
-        if location.get("source_device_name"):
-            attributes["source_device"] = location["source_device_name"]
-
-        if location.get("timestamp_iso"):
-            attributes["last_update"] = location["timestamp_iso"]
-
+        attributes["last_seen"] = device.last_seen
         return attributes
