@@ -48,14 +48,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
             CONF_ENABLE_LOCATION_TRACKING,
             entry.data.get(CONF_ENABLE_LOCATION_TRACKING, False),
         )
-        update_interval = entry.options.get(
-            CONF_UPDATE_INTERVAL,
-            entry.data.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL),
-        )
-        self.use_first_name = entry.options.get(
-            "use_first_names",
-            entry.data.get("use_first_names", True),
-        )
+        update_interval = DEFAULT_UPDATE_INTERVAL
         self.store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.dismissed_ids = set()
         super().__init__(

@@ -1,167 +1,107 @@
 # Services for Google Family Link integration
-
 block_app:
   name: Block App
-  description: Block a specific app by package name. If no child is specified, blocks the app for ALL supervised children.
+  description: Block one or more specific apps for a targeted child or device.
   fields:
-    package_name:
-      name: Package Name
-      description: Android package name to block (e.g., com.youtube.android)
+    device_id:
+      name: Target Device / Child
+      description: The Home Assistant device to target (or child account device).
       required: true
-      example: "com.youtube.android"
-      selector:
-        text:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-unblock_app:
-  name: Unblock Apps
-  description: Unblock specific applications for a child using their friendly names or package names.
-  fields:
-    entity_id:
-      name: Child / Device
-      description: Select the child's device. If left blank, this will apply to ALL supervised children.
-      required: false
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
-          multiple: true
-    app_list:
-      name: Applications
-      description: Type the friendly name of the apps you want to unblock (e.g., Minecraft, YouTube) and hit Enter.
+    app_names:
+      name: App Names
+      description: A list of exact app names or package names to block (e.g., YouTube, com.mojang.minecraftpe).
       required: true
+      example: ["YouTube", "Minecraft"]
       selector:
         text:
           multiple: true
 
-set_app_daily_limit:
-  name: Set App Daily Limit
-  description: "Set a daily time limit for a specific app. Use -2 for unlimited time (ignores device limits). Use -1 to disable app limit (follows device limits). Use 0 for completely blocked. If no child is specified, applies to ALL supervised children."
+unblock_app:
+  name: Unblock App
+  description: Unblock one or more specific apps by completely removing their restrictions.
   fields:
-    package_name:
-      name: Package Name
-      description: Android package name (e.g., com.zhiliaoapp.musically for TikTok)
+    device_id:
+      name: Target Device / Child
+      description: The Home Assistant device to target.
       required: true
-      example: "com.zhiliaoapp.musically"
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
+      selector:
+        device:
+          integration: familylink
+    app_names:
+      name: App Names
+      description: A list of exact app names or package names to unblock.
+      required: true
+      example: ["YouTube", "Minecraft"]
       selector:
         text:
-    minutes:
-      name: Daily Limit (minutes)
-      description: "Daily time limit: -2 = unlimited time (ignores device limits), -1 = app limit off (follows device limits), 0 = blocked, 1-1440 = limit in minutes"
+          multiple: true
+
+service_set_app_limits:
+  name: Set App Limit
+  description: Set a limit for one or more specific apps.
+  fields:
+    device_id:
+      name: Target Device / Child
+      description: The Home Assistant device to target.
       required: true
-      example: 60
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
+      selector:
+        device:
+          integration: familylink
+    app_names:
+      name: App Names
+      description: A list of exact app names or package names to restrict.
+      required: true
+      example: ["YouTube", "Roblox"]
+      selector:
+        text:
+          multiple: true
+    minutes:
+      name: Daily Limit (Minutes)
+      description: >
+        Daily limit in minutes (0 to 1440).
+        Special values: Enter -1 to completely remove a specific app limit rule. Enter -2 to set the app to "Always Allow" (unlimited).
+      required: true
       default: 60
       selector:
         number:
           min: -2
           max: 1440
+          step: 1
           mode: box
-          unit_of_measurement: "minutes"
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
 
-# Time management services
-
-add_time_bonus:
-  name: Add Time Bonus
-  description: Add extra screen time bonus to a device (e.g., 30 minutes).
+service_set_bedtime_schedule:
+  name: Set Bedtime Schedule
+  description: Update the permanent weekly bedtime schedule and wake-up times for one or more children.
   fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device entity
+    device_id:
+      name: Target Device / Child
+      description: The child account device or physical hardware device.
       required: true
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
-    bonus_minutes:
-      name: Bonus Minutes
-      description: Number of minutes to add as bonus time (1-1440)
+    enabled:
+      name: Bedtime Enabled
+      description: Turn bedtime enforcement on or off for the specified days.
       required: true
-      example: 30
-      default: 30
+      default: true
       selector:
-        number:
-          min: 1
-          max: 1440
-          mode: box
-          unit_of_measurement: "minutes"
-
-enable_bedtime:
-  name: Enable Bedtime
-  description: Enable bedtime (downtime) restrictions for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device entity
-      required: true
-      selector:
-        device:
-          integration: familylink
-
-disable_bedtime:
-  name: Disable Bedtime
-  description: Disable bedtime (downtime) restrictions for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device entity
-      required: true
-      selector:
-        device:
-          integration: familylink
-
-set_bedtime:
-  name: Set Bedtime
-  description: >-
-    Set bedtime start and end times. By default this edits the recurring WEEKLY
-    schedule for the given day (like Family Link's "Weekly schedule"); use
-    scope "today" for a one-off "tonight only" override that leaves the weekly
-    schedule unchanged. If no day is specified, applies to today.
-  fields:
-    start_time:
-      name: Start Time
-      description: Bedtime start time (e.g., 20:45)
-      required: true
-      example: "20:45"
-      selector:
-        time:
-    end_time:
-      name: End Time
-      description: Bedtime end time, typically next morning (e.g., 07:30)
-      required: true
-      example: "07:30"
-      selector:
-        time:
-    day:
-      name: Day
-      description: Day of the week. If not specified, applies to today.
+        boolean:
+    days:
+      name: Active Days
+      description: Days of the week to apply this schedule (1 = Monday, 7 = Sunday). Applies to all 7 days if omitted.
       required: false
+      example: [1, 2, 3, 4, 5]
       selector:
         select:
+          multiple: true
           options:
             - label: "Monday"
               value: "1"
@@ -177,191 +117,195 @@ set_bedtime:
               value: "6"
             - label: "Sunday"
               value: "7"
-    scope:
-      name: Scope
-      description: >-
-        "weekly" (default) edits the recurring weekly schedule for the day.
-        "today" posts a one-off override for that day only, leaving the weekly
-        schedule untouched.
+    start_time:
+      name: Bedtime Start Time
+      description: Time when the device locks for bedtime (e.g. 21:00).
       required: false
-      default: weekly
+      example: "21:00"
+      selector:
+        time:
+    end_time:
+      name: Wake Up Time
+      description: Time when the device unlocks in the morning (e.g. 07:00).
+      required: false
+      example: "07:00"
+      selector:
+        time:
+    apply_today:
+      name: Apply to Today
+      description: If today is one of the selected days, immediately apply these times as today's active window.
+      required: false
+      default: true
+      selector:
+        boolean:
+
+service_set_daily_limit_schedule:
+  name: Set Daily Limit Schedule
+  description: Update the permanent daily screen time limit for specific days of the week.
+  fields:
+    device_id:
+      name: Target Child / Device
+      description: The child account device or physical hardware device.
+      required: true
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
+      selector:
+        device:
+          integration: familylink
+    enabled:
+      name: Daily Limit Enabled
+      description: Turn daily screen time enforcement on or off for the specified days.
+      required: true
+      default: true
+      selector:
+        boolean:
+    days:
+      name: Active Days
+      description: Days of the week to apply this limit (1 = Monday, 7 = Sunday). Defaults to all 7 days if omitted.
+      required: false
+      example: [6, 7]
       selector:
         select:
+          multiple: true
           options:
-            - label: "Weekly schedule"
-              value: "weekly"
-            - label: "Today only"
-              value: "today"
-    child_id:
-      name: Child ID
-      description: Child's user ID (optional if only one child)
+            - label: "Monday"
+              value: "1"
+            - label: "Tuesday"
+              value: "2"
+            - label: "Wednesday"
+              value: "3"
+            - label: "Thursday"
+              value: "4"
+            - label: "Friday"
+              value: "5"
+            - label: "Saturday"
+              value: "6"
+            - label: "Sunday"
+              value: "7"
+    minutes:
+      name: Allowed Minutes
+      description: Daily screen time limit in minutes. Leave blank to keep existing limit times when enabling or disabling.
       required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-enable_school_time:
-  name: Enable School Time
-  description: Enable school time (evening limit) restrictions for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (recommended - automatically extracts child_id)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-disable_school_time:
-  name: Disable School Time
-  description: Disable school time (evening limit) restrictions for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (recommended - automatically extracts child_id)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-enable_daily_limit:
-  name: Enable Daily Limit
-  description: Enable daily time limit for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (recommended - automatically extracts child_id)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-disable_daily_limit:
-  name: Disable Daily Limit
-  description: Disable daily time limit for a child. You can either select an entity OR provide child_id manually.
-  fields:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (recommended - automatically extracts child_id)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-set_daily_limit:
-  name: Set Daily Limit
-  description: Set daily time limit duration for a device (e.g., 120 minutes for 2 hours). You can either select a device entity OR provide device_id/child_id manually.
-  fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device switch (recommended - automatically extracts device_id and child_id)
-      required: false
-      selector:
-        entity:
-          integration: familylink
-          domain: switch
-    daily_minutes:
-      name: Daily Minutes
-      description: Number of minutes allowed per day (0-1440). Use 0 to disable the device for the day without fully locking it.
-      required: true
-      example: 120
-      default: 120
+      example: 180
       selector:
         number:
           min: 0
           max: 1440
+          step: 5
+          unit_of_measurement: "min"
           mode: box
-          unit_of_measurement: "minutes"
+
+service_set_school_time_schedule:
+  name: Set School Time Schedule
+  description: Update the permanent weekly schedule for school time mode, optionally including a lunch break period.
+  fields:
     device_id:
-      name: Device ID (manual)
-      description: Device ID (device token) - only needed if not using entity selector
-      required: false
-      example: "ABCD1234567890"
+      name: Target Child / Device
+      description: The child account device or physical hardware device.
+      required: true
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
-        text:
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector
-      required: false
-      example: "123456789012345678901"
-      selector:
-        text:
-
-# Location services
-
-refresh_location:
-  name: Refresh Location
-  description: Request a fresh location update from the child's device. This forces the device to send its current GPS position (uses more battery than cached location). If no child is specified, refreshes location for ALL supervised children.
-  fields:
-    entity_id:
-      name: Child Entity
-      description: Select any Family Link entity for this child (optional - if not specified, applies to ALL children)
-      required: false
-      selector:
-        entity:
+        device:
           integration: familylink
-    child_id:
-      name: Child ID (manual)
-      description: Child's user ID - only needed if not using entity selector. If not specified, applies to ALL children.
-      required: false
-      example: "123456789012345678901"
+    enabled:
+      name: Enabled
+      description: Whether school time is enforced on the selected days.
+      required: true
+      default: true
       selector:
-        text:
+        boolean:
+    days:
+      name: Days of the Week
+      description: Days to enforce school hours (1=Monday, 7=Sunday). Defaults to Monday through Friday.
+      required: false
+      example: [1, 2, 3, 4, 5]
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: "Monday"
+              value: "1"
+            - label: "Tuesday"
+              value: "2"
+            - label: "Wednesday"
+              value: "3"
+            - label: "Thursday"
+              value: "4"
+            - label: "Friday"
+              value: "5"
+            - label: "Saturday"
+              value: "6"
+            - label: "Sunday"
+              value: "7"
+    start_time:
+      name: School Start Time
+      description: Time when school restrictions begin (e.g. 08:30).
+      required: false
+      example: "08:30"
+      selector:
+        time:
+    end_time:
+      name: School End Time
+      description: Time when school restrictions end (e.g. 15:00).
+      required: false
+      example: "15:00"
+      selector:
+        time:
+    break_start:
+      name: Lunch / Break Start
+      description: Start time for an allowed break period (must be inside school hours).
+      required: false
+      example: "12:00"
+      selector:
+        time:
+    break_end:
+      name: Lunch / Break End
+      description: End time for an allowed break period (must be inside school hours).
+      required: false
+      example: "13:00"
+      selector:
+        time:
+    apply_today:
+      name: Apply to Today
+      description: If today is one of the selected days, immediately apply these times to today's active window.
+      required: false
+      default: true
+      selector:
+        boolean:
 
-ring_device:
-  name: Ring Device
-  description: Make a Family Link device ring (sound) to help locate it. Select a device entity OR provide device_id/child_id manually.
+# Time management services
+manage_bonus_time:
+  name: Manage Bonus Time
+  description: Set, adjust, or cancel bonus screen time for a specific device.
   fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device entity
+    device_id:
+      name: Target Device
+      description: The physical device to manage.
       required: true
       selector:
         device:
           integration: familylink
-
-dev_test:
-  name: Developer Test
-  description: Why hasn't this be removed oops!
-  fields:
-    entity_id:
-      name: Device Entity
-      description: Select a Family Link device entity
-      required: false
+    action_type:
+      name: Action
+      description: Choose how you want to manage the bonus time.
+      required: true
+      default: "adjust"
       selector:
-        device:
-          integration: familylink
-    my_value:
-      name: my_value
-      description: does nothing
-      number:
-        min: 0
-        max: 100
+        select:
+          options:
+            - label: "Add / Subtract Time (Adjust)"
+              value: "adjust"
+            - label: "Set Exact Time (Overwrite)"
+              value: "set"
+            - label: "Cancel Bonus (Relock)"
+              value: "cancel"
+    minutes:
+      name: Minutes (Ignored for Cancel)
+      description: Number of minutes to apply. Use negative numbers to subtract time when adjusting.
+      required: false
+      default: 15
+      selector:
+        number:
+          min: -1440
+          max: 1440
+          mode: box
+          unit_of_measurement: "minutes"

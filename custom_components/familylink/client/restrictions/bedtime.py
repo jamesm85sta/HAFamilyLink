@@ -175,15 +175,15 @@ class BedtimeManager(base_manager.BaseManager):
         toggle = STATE_ON if enabled else STATE_OFF
         if not days:
             days = list(range(1, 8))
-        if start and not (0 <= start[0] <= 23 and 0 <= start[1] <= 59):
-            raise ValueError("Invalid start time.")
-        if end and not (0 <= end[0] <= 23 and 0 <= end[1] <= 59):
-            raise ValueError("Invalid end time.")
+        if (start and not end) or (end and not start):
+            raise ValueError("Either both start and end must be provided or neither.")
 
         if start and end and start == end:
             raise ValueError("Bedtime start and end times cannot be identical.")
         if start and end and start < end:
-            start, end = end, start
+            raise ValueError(
+                "Bedtime start time must be later than end time (e.g. 21:00 to 07:00)"
+            )
         if any(day not in range(1, 8) for day in days):
             raise ValueError("All days must be from 1: Monday to 7:Sunday")
 
@@ -268,10 +268,6 @@ class BedtimeManager(base_manager.BaseManager):
             raise ValueError(
                 "must provide a value for an enable value async_toggle_bedtime_override"
             )
-        if start and not (0 <= start[0] <= 23 and 0 <= start[1] <= 59):
-            raise ValueError("Invalid start time.")
-        if end and not (0 <= end[0] <= 23 and 0 <= end[1] <= 59):
-            raise ValueError("Invalid end time.")
         if start and end and start == end:
             raise ValueError("Bedtime start and end times cannot be identical.")
         if start and end and start < end:

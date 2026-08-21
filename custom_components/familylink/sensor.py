@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -30,6 +30,8 @@ from .client.capabilities import (
     CAPABILITY_APP_USAGE_LIMIT,
     CAPABILITY_BEDTIME,
     CAPABILITY_SCHOOL_TIME_MODE,
+    CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
+    CAPABILITY_UNLOCK_FOR,
 )
 
 
@@ -38,14 +40,19 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities = []
 
     for child in coordinator.data.family.children.values():
-        # ... (Child-level entities here) ...
         entities.append(FamilyLinkChildInfoSensor(coordinator, child))
         entities.append(FamilyLinkAppSensor(coordinator, child))
+        entities.append(NotificationSensor(coordinator, child))
         for period in ["today", "7_day", "30_day"]:
             entities.append(FamilyLinkScreenTimeSensor(coordinator, child, period))
 
         for device in child.devices.values():
             device_caps = device.capabilities or []
+            if (
+                CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE in device_caps
+                or CAPABILITY_UNLOCK_FOR in device_caps
+            ):
+                entities.append(FamilyLinkBonusTimeSensor(coordinator, child, device))
             entities.append(NextRestrictionSensor(coordinator, child, device))
 
             if CAPABILITY_APP_USAGE_LIMIT in device_caps:
@@ -62,9 +69,107 @@ async def async_setup_entry(hass, entry, async_add_entities):
                         )
                     )
 
-            # FamilyLinkScreenTimeSensor(coordinator, child, device=device),
-
     async_add_entities(entities, update_before_add=True)
+
+
+class FamilyLinkBonusTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
+    """Sensor displaying the expiration time of an active bonus."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:timer-star"
+    _attr_translation_key = "active_bonus_time"
+
+    def __init__(self, coordinator, child, device) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device, child.id, child.first_name)
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_active_bonus_end"
+
+    @property
+    def native_value(self) -> datetime.datetime | None:
+        """Return the exact datetime when the bonus expires."""
+        for child in self.coordinator.data.family.children.values():
+            if self._device_id in child.devices:
+                device = child.devices[self._device_id]
+                bonus = getattr(device, "active_bonus", None)
+
+                if bonus and bonus.is_active:
+                    # Calculate expiration: Start Epoch + Duration
+                    start_epoch_sec = bonus.timestamp_ms / 1000.0
+                    expiration_epoch = start_epoch_sec + bonus.bonus_seconds
+
+                    # Return a timezone-aware UTC datetime for HA
+                    return dt_util.utc_from_timestamp(expiration_epoch)
+
+        return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the original grant amount for automations."""
+        for child in self.coordinator.data.family.children.values():
+            if self._device_id in child.devices:
+                device = child.devices[self._device_id]
+                bonus = getattr(device, "active_bonus", None)
+
+                if bonus and bonus.is_active:
+                    return {
+                        "granted_minutes": int(bonus.bonus_seconds // 60),
+                        "started_at": dt_util.utc_from_timestamp(
+                            bonus.timestamp_ms / 1000.0
+                        ).isoformat(),
+                    }
+        return {}
+
+
+class NotificationSensor(FamilyLinkAccountEntity, SensorEntity):
+    _attr_translation_key = "notification_sensor"
+    _attr_icon = "mdi:bell-ring"
+
+    def __init__(
+        self,
+        coordinator,
+        child,
+    ) -> None:
+        super().__init__(coordinator, child.id, child.first_name)
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_notifications"
+
+    @property
+    def native_value(self) -> int:
+        """Return the number of active, un-dismissed notifications."""
+        return len(self._get_active_notifications())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose the full notification payloads for automations to parse."""
+        return {"active_requests": self._get_active_notifications()}
+
+    def _get_active_notifications(self) -> list[dict[str, Any]]:
+        """Helper to fetch notifications and filter out locally dismissed ones."""
+        all_notes = self.coordinator.data.notifications
+        active_notifs = []
+        # Fallback to empty set if dismissed_ids hasn't been initialized yet
+        dismissed = getattr(self.coordinator, "dismissed_ids", set())
+
+        for notif in all_notes:
+            if notif.child_id == self._child_id:
+                notif_id = getattr(notif, "notification_id", None)
+                if notif_id and notif_id not in dismissed:
+                    # Serialize the notification object to a dictionary for HA attributes
+                    active_notifs.append(
+                        {
+                            "id": notif_id,
+                            "type": getattr(notif, "notification_type", "unknown"),
+                            "is_pending_approval": getattr(
+                                notif, "is_pending_approval", "unknown"
+                            ),
+                            "title": getattr(notif, "title", "New Request"),
+                            "subtitle": getattr(notif, "subtitle", "New Request"),
+                            "transaction_id": getattr(notif, "transaction_id", ""),
+                            "approval_details": getattr(notif, "approval_details", ""),
+                            "timestamp": getattr(notif, "timestamp", None),
+                        }
+                    )
+
+        return active_notifs
 
 
 class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
@@ -161,83 +266,50 @@ class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
 
 
 class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
-    """Sensor showing the next upcoming time restriction as a human-readable string."""
+    """Sensor showing the absolute timestamp of the next upcoming restriction."""
 
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:clock-alert-outline"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_translation_key = "next_restriction"
 
     def __init__(self, coordinator, child, device) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, device, child.id, child.first_name)
-
+        self._attr_translation_key = "next_restriction"
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{self._device_id}_next_restriction"
 
-    def _calculate_time_until(self, target_dt: datetime) -> str:
-        """Calculate human-readable time until target datetime."""
-        now = dt_util.now()
-        diff = target_dt - now
-
-        if diff.total_seconds() <= 0:
-            return "Active now"
-
-        diff_seconds = int(diff.total_seconds())
-        hours = diff_seconds // 3600
-        minutes = (diff_seconds % 3600) // 60
-
-        if hours > 0:
-            return f"in {hours}h {minutes:02d}m"
-        else:
-            return f"in {minutes}m"
-
-    @property
-    def native_value(self) -> datetime.datetime | None:
-        """Return the timezone-aware datetime of the next restriction."""
+    def _get_next_event(self) -> tuple[str, datetime.datetime] | None:
+        """Helper to safely calculate and return the next event tuple."""
         child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        if not child or not device:
+        if not child:
             return None
 
         now = dt_util.now()
         upcoming_events = []
 
-        # 1. Evaluate Bedtime (Master switch ON + Hardware supports it)
-        if child.bedtime_enabled and CAPABILITY_BEDTIME in device.capabilities:
-            times = self.get_today_bedtime()
-            if times and len(times) == 2:
-                bedtime_start, bedtime_end = times
+        if child.bedtime_enabled:
+            bedtime_start, bedtime_end = self.get_today_bedtime()
+            start_dt = datetime.combine(now.date(), bedtime_start, now.tzinfo)
+            end_dt = datetime.combine(now.date(), bedtime_end, now.tzinfo)
 
-                start_dt = datetime.combine(now.date(), bedtime_start, now.tzinfo)
-                end_dt = datetime.combine(now.date(), bedtime_end, now.tzinfo)
+            if end_dt <= start_dt:
+                end_dt += timedelta(days=1)
+            if start_dt <= now:
+                start_dt += timedelta(days=1)
+            if end_dt <= now:
+                end_dt += timedelta(days=1)
 
-                if end_dt <= start_dt:
-                    end_dt += timedelta(days=1)
+            upcoming_events.append(("Bedtime Starts", start_dt))
+            upcoming_events.append(("Bedtime Ends", end_dt))
 
-                if start_dt <= now:
-                    start_dt += timedelta(days=1)
-                if end_dt <= now:
-                    end_dt += timedelta(days=1)
-
-                upcoming_events.append(("Bedtime Starts", start_dt))
-                upcoming_events.append(("Bedtime Ends", end_dt))
-
-        # 2. Evaluate School Time (Master switch ON + Hardware supports it)
-        if (
-            child.school_time_enabled
-            and CAPABILITY_SCHOOL_TIME_MODE in device.capabilities
-        ):
+        if child.school_time_enabled:
             school_times = self.get_today_schooltime()
             if school_times and len(school_times) >= 2:
-                school_start = school_times[0]
-                school_end = school_times[-1]
-
-                start_dt = datetime.combine(now.date(), school_start, now.tzinfo)
-                end_dt = datetime.combine(now.date(), school_end, now.tzinfo)
+                start_dt = datetime.combine(now.date(), school_times[0], now.tzinfo)
+                end_dt = datetime.combine(now.date(), school_times[-1], now.tzinfo)
 
                 if end_dt <= start_dt:
                     end_dt += timedelta(days=1)
-
                 if start_dt <= now:
                     start_dt += timedelta(days=1)
                 if end_dt <= now:
@@ -247,30 +319,40 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
                 upcoming_events.append(("School Time Ends", end_dt))
 
         if not upcoming_events:
-            return "No restrictions"
+            return None
 
-        # 3. Sort by closest future datetime
         upcoming_events.sort(key=lambda x: x[1])
-        next_event_name, next_event_dt = upcoming_events[0]
+        return upcoming_events[0]
 
-        # Save to instance so attributes can read the exact timestamp
-        self._next_event_name = next_event_name
-        self._next_event_dt = next_event_dt
-
-        # Format the final string (e.g., "Bedtime Ends in 2h 15m")
-        time_string = self._calculate_time_until(next_event_dt)
-        return f"{next_event_name} {time_string}"
+    @property
+    def native_value(self) -> datetime.datetime | None:
+        """Return the timezone-aware datetime of the next restriction."""
+        event = self._get_next_event()
+        return event[1] if event else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return extra state attributes."""
+        """Safely calculate formatting string for attributes without mutating state."""
         attributes = dict(super().extra_state_attributes or {})
+        event = self._get_next_event()
 
-        # Keep the exact timestamp in the attributes for automations
-        if hasattr(self, "_next_event_dt"):
-            attributes["target_timestamp"] = self._next_event_dt.isoformat()
-        if hasattr(self, "_next_event_name"):
-            attributes["restriction_type"] = self._next_event_name
+        if event:
+            event_name, event_dt = event
+            diff_seconds = int((event_dt - dt_util.now()).total_seconds())
+
+            if diff_seconds <= 0:
+                time_string = "Active now"
+            else:
+                hours = diff_seconds // 3600
+                minutes = (diff_seconds % 3600) // 60
+                if hours > 0:
+                    time_string = f"in {hours}h {minutes}m"
+                else:
+                    time_string = f"in {minutes}m"
+
+            attributes["restriction_type"] = event_name
+            attributes["time_string"] = time_string
+            attributes["next_restriction_str"] = f"{event_name} {time_string}"
 
         return attributes
 
@@ -355,6 +437,7 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
 class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_translation_key = "app_sensor"
+    _attr_icon = "mdi:apps"
 
     def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
         """Initialize the sensor."""
@@ -390,15 +473,29 @@ class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
         if not child or not child.apps:
             return attributes
         attributes["number_apps"] = len(child.apps)
-        attributes["number_blocked_apps"] = sum(
-            1 for app in child.apps.values() if app.is_blocked
-        )
-        attributes["number_time_limited_apps"] = sum(
-            1 for app in child.apps.values() if app.has_daily_limit
-        )
-        attributes["number_always_allow_apps"] = sum(
-            1 for app in child.apps.values() if app.is_always_allowed
-        )
+        attributes["blocked_apps"] = [
+            app.short_name for app in child.apps.values() if app.is_blocked
+        ]
+        attributes["number_blocked_apps"] = len(attributes["blocked_apps"])
+        attributes["time_limited_apps"] = [
+            app.short_name for app in child.apps.values() if app.has_daily_limit
+        ]
+        attributes["number_time_limited_apps"] = len(attributes["time_limited_apps"])
+        attributes["always_allow_apps"] = [
+            app.short_name for app in child.apps.values() if app.is_always_allowed
+        ]
+        attributes["number_always_allow_apps"] = len(attributes["always_allow_apps"])
+        attributes["normal_apps"] = [
+            app.short_name
+            for app in child.apps.values()
+            if app.short_name
+            not in (
+                attributes["blocked_apps"]
+                + attributes["time_limited_apps"]
+                + attributes["always_allow_apps"]
+            )
+        ]
+        attributes["number_normal_apps"] = [len(attributes["normal_apps"])]
         return attributes
 
 
@@ -568,7 +665,6 @@ class FamilyLinkBatteryLevelSensor(FamilyLinkDeviceEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.BATTERY
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
-    _attr_icon = "mdi:battery"
     _attr_translation_key = "sensor_battery_level"
 
     def __init__(

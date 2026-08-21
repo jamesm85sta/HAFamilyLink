@@ -11,13 +11,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
-
 from .client.models import Device, FamilyLinkTarget
 from .const import (
     CHILD_BEDTIME_SCHEDULE,
     CHILD_DAILY_LIMIT_SCHEDULE,
     CHILD_SCHOOLTIME_SCHEDULE,
     DEVICE_LOCK_ACTION,
+    ALWAYS_ALLOW_APPS_SCHOOL_TIME,
+    ALWAYS_ALLOW_APPS_DOWN_TIME,
     DEVICE_TODAY_BT_OVERRIDE,
     DEVICE_TODAY_DL_OVERRIDE,
     DEVICE_TODAY_ST_OVERRIDE,
@@ -32,6 +33,7 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 from custom_components.familylink.client.capabilities import (
     CAPABILITY_TODAY_ONLY_OVERRIDES,
+    CAPABILITY_ALWAYS_ALLOWED_APPS,
     is_action_supported,
 )
 
@@ -84,6 +86,9 @@ async def async_setup_entry(
             coordinator.client.school_time.async_toggle_school_time_weekly_schedule,
         ):
             entities.append(FamilyLinkSchoolTimeSwitch(coordinator, child))
+        if CAPABILITY_ALWAYS_ALLOWED_APPS in child_capabilities:
+            entities.append(FamilyLinkAlwaysAllowDT(coordinator, child))
+            entities.append(FamilyLinkAlwaysAllowST(coordinator, child))
         # Create time limit control switches for this child
 
         # entities.append(FamilyLinkFocusSwitch(coordinator, child))
@@ -130,8 +135,8 @@ class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
     def icon(self) -> str:
         """Return dynamic icon based on device state."""
         if not self.is_on:
-            return "mdi:shield-loc"
-        return "mdi:lock-open-variant"
+            return "mdi:shield-lock"
+        return "mdi:shield-lock-open"
 
     async def toggle(self, state: bool) -> None:
         await _verify_admin(self)
@@ -472,8 +477,11 @@ class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
         super().__init__(coordinator, child_id, child_name)
 
         self._attr_unique_id = f"familylink_focus_mode_master_{self._child_id}"
-        self._attr_icon = "mdi:center-focus-strong"
         self._attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def icon(self) -> str:
+        return "mdi:brain" if self.is_on else "mdi:brain-off"
 
     @property
     def is_on(self) -> bool:
@@ -530,7 +538,6 @@ class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
 class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
-    _attr_icon = "mdi:timer-check-outline"
     _attr_translation_key = "switch_daily_limit_today"
 
     def __init__(self, coordinator, child, device):
@@ -538,6 +545,10 @@ class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_enforce_daily_limit_today"
         )
+
+    @property
+    def icon(self) -> str:
+        return "mdi:timer-star" if self.is_on else "mdi:timer-outline"
 
     @property
     def available(self):
@@ -610,12 +621,15 @@ class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
 class BedtimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
-    _attr_icon = "mdi:timer-check-outline"
     _attr_translation_key = "switch_bedtime_today"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_enforce_bedtime_today"
+
+    @property
+    def icon(self) -> str:
+        return "mdi:bed-clock" if self.is_on else "mdi:bed-outline"
 
     @property
     def available(self):
@@ -689,7 +703,6 @@ class BedtimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
 class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
     """Switch to toggle whether a limit is enforced today."""
 
-    _attr_icon = "mdi:timer-check-outline"
     _attr_translation_key = "switch_school_time_today"
 
     def __init__(self, coordinator, child, device):
@@ -697,6 +710,10 @@ class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_enforce_school_time_today"
         )
+
+    @property
+    def icon(self) -> str:
+        return "mdi:calendar-clock" if self.is_on else "mdi:calendar-remove"
 
     @property
     def available(self):
@@ -753,6 +770,113 @@ class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
             revert_state=not state,
             api_coroutine=api_call,
             error_message="Failed to toggle today's limit override",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
+
+
+# ####PLACE HOLDER FOR ALWAYS ALLOW SWITCHES:@property
+
+
+class FamilyLinkAlwaysAllowST(FamilyLinkAccountEntity, SwitchEntity):
+    """Allow always allow apps in schooltime"""
+
+    _attr_translation_key = "always_allow_apps_in_school_time"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
+        """Initialize the switch."""
+        super().__init__(coordinator, child.id, child.first_name)
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_always_allow_apps_in_school_time"
+
+    @property
+    def icon(self) -> str:
+        return "mdi:shield-star" if self.is_on else "mdi:shield-star-outline"
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if device is locked."""
+
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, ALWAYS_ALLOW_APPS_SCHOOL_TIME
+        )
+        if pending is not None:
+            return pending
+
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            if child:
+                return child.always_allow_schooltime
+        return False
+
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id, None)
+        api_call = self.coordinator.client.apps.async_allow_always_apps_in_schooltime(
+            [target], state
+        )
+        await self.async_execute_child_action(
+            is_admin_func=True,
+            pending_key=ALWAYS_ALLOW_APPS_SCHOOL_TIME,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle app controls",
+        )
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.mytoggle(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.mytoggle(False)
+
+
+class FamilyLinkAlwaysAllowDT(FamilyLinkAccountEntity, SwitchEntity):
+    """Allow always allow apps in schooltime"""
+
+    _attr_translation_key = "always_allow_apps_in_down_time"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: FamilyLinkDataUpdateCoordinator, child) -> None:
+        """Initialize the switch."""
+        super().__init__(coordinator, child.id, child.first_name)
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_always_allow_apps_in_down_time"
+
+    @property
+    def icon(self) -> str:
+        return "mdi:shield-star" if self.is_on else "mdi:shield-star-outline"
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if device is locked."""
+
+        pending = self.coordinator.get_pending_child_state(
+            self._child_id, ALWAYS_ALLOW_APPS_DOWN_TIME
+        )
+        if pending is not None:
+            return pending
+
+        if self.coordinator.data and self.coordinator.data.family:
+            child = self.coordinator.data.family.children.get(self._child_id)
+            if child:
+                return child.always_allow_downtime
+        return False
+
+    async def mytoggle(self, state: bool) -> None:
+        target = FamilyLinkTarget(self._child_id, None)
+        api_call = self.coordinator.client.apps.async_allow_always_apps_in_downtime(
+            [target], state
+        )
+        await self.async_execute_child_action(
+            is_admin_func=True,
+            pending_key=ALWAYS_ALLOW_APPS_DOWN_TIME,
+            optimistic_state=state,
+            revert_state=not state,
+            api_coroutine=api_call,
+            error_message="Failed to toggle app controls",
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:

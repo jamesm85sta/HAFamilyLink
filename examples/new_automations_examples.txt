@@ -1,0 +1,42 @@
+# Example 1: Set weekend bedtime schedule to 22:30 - 08:00
+action: familylink.set_bedtime_schedule
+target:
+  device_id: 3c9b74d6f851c206bbd9a163bfd42079
+data:
+  enabled: true
+  days: [5, 6]  # Friday & Saturday night
+  start_time: "22:30"
+  end_time: "08:00"
+  apply_today: true
+
+# Example 2: Give extra screen time on weekends (3 hours / 180 min)
+action: familylink.set_daily_limit_schedule
+target:
+  device_id: 3c9b74d6f851c206bbd9a163bfd42079
+data:
+  enabled: true
+  days: [6, 7]  # Saturday & Sunday
+  minutes: 180
+
+# Example 3: Set school hours with a lunch break (12:00 - 13:00)
+action: familylink.set_school_time_schedule
+target:
+  device_id: 3c9b74d6f851c206bbd9a163bfd42079
+data:
+  enabled: true
+  days: [1, 2, 3, 4, 5]
+  start_time: "08:30"
+  end_time: "15:00"
+  break_start: "12:00"
+  break_end: "13:00"
+  apply_today: true
+
+
+  action: familylink.block_app
+target:
+  device_id: 3c9b74d6f851c206bbd9a163bfd42079
+data:
+  app_names:
+    - "YouTube"
+    - "Roblox"
+    - "com.mojang.minecraftpe"

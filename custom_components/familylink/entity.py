@@ -38,38 +38,6 @@ class FamilyLinkBaseEntity(CoordinatorEntity):
         self._child_name = child_name
         self._attr_has_entity_name = True
 
-    async def async_execute_child_action(
-        self,
-        is_admin_func: bool,
-        pending_key: str,
-        optimistic_state: Any,
-        revert_state: Any,
-        api_coroutine,  # The actual API call
-        error_message: str,
-    ) -> None:
-        if is_admin_func:
-            await _verify_admin(self)
-
-        # 1. Apply Optimism
-        self.coordinator.set_pending_child_state(
-            self._child_id, pending_key, optimistic_state
-        )
-        self.coordinator.async_set_updated_data(self.coordinator.data)
-
-        # 2. Execute the API Call
-        success = await api_coroutine
-
-        # 3. Handle Failure (Revert)
-        if not success:
-            _LOGGER.error("%s: %s", error_message, self._child_name)
-            self.coordinator.set_pending_child_state(
-                self._child_id, pending_key, revert_state
-            )
-            self.coordinator.async_set_updated_data(self.coordinator.data)
-
-        # 4. Sync Everything
-        await self.coordinator.async_request_refresh()
-
     @property
     def available(self) -> bool:
         """Return True if entity is available."""
@@ -96,6 +64,38 @@ class FamilyLinkAccountEntity(FamilyLinkBaseEntity):
             "child_id": self._child_id,
             "child_name": self._child_name,
         }
+
+    async def async_execute_child_action(
+        self,
+        is_admin_func: bool,
+        pending_key: str,
+        optimistic_state: Any,
+        revert_state: Any,
+        api_coroutine,
+        error_message: str,
+    ) -> None:
+        if is_admin_func:
+            await _verify_admin(self)
+
+        # 1. Apply Optimism
+        self.coordinator.set_pending_child_state(
+            self._child_id, pending_key, optimistic_state
+        )
+        self.coordinator.async_set_updated_data(self.coordinator.data)
+
+        # 2. Execute the API Call
+        success = await api_coroutine
+
+        # 3. Handle Failure (Revert)
+        if not success:
+            _LOGGER.error("%s: %s", error_message, self._child_name)
+            self.coordinator.set_pending_child_state(
+                self._child_id, pending_key, revert_state
+            )
+            self.coordinator.async_set_updated_data(self.coordinator.data)
+
+        # 4. Sync Everything
+        await self.coordinator.async_request_refresh()
 
 
 class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
@@ -206,10 +206,11 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         if not child:
             return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
         if getattr(device, "bedtime", None):
-            return [
-                device.bedtime.start,
-                device.bedtime.end,
-            ]
+            if device.bedtime.enabled == True:
+                return [
+                    device.bedtime.start,
+                    device.bedtime.end,
+                ]
         if child.bedtime_schedule:
             today_idx = dt_util.now().isoweekday()
             for entry in child.bedtime_schedule:
@@ -228,8 +229,9 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
             return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]
         if getattr(device, "schooltime", None):
             for item in device.schooltime:
-                times.append(item.start)
-                times.append(item.end)
+                if item.enabled == True:
+                    times.append(item.start)
+                    times.append(item.end)
         if times:
             return sorted(times)
         if child.school_time_schedule:

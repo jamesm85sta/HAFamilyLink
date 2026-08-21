@@ -51,11 +51,11 @@ async def async_setup_entry(
 
 class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
     _attr_translation_key = "time_bedtime_start"
+    _attr_icon = "mdi:weather-night"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_bedtime_today_start"
-        self._attr_icon = "mdi:clock-end"
 
     @property
     def available(self) -> bool:
@@ -130,11 +130,11 @@ class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
     _attr_translation_key = "time_bedtime_end"
+    _attr_icon = "mdi:weather-sunny"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_bedtime_today_end"
-        self._attr_icon = "mdi:clock-end"
 
     @property
     def available(self) -> bool:
@@ -209,13 +209,13 @@ class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
     _attr_translation_key = "time_school_time_start"
+    _attr_icon = "mdi:clock-start"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
         self._attr_unique_id = (
             f"{DOMAIN}_{child.id}_{device.id}_school_time_today_start"
         )
-        self._attr_icon = "mdi:clock-end"
 
     @property
     def available(self) -> bool:
@@ -292,11 +292,11 @@ class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
     _attr_translation_key = "time_school_time_end"
+    _attr_icon = "mdi:clock-end"
 
     def __init__(self, coordinator, child, device):
         super().__init__(coordinator, device, child.id, child.first_name)
         self._attr_unique_id = f"{DOMAIN}_{child.id}_{device.id}_school_time_today_end"
-        self._attr_icon = "mdi:clock-end"
 
     @property
     def available(self) -> bool:
@@ -370,9 +370,10 @@ class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
             error_message="Failed to set school time override",
         )
 
+    # class FocusModsDurationEntity(CoordinatorEntity, TimeEntity):
+    #     """Time entity to select the target clock time when Focus Mode ends."""
+    _attr_icon = "mdi:timer-sand"
 
-# class FocusModsDurationEntity(CoordinatorEntity, TimeEntity):
-#     """Time entity to select the target clock time when Focus Mode ends."""
 
 #     def __init__(self, coordinator, child_id: str, child_name: str) -> None:
 #         """Initialize the time entity."""
@@ -382,7 +383,6 @@ class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
 
 #         self._attr_name = f"{self._child_name} Focus Mode Duration"
 #         self._attr_unique_id = f"familylink_focus_duration_{self._child_id}"
-#         self._attr_icon = "mdi:clock-end"
 
 #         # Default end time to 45 mins
 #         self._attr_native_value = time(0, 45)

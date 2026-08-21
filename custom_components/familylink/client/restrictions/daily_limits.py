@@ -84,10 +84,6 @@ class DailyLimitManager(base_manager.BaseManager):
         today_limits.sort(
             key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
         )
-        if len(today_limits) > 1:
-            _LOGGER.debug(
-                "async_get_applied_daily_limit_for_today: more than 1 rule found!"
-            )
 
         return today_limits[0]
 
@@ -205,12 +201,12 @@ class DailyLimitManager(base_manager.BaseManager):
             raise ValueError(
                 "must provide a value for an enable value async_set_weekly_daily_limits"
             )
-        if minutes < 0 or minutes > MAX_DAILY_MINUTES:
+        if minutes is not None and (minutes < 0 or minutes > MAX_DAILY_MINUTES):
             raise ValueError(f"invalid minutes supplied: {minutes}")
 
         state_flag = STATE_ON if enabled else STATE_OFF
         if not days:
-            days = [1, 2, 3, 4, 5, 6, 7]
+            days = list(range(1, 8))
 
         if any(day not in range(1, 8) for day in days):
             raise ValueError("All days must be from 1: Monday to 7:Sunday")
@@ -228,6 +224,13 @@ class DailyLimitManager(base_manager.BaseManager):
                 state_updates.append([slot_id, state_flag])
                 if minutes is not None:
                     time_updates.append([slot_id, minutes])
+            if not state_updates:
+                _LOGGER.warning(
+                    "No daily limit slots found for account %s on days %s",
+                    account_id,
+                    days,
+                )
+                return
             # Payload format requires time_updates to be appended ONLY if it contains data
             rule_updates = [2, None, state_updates]
             if time_updates:
@@ -267,7 +270,7 @@ class DailyLimitManager(base_manager.BaseManager):
             payload = json.dumps(
                 [None,account_id,
                 [[None,None,OVERRIDE_TYPE_BONUSTIME,g_device_id,
-                None,None,None,None,None,None,None,None,
+                None,None,None,None,None,None,None,None,None,
                 [[str(bonus_seconds), 0]],]],[1],]
             )
             # fmt: on

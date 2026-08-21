@@ -3,25 +3,31 @@
     "step": {
       "init": {
         "title": "Family Link Control Panel",
-        "description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customize individual child profiles."
+        "description": "### Configuration Menu\nSelect an option below to adjust global integration settings or customize individual child profiles.",
+        "data": {
+          "config_target": "Select an option:"
+        }
       },
       "general_settings": {
-        "title": "General Settings",
-        "description": "### Core Parameters\nFine-tune how frequently Home Assistant talks to Google's backend.",
+        "title": "Configure Family Link",
+        "description": "Adjust integration settings. Changes will take effect after saving.",
         "data": {
-          "update_interval": "Update Interval (seconds)",
-          "timeout": "Request Timeout (seconds)",
-          "enable_location_tracking": "Enable Location Tracking"
+          "enable_location_tracking": "Enable GPS location tracking",
+          "enable_admin_protections": "Enforce admin only controls."
         },
         "data_description": {
-          "update_interval": "Lowering this makes updates faster but consumes more resources."
+          "enable_location_tracking": "When enabled, each location poll may send a notification to the child's device",
+          "enable_admin_protections": "Enforce only admins can opperate bounus buttons and mode switches. Ues yo display mode settings to children on dashboards, without them being able to change the settings. Focus time start button can be opperated by non-admin."
         }
       },
       "child_apps": {
-        "title": "Child Options",
-        "description": "### Focus Mode Configuration for **{child_name}**\nCheck the boxes below to specify which apps are allowed to run during study sessions.",
+        "title": "App Options",
+        "description": "### Focus time whitelist for **{child_name}**\nSelect Apps to allow in focus time.",
         "data": {
-          "allowed_apps": "Whitelisted Applications"
+          "white_list_apps": "Focus Mode Whitelist:"
+        },
+        "data_description": {
+          "white_list_apps": "Apps will be allowed in focus mode. This operates independently to Google's Application controls."
         }
       }
     }
@@ -97,9 +103,18 @@
     "button": {
       "ring_button": {
         "name": "Ring"
+      },
+      "refresh_location_button": {
+        "name": "Force Location Refresh"
       }
     },
     "sensor": {
+      "notification_sensor": {
+        "name": "Notifications",
+        "state_attributes": {
+          "active_requests": { "name": "Active Notifications" }
+        }
+      },
       "time_remaining_sensor": {
         "name": "Screen Time Remaining",
         "state_attributes": {
@@ -213,6 +228,13 @@
         "state_attributes": {
           "last_seen": { "name": "Last Seen" }
         }
+      },
+      "active_bonus_time": {
+        "name": "Bonus Time",
+        "state_attributes": {
+          "granted_minutes": { "name": "Granted Minutes" },
+          "started_at": { "name": "Started At" }
+        }
       }
     },
     "switch": {
@@ -248,6 +270,12 @@
       },
       "switch_school_time_today": {
         "name": "School Time Today"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "Allow Always Allow Apps in Down Time"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "Allow Always Allow Apps in School Time"
       }
     },
     "time": {

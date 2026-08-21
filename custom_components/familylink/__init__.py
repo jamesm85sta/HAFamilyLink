@@ -62,8 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         # Add options update listener
         entry.async_on_unload(entry.add_update_listener(async_options_updated))
-
         _LOGGER.info("Successfully set up Family Link integration")
+
         return True
 
     except FamilyLinkException as err:

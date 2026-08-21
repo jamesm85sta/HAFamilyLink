@@ -173,18 +173,20 @@ class SchoolTimeManager(base_manager.BaseManager):
         toggle = STATE_ON if enabled else STATE_OFF
         if not days:
             days = list(range(1, 6))
+        if (start and not end) or (end and not start):
+            raise ValueError("Either both start and end must be provided or neither.")
         if (break_start and not break_end) or (break_end and not break_start):
             raise ValueError(
-                "both break start and end times must be provided or neither."
+                "Either both break start and end times must be provided or neither."
             )
         if start and end and start == end:
             raise ValueError("school_time start and end times cannot be identical.")
         if start and end and end < start:
-            start, end = end, start
+            raise ValueError("End time must be after the start time")
         if break_start == break_end:
             break_start, break_end = None, None
         if break_start and break_end and break_end < break_start:
-            break_start, break_end = break_end, break_start
+            raise ValueError("break End time must be after the break start time")
         if (
             start
             and end

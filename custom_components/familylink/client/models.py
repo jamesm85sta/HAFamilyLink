@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from custom_components.familylink.client.schedule_data_classes import (
     DailyLimit,
     TimeWindow,
+    ActiveBonus,
 )
 
 # from .schedule_data_classes import DeviceData
@@ -89,7 +90,7 @@ class Device:
     capabilities: list[str] = field(default_factory=list)
     ###################
     is_locked: bool = False
-    is_bonus_active: bool = False
+    active_bonus: ActiveBonus | None = None
     bonus_seconds: int = 0
     used_msec: int = 0
     # Store all found limits and windows across the whole payload

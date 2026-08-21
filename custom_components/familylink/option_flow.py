@@ -12,12 +12,7 @@ from typing import Any
 import logging
 
 from .const import (
-    CONF_AUTH_URL,
     CONF_ENABLE_LOCATION_TRACKING,
-    CONF_TIMEOUT,
-    CONF_UPDATE_INTERVAL,
-    DEFAULT_TIMEOUT,
-    DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER_NAME,
@@ -25,11 +20,7 @@ from .const import (
 
 
 class OptionsFlowHandler(config_entries.OptionsFlow):
-    """Handle options flow for Family Link with per-child app whitelists."""
-
-    """Initialize options flow instance state."""
-
-    def __init__(self) -> None:
+    def __init__(self, config_entry: config_entries.ConfigEntry | None = None) -> None:
         super().__init__()
         self._options: dict[str, Any] = {}
         self._selected_child_id: str | None = None
@@ -93,33 +84,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional(
-                        CONF_UPDATE_INTERVAL,
-                        default=current_options.get(
-                            CONF_UPDATE_INTERVAL,
-                            current_data.get(
-                                CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL
-                            ),
-                        ),
-                    ): vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
-                    vol.Optional(
-                        CONF_TIMEOUT,
-                        default=current_options.get(
-                            CONF_TIMEOUT,
-                            current_data.get(CONF_TIMEOUT, DEFAULT_TIMEOUT),
-                        ),
-                    ): vol.All(vol.Coerce(int), vol.Range(min=10, max=120)),
-                    vol.Optional(
                         CONF_ENABLE_LOCATION_TRACKING,
                         default=current_options.get(
                             CONF_ENABLE_LOCATION_TRACKING,
                             current_data.get(CONF_ENABLE_LOCATION_TRACKING, False),
-                        ),
-                    ): bool,
-                    vol.Optional(
-                        "use_first_names",
-                        default=current_options.get(
-                            "use_first_names",
-                            current_data.get("use_first_names", True),
                         ),
                     ): bool,
                     vol.Optional(
@@ -146,7 +114,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             if child.id == self._selected_child_id:
                 child_name = child.name
                 # Extract app titles fetched by coordinator
-                installed_apps = child.apps
+                installed_apps = [
+                    {"value": app.package_name, "label": app.short_name}
+                    for app in sorted(
+                        child.apps.values(), key=lambda a: a.short_name.lower()
+                    )
+                ]
                 break
 
         if user_input is not None:
@@ -169,11 +142,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         default=current_whitelist,
                     ): SelectSelector(
                         SelectSelectorConfig(
-                            options=installed_apps
-                            if installed_apps
-                            else ["No apps discovered yet"],
+                            options=installed_apps,
                             multiple=True,
-                            mode=SelectSelectorMode.DROPDOWN,
                         )
                     ),
                 }

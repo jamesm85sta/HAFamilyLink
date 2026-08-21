@@ -8,7 +8,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_NAME, CONF_URL
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
@@ -16,10 +16,6 @@ from homeassistant.exceptions import HomeAssistantError
 from .const import (
     CONF_AUTH_URL,
     CONF_ENABLE_LOCATION_TRACKING,
-    CONF_TIMEOUT,
-    CONF_UPDATE_INTERVAL,
-    DEFAULT_TIMEOUT,
-    DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER_NAME,
@@ -76,8 +72,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
-        """Get the options flow for this handler."""
-        return OptionsFlowHandler()
+        return OptionsFlowHandler(config_entry)
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -195,17 +190,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default=INTEGRATION_NAME): str,
-                vol.Optional(
-                    CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL
-                ): vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
-                vol.Optional(CONF_TIMEOUT, default=DEFAULT_TIMEOUT): vol.All(
-                    vol.Coerce(int), vol.Range(min=10, max=120)
-                ),
                 vol.Optional(CONF_ENABLE_LOCATION_TRACKING, default=False): bool,
-                vol.Optional(
-                    "use_first_names",
-                    default=True,
-                ): bool,
                 vol.Optional(
                     "enable_admin_protections",
                     default=True,
@@ -237,7 +222,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         try:
             info = await validate_input(self.hass, import_info)
             return self.async_create_entry(title=info["title"], data=import_info)
-        except CannotConnect, InvalidAuth:
+        except (CannotConnect, InvalidAuth):
             return self.async_abort(reason="invalid_config")
 
 

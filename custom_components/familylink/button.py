@@ -5,13 +5,14 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 from typing import Any
-
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
-
+from homeassistant.const import EntityCategory
+from .client.models import Location
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
@@ -22,6 +23,7 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 from custom_components.familylink.client.capabilities import (
     is_action_supported,
     CAPABILITY_RING,
+    CAPABILITY_LOCATION_SHARING,
 )
 
 
@@ -36,18 +38,19 @@ async def async_setup_entry(
     entities = []
 
     # Create button entities for each device of each child
-    for child_id, child in coordinator.data.family.children.items():
-        child_name = child.name
+    for child in coordinator.data.family.children.values():
         child_capabilities = set()
         # entities.append(FamilyLinkFocusButton(coordinator, child_id, child_name))
 
-        for device_id, device in child.devices.items():
+        for device in child.devices.values():
             capabilities = device.capabilities
-
+            child_capabilities.update(capabilities)
             if CAPABILITY_RING in capabilities:
                 entities.append(
-                    RingDeviceButton(coordinator, device, child_id, child_name)
+                    RingDeviceButton(coordinator, device, child.id, child.name)
                 )
+        if CAPABILITY_LOCATION_SHARING in child_capabilities:
+            entities.append(FamilyLinkRefreshLocationButton(coordinator, child))
 
             # # Create 4 time bonus buttons per device (15min, 30min, 60min, cancel)
             # entities.append(
@@ -67,6 +70,55 @@ async def async_setup_entry(
 
     _LOGGER.debug("Created %d time bonus button entities", len(entities))
     async_add_entities(entities, update_before_add=True)
+
+
+class FamilyLinkRefreshLocationButton(FamilyLinkAccountEntity, ButtonEntity):
+    """Button to force a high-accuracy GPS location refresh for a child."""
+
+    _attr_translation_key = "refresh_location_button"
+    _attr_icon = "mdi:crosshairs-gps"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator, child) -> None:
+        """Initialize the button."""
+        super().__init__(coordinator, child.id, child.first_name)
+        self._attr_unique_id = f"{DOMAIN}_{child.id}_refresh_location"
+
+    async def async_press(self) -> None:
+        """Handle the button press - force location refresh."""
+        if not self.coordinator.data or not getattr(
+            self.coordinator.data, "family", None
+        ):
+            raise HomeAssistantError("Family Link data is currently unavailable.")
+
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if not child:
+            raise HomeAssistantError(
+                f"Child '{self._child_name}' ({self._child_id}) not found."
+            )
+
+        _LOGGER.info("Forcing location refresh for %s", self._child_name)
+        location = await self.coordinator.client.devices.async_get_location(
+            self._child_id, refresh=True
+        )
+
+        if not location:
+            _LOGGER.warning(
+                "Location refresh triggered for %s, but no data was returned.",
+                self._child_name,
+            )
+            return
+
+        child.location = Location(
+            latitude=location.latitude,
+            longitude=location.longitude,
+            place_name=location.place_name,
+            source_device_id=location.source_device_id,
+            timestamp=location.timestamp_iso,
+        )
+
+        # Notify device_tracker immediately without refetching the full family payload
+        self.coordinator.async_set_updated_data(self.coordinator.data)
 
 
 class RingDeviceButton(FamilyLinkDeviceEntity, ButtonEntity):

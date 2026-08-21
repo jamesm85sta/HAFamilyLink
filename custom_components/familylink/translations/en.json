@@ -12,13 +12,10 @@
         "title": "Configure Family Link",
         "description": "Adjust integration settings. Changes will take effect after saving.",
         "data": {
-          "update_interval": "Update Interval (seconds)",
-          "timeout": "Request Timeout (seconds)",
           "enable_location_tracking": "Enable GPS location tracking",
           "enable_admin_protections": "Enforce admin only controls."
         },
         "data_description": {
-          "update_interval": "How often to fetch data from Google (30-3600 seconds)",
           "enable_location_tracking": "When enabled, each location poll may send a notification to the child's device",
           "enable_admin_protections": "Enforce only admins can opperate bounus buttons and mode switches. Ues yo display mode settings to children on dashboards, without them being able to change the settings. Focus time start button can be opperated by non-admin."
         }
@@ -106,9 +103,18 @@
     "button": {
       "ring_button": {
         "name": "Ring"
+      },
+      "refresh_location_button": {
+        "name": "Force Location Refresh"
       }
     },
     "sensor": {
+      "notification_sensor": {
+        "name": "Notifications",
+        "state_attributes": {
+          "active_requests": { "name": "Active Notifications" }
+        }
+      },
       "time_remaining_sensor": {
         "name": "Screen Time Remaining",
         "state_attributes": {
@@ -222,6 +228,13 @@
         "state_attributes": {
           "last_seen": { "name": "Last Seen" }
         }
+      },
+      "active_bonus_time": {
+        "name": "Bonus Time",
+        "state_attributes": {
+          "granted_minutes": { "name": "Granted Minutes" },
+          "started_at": { "name": "Started At" }
+        }
       }
     },
     "switch": {
@@ -257,6 +270,12 @@
       },
       "switch_school_time_today": {
         "name": "School Time Today"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "Allow Always Allow Apps in Down Time"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "Allow Always Allow Apps in School Time"
       }
     },
     "time": {

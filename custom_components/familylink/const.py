@@ -18,29 +18,53 @@ DOMAIN: Final = "familylink"
 INTEGRATION_NAME: Final = "Google Family Link"
 
 # Configuration
-CONF_COOKIE_FILE: Final = "cookie_file"
+# CONF_COOKIE_FILE: Final = "cookie_file"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
-CONF_TIMEOUT: Final = "timeout"
 CONF_AUTH_URL: Final = "auth_url"  # URL for Docker standalone mode
 CONF_ENABLE_LOCATION_TRACKING: Final = "enable_location_tracking"
 
 # Default values
 DEFAULT_UPDATE_INTERVAL: Final = 60  # seconds
-DEFAULT_TIMEOUT: Final = 30  # seconds
-DEFAULT_COOKIE_FILE: Final = "familylink_cookies.json"
+# DEFAULT_COOKIE_FILE: Final = "familylink_cookies.json"
 
 # Family Link URLs
-FAMILYLINK_BASE_URL: Final = "https://families.google.com"
-FAMILYLINK_LOGIN_URL: Final = "https://accounts.google.com/signin"
+# FAMILYLINK_BASE_URL: Final = "https://families.google.com"
+# FAMILYLINK_LOGIN_URL: Final = "https://accounts.google.com/signin"
 
 # Browser settings
 BROWSER_TIMEOUT: Final = 60000  # milliseconds
 BROWSER_NAVIGATION_TIMEOUT: Final = 30000  # milliseconds
 
 # Session management
-SESSION_REFRESH_INTERVAL: Final = 86400  # 24 hours in seconds
-COOKIE_EXPIRY_BUFFER: Final = 3600  # 1 hour buffer before expiry
+# SESSION_REFRESH_INTERVAL: Final = 86400  # 24 hours in seconds
+# COOKIE_EXPIRY_BUFFER: Final = 3600  # 1 hour buffer before expiry
 
+
+# Error codes
+# ERROR_AUTH_FAILED: Final = "auth_failed"
+# ERROR_TIMEOUT: Final = "timeout"
+# ERROR_NETWORK: Final = "network_error"
+# ERROR_INVALID_DEVICE: Final = "invalid_device"
+# ERROR_SESSION_EXPIRED: Final = "session_expired"
+
+# Logging
+LOGGER_NAME: Final = f"custom_components.{DOMAIN}"
+
+# Device attributes
+# ATTR_DEVICE_ID: Final = "device_id"
+# ATTR_DEVICE_NAME: Final = "device_name"
+# ATTR_DEVICE_TYPE: Final = "device_type"
+# ATTR_LAST_SEEN: Final = "last_seen"
+# ATTR_LOCKED: Final = "locked"
+# ATTR_BATTERY_LEVEL: Final = "battery_level"
+
+# Service names
+# App control services
+SERVICE_MANAGE_BONUS_TIME: Final = "service_manage_bonus_time"
+SERVICE_SET_BEDTIME_SCHEDULE: Final = "service_set_bedtime_schedule"
+SERVICE_SET_DAILY_LIMIT_SCHEDULE: Final = "service_set_daily_limit_schedule"
+SERVICE_SET_SCHOOL_TIME_SCHEDULE: Final = "service_set_school_time_schedule"
+SERVICE_SET_APP_LIMIT: Final = "service_set_app_limits"
 # Device control
 DEVICE_LOCK_ACTION: Final = "lock"
 DEVICE_UNLOCK_ACTION: Final = "unlock"
@@ -48,47 +72,12 @@ DEVICE_UNLOCK_ACTION: Final = "unlock"
 CHILD_BEDTIME_SCHEDULE: Final = "bedtime_schedule_state"
 CHILD_SCHOOLTIME_SCHEDULE: Final = "school_time_schedule_state"
 CHILD_DAILY_LIMIT_SCHEDULE: Final = "daily_limit_schedule_state"
-# Error codes
-ERROR_AUTH_FAILED: Final = "auth_failed"
-ERROR_TIMEOUT: Final = "timeout"
-ERROR_NETWORK: Final = "network_error"
-ERROR_INVALID_DEVICE: Final = "invalid_device"
-ERROR_SESSION_EXPIRED: Final = "session_expired"
+ALWAYS_ALLOW_APPS_DOWN_TIME = "always_allow_apps_in_down_time"
+ALWAYS_ALLOW_APPS_SCHOOL_TIME = "always_allow_apps_in_school_time"
 
-# Logging
-LOGGER_NAME: Final = f"custom_components.{DOMAIN}"
 
-# Device attributes
-ATTR_DEVICE_ID: Final = "device_id"
-ATTR_DEVICE_NAME: Final = "device_name"
-ATTR_DEVICE_TYPE: Final = "device_type"
-ATTR_LAST_SEEN: Final = "last_seen"
-ATTR_LOCKED: Final = "locked"
-ATTR_BATTERY_LEVEL: Final = "battery_level"
-
-# Service names
-SERVICE_REFRESH_DEVICES: Final = "refresh_devices"
-# App control services
 SERVICE_BLOCK_APP: Final = "block_app"
 SERVICE_UNBLOCK_APP: Final = "unblock_app"
-SERVICE_SET_APP_DAILY_LIMIT: Final = "set_app_daily_limit"
-
-# Time management services
-SERVICE_ADD_TIME_BONUS: Final = "add_time_bonus"
-SERVICE_ENABLE_BEDTIME: Final = "enable_bedtime"
-SERVICE_DISABLE_BEDTIME: Final = "disable_bedtime"
-SERVICE_ENABLE_SCHOOL_TIME: Final = "enable_school_time"
-SERVICE_DISABLE_SCHOOL_TIME: Final = "disable_school_time"
-SERVICE_ENABLE_DAILY_LIMIT: Final = "enable_daily_limit"
-SERVICE_DISABLE_DAILY_LIMIT: Final = "disable_daily_limit"
-SERVICE_SET_DAILY_LIMIT: Final = "set_daily_limit"
-SERVICE_SET_BEDTIME: Final = "set_bedtime"
-
-# Location services
-SERVICE_REFRESH_LOCATION: Final = "refresh_location"
-
-# Device remote actions
-SERVICE_RING_DEVICE: Final = "ring_device"
 
 DEVICE_TODAY_DL_OVERRIDE = "device_today_daily_limit_override_state"
 DEVICE_TODAY_BT_OVERRIDE = "device_today_bed_time_override_state"
