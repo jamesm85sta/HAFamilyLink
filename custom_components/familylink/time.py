@@ -76,7 +76,7 @@ class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
         if not child.bedtime_enabled:
             return False
         if getattr(device, "bedtime", None):
-            return device.bedtime.enabled
+            return any(entry.enabled for entry in device.bedtime)
         if child.bedtime_schedule:
             today_idx = dt_util.now().isoweekday()
             for entry in child.bedtime_schedule:
@@ -143,7 +143,7 @@ class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
         if not child.bedtime_enabled:
             return False
         if getattr(device, "bedtime", None):
-            return device.bedtime.enabled
+            return any(entry.enabled for entry in device.bedtime)
         if child.bedtime_schedule:
             today_idx = dt_util.now().isoweekday()
             for entry in child.bedtime_schedule:

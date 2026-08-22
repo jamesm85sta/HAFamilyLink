@@ -121,18 +121,11 @@ class FamilyLinkClient:
 
             app_full_data = await self.apps_data.async_get_apps_and_usage(child.id)
             child.apps = app_full_data.apps
+
+            location = None
             if self.locations_enabled:
                 location = await self.devices.async_get_location(child.id)
-                if location:
-                    source_device = child.devices.get(location.source_device_id)
-                    child.location = Location(
-                        latitude=location.latitude,
-                        longitude=location.longitude,
-                        place_name=location.place_name,
-                        source_device_id=location.source_device_id,
-                        source_device_name=source_device.name,
-                        timestamp=location.timestamp_iso,
-                    )
+
             child.screen_time_reports[
                 "today"
             ] = await self.apps_data.async_get_daily_screen_time(child.id)
@@ -155,7 +148,8 @@ class FamilyLinkClient:
                 )
                 if (
                     self.locations_enabled
-                    and child.location.source_device_id == device_id
+                    and location
+                    and location.source_device_id == device_id
                 ):
                     child.devices[device_id].battery_level = location.battery_level
                     child.devices[device_id].last_seen = location.timestamp_iso
@@ -205,6 +199,16 @@ class FamilyLinkClient:
                     device_id
                 ].active_bonus = await self.daily_limits.async_get_active_bonus(
                     child.id, device_id
+                )
+            if location:
+                source_device = child.devices.get(location.source_device_id)
+                child.location = Location(
+                    latitude=location.latitude,
+                    longitude=location.longitude,
+                    place_name=location.place_name,
+                    source_device_id=location.source_device_id,
+                    source_device_name=source_device.name,
+                    timestamp=location.timestamp_iso,
                 )
 
         family_stat.notifications = await self.notifications.async_get_notifications()

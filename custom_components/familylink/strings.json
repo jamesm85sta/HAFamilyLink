@@ -283,13 +283,13 @@
         "name": "Bedtime Today Start"
       },
       "time_bedtime_end": {
-        "name": "Bedtime Today End"
+        "name": "Bedtime Today Stop"
       },
       "time_school_time_start": {
         "name": "School Time Today Start"
       },
       "time_school_time_end": {
-        "name": "School Time Today End"
+        "name": "School Time Today Stop"
       }
     },
     "device_tracker": {
@@ -434,7 +434,7 @@
           "description": "Time when school restrictions begin (e.g. 08:30)."
         },
         "end_time": {
-          "name": "School End Time",
+          "name": "School Stop Time",
           "description": "Time when school restrictions end (e.g. 15:00)."
         },
         "break_start": {
@@ -442,7 +442,7 @@
           "description": "Start time for an allowed break period (must be inside school hours)."
         },
         "break_end": {
-          "name": "Lunch / Break End",
+          "name": "Lunch / Break Stop",
           "description": "End time for an allowed break period (must be inside school hours)."
         },
         "apply_today": {

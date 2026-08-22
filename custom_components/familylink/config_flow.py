@@ -15,11 +15,11 @@ from homeassistant.exceptions import HomeAssistantError
 from .auth.addon_client import AddonCookieClient
 from .const import (
     CONF_AUTH_URL,
+    CONF_ENABLE_ADMIN_PROTECTIONS,
     CONF_ENABLE_LOCATION_TRACKING,
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER_NAME,
-    CONF_ENABLE_ADMIN_PROTECTIONS,
 )
 from .exceptions import AuthenticationError
 from .option_flow import OptionsFlowHandler

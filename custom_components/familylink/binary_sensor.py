@@ -66,7 +66,7 @@ class BedtimeActiveBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
         # Check override first, then global
         device_bedtime = getattr(device, "bedtime", None)
         if device_bedtime:
-            return device_bedtime.enabled
+            return any(entry.enabled for entry in device_bedtime)
         return child.bedtime_enabled
 
     @property

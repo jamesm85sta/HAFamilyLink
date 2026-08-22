@@ -5,47 +5,84 @@ All notable changes to the Google Family Link Integration will be documented in 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
-## [2.0.0] - 2026-08-22
+\[2.0.0\] - 2026-08-22
+----------------------
+
 ### 🤝 A Note on this Release
-This major version represents a complete structural rewrite of the integration. A massive thank you to previous contributors and maintainers for the painstaking work of reverse-engineering Google's undocumented JSON and protobuf payloads. Version 2.0 takes those foundational discoveries and restructures them into a modular, decoupled architecture aligned with modern Home Assistant development standards. The primary goals are to make the integration resilient to upstream API changes, introduce strict type safety, and expand the UI capabilities natively within Home Assistant.
+
+This major version represents a complete structural rewrite of the integration. A massive thank you to previous contributors and maintainers for the painstaking work of reverse-engineering Google's undocumented JSON and protobuf payloads. Version 2.0 takes those foundational discoveries and restructures them into a modular, decoupled architecture aligned with modern Home Assistant development standards. The primary goals are to make the integration resilient to upstream API changes, introduce strict type safety, fix breaking schedule extraction bugs, and expand the UI capabilities natively within Home Assistant.
+
+### Added (New Features & UI)
+
+*   **Dynamic Time Controls:** Introduced interactive Time entities (time.py), enabling parents to dynamically adjust "Today Only" Bedtime and School Time start/end windows directly from their Home Assistant dashboards.
+
+*   **Granular Number Sliders:** Introduced interactive Number entities (number.py) that offer granular slider control over a device's daily time limits. (Note: Bonus time is now streamlined through a dedicated service, allowing users to create custom dashboard buttons as needed).
+
+*   **Always Allow App Toggles:** Added dedicated Switch entities to control whether "Always Allowed" apps remain accessible during Bedtime/Downtime and School Time.
+
+*   **Admin Protections:** Added a configuration option to enforce admin-only control over schedule and policy entities. This allows parents to safely expose Family Link dashboards to their children so they can see their limits, without risking unauthorised changes.
+
+*   **Diagnostics Support & Refined Logging:** Added official Home Assistant Diagnostics support (diagnostics.py) with aggressive PII redaction (hashing Google Account IDs and device tokens) to aid in troubleshooting without exposing private family data. Additionally, debug logging has been refined to eliminate UI-blocking I/O calls and reduce log spam.
+
 
 ### Changed (Architecture & Backend Core)
-- **Decoupled API Monolith:** The legacy `FamilyLinkClient` (`api.py`, >3000 lines) has been fully dismantled. Responsibilities are now cleanly separated:
-  - `family_link_http_client.py`: Handles strictly session management, SAPISIDHASH generation, and transparent HTTP retries.
-  - Dedicated Managers (`bedtime.py`, `daily_limits.py`, `school_time.py`, `app_manager.py`, etc.): Handle isolated endpoint logic and payload generation.
-- **Resilient Payload Parsing ("Shape-Hunting"):** Replaced fragile, hardcoded array index lookups (e.g., `device_data[0][13][0][0]`) with recursive "shape-matching" predicates in `time_data_parser.py`.
-- **Strict Data Models:** UI entities no longer parse raw JSON dictionaries directly from the coordinator data. The API layer now maps all Google payloads into strict, typed Python `dataclass` objects (e.g., `Device`, `Child`, `TimeLimitData`, `TimeWindow` in `models.py` and `schedule_data_classes.py`).
-- **Dynamic Capabilities Engine:** Built a new `capabilities.py` engine that evaluates the Google-reported feature flags for each device/account (e.g., `CAPABILITY_BEDTIME`, `CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE`) using `@requires_capabilities` decorators.
-- **Generalized API Cache:** Replaced hardcoded dictionary caches with a reusable `APICache` class (`api_cache.py`) that transparently handles TTLs, stale-cache fallbacks, and payload parsing.
+
+*   **Decoupled API Monolith:** The legacy FamilyLinkClient (api.py, >3000 lines) has been fully dismantled. Responsibilities are now cleanly separated:
+
+    *   family\_link\_http\_client.py: Handles strictly session management, SAPISIDHASH generation, and transparent HTTP 401 retries.
+
+    *   Dedicated Managers (bedtime.py, daily\_limits.py, school\_time.py, app\_manager.py, etc.): Handle isolated endpoint mutation logic and payload generation.
+
+*   **API Request Batching:** Refactored endpoint communication to batch state changes wherever supported by the API. This minimises outbound HTTP requests and drastically reduces the likelihood of encountering rate limits when modifying multiple settings at once.
+
+*   **Resilient Payload Parsing ("Shape-Hunting"):** Replaced fragile, hardcoded array index lookups (e.g., device\_data\[0\]\[13\]\[0\]\[0\]) with recursive "shape-matching" predicates in time\_data\_parser.py. This ensures the integration won't break when Google arbitrarily shifts data blocks.
+
+*   **Strict Data Models:** UI entities no longer parse raw JSON dictionaries directly from the coordinator data. The API layer now maps all Google payloads into strict, typed Python dataclass objects (e.g., Device, Child, TimeLimitData, TimeWindow in models.py and schedule\_data\_classes.py).
+
+*   **Dynamic Capabilities Engine:** Built a new capabilities.py engine that evaluates the Google-reported feature flags for each device/account (e.g., CAPABILITY\_BEDTIME, CAPABILITY\_TIME\_LIMIT\_UNLOCK\_UNTIL\_LOCK\_DEADLINE) using @requires\_capabilities decorators to conditionally load entities.
+
+*   **Generalised API Cache:** Replaced hardcoded dictionary caches with a reusable APICache class (api\_cache.py) that transparently handles TTLs, stale-cache fallbacks, and payload parsing.
+
+*   **Service Registration:** Extracted all Home Assistant service definitions and schemas from the main \_\_init\_\_.py into a dedicated, strictly-typed services.py module.
+
+*   **Strict Exception Handling:** Refactored exception handling across all API parsers to correctly use tuples for multi-exception catches (e.g., except (ValueError, TypeError):), preventing runtime crashes and ensuring malformed Google data is handled safely instead of breaking the event loop.
+
 
 ### Changed (Home Assistant Front-End & Coordinator)
-- **Optimistic State Updates:** The `FamilyLinkDataUpdateCoordinator` now implements `set_pending_child_state` and `set_pending_device_state`.
-  rather than waiting 60s for the next polling cycle. If the request fails, the UI gracefully reverts to the true state.*
-- **Native HA Translations:** Migrated all hardcoded entity names, attributes, error messages, and service descriptions from Python files and `services.yaml` into Home Assistant's native `strings.json` system.
+
+*   **Vastly Stripped-Down Coordinator:** The FamilyLinkDataUpdateCoordinator has been drastically simplified. It no longer handles raw dictionary manipulation or API retry loops. All state parsing, error handling, and device resolution have been offloaded to the standalone Python client layer, making the Home Assistant layer incredibly lightweight.
+
+*   **Modernized Device Registration & Race Condition Fixes:** Updated the Home Assistant device registry logic to remove deprecated patterns. The initialization flow in \_\_init\_\_.py has been fundamentally restructured to prevent race conditions, ensuring devices and entities are reliably created only _after_ the initial coordinator data fetch successfully populates the integration.
+
+*   **Centralised Base Entities:** Introduced FamilyLinkAccountEntity and FamilyLinkDeviceEntity wrappers. These base classes standardise Home Assistant device linking, enforce admin verification natively, and automatically route optimistic state updates across all platforms.
+
+*   **Service Target Resolution (get\_targets):** Completely overhauled how service calls resolve their targets. Service calls no longer require users to hunt down and manually input hidden Google IDs for children and devices. Targets are now intelligently resolved using standard Home Assistant entity IDs, device names, or child names, drastically simplifying YAML automations.
+
+*   **App Identification:** App management and reporting now prioritise human-readable "short names" (e.g., "YouTube", "Minecraft") instead of obscure Android package names (e.g., com.google.android.youtube), making app-level controls much more intuitive.
+
+*   **Optimistic State Updates:** The coordinator now implements set\_pending\_child\_state and set\_pending\_device\_state. When a user toggles a switch or moves a slider, the UI updates instantly rather than waiting for the next polling cycle. If the API request fails, the UI gracefully reverts to the true state.
+
+*   **Native HA Translations:** Migrated all hardcoded entity names, attributes, error messages, and service descriptions from Python files and services.yaml into Home Assistant's native strings.json system.
 
 
-### Added (New Features & Entities)
-- **"Today Only" UI Overrides (`TimeEntity` & `SwitchEntity`):** Added dedicated Home Assistant `Time` pickers and `Switch` entities specifically for daily overrides.
-  overwriting their permanent weekly schedule.*
-- **Dynamic Number Entities (`NumberEntity`):** Replaced static Bonus Time buttons (+15, +30) with dynamic Number sliders for custom Bonus Time grants and Daily Limit adjustments.
-- **App Approvals & Notifications (`notifications.py`):** Added a new system to fetch pending Google Play Store app approvals. The system maps Google transaction IDs to rich store data (icon, developer, PEGI rating, IAP flags) and exposes them via `sensor.<child>_notifications`.
-- **Advanced App Sensors:** Added detailed tracking sensors for `sensor.<child>_blocked_apps`, `apps_with_limits`, and `always_allowed_apps`, pulling from the `appsandusage` payload.
-- **Focus Mode & Options Flow:** Expanded the Config Flow with a new `OptionsFlow` (`option_flow.py`). Parents can now dynamically select a whitelist of allowed apps (Tick Boxes) that bypass restrictions during Focus Mode or Downtime.
-- **Admin Protections:** Added an `enable_admin_protections` toggle in the integration options. When enabled, non-admin Home Assistant users can view dashboard states but cannot trigger overriding API calls (like unlocking devices or granting bonus time).
+### Fixed (Bugs & Edge Cases)
+
+*   **CRITICAL: School Time & Bedtime UUID Parsing:** Fixed a major issue where schedules failed to parse entirely. Google transitioned from using proprietary prefixed IDs (like CAMQ... and CAEQ...) to standard 32-character UUIDs in their payloads. The new shape-hunting parser successfully identifies and extracts schedules using both legacy and modern UUID formats.
+
+*   **Schedule Override Conflicts:** Fixed bugs where "Today Only" overrides clashed with weekly recurring schedules (previously tracked as Issues #113, #114, #140). The parser now accurately evaluates the UNIX timestamps of accumulated override events to determine the true, live state of the child's device.
+
+*   **ChromeOS vs. Android Detection Heuristics:** Removed fragile string-length heuristics (guessing device type by ID length to determine payload formats). The system now natively reads the override event types (Type 10 for Android, Type 6 for ChromeOS) directly from the parsed payload.
+
+*   **Redundant Network Calls:** The localised APICache ensures Google's servers are hit exactly once per data cycle across all managers. This eliminates the redundant sequential fetches from the legacy coordinator, heavily reducing latency and preventing rate-limiting timeouts.
+
 
 ### Removed
-- Removed legacy fixed-time bonus buttons (`button.<device>_15min`, etc.) in favor of the new dynamic `NumberEntity` slider.
-- Deprecated `services.yaml` for name/description storage in favor of the modern `services` block inside `strings.json`.
 
-## [1.2.12] - 2026-07-16
+*   **Legacy Google ID Dependencies:** Removed the requirement (and support) for using internal Google IDs in service calls and configuration schemas.
 
-### Fixed
-- **`set_bedtime` with `scope: weekly` no longer fails with HTTP 400 on some accounts** — The weekly write sent a hardcoded slot id from `_DAY_CODES` (`CAEQAQ`…`CAEQBw`). Those ids are account-specific, so on accounts whose bedtime slots use different ids Google rejected every weekly call with `HTTP 400 [3,"Request contains an invalid argument."]` — 7 failures per full-week sync. The client now resolves the slot id from the live schedule (`people/{id}/timeLimit`) before building the payload, falling back to the static codes only when the lookup fails. Reported, diagnosed and patch-validated by @bedar89 (#135).
+*   **Bonus Time Slider Entity:** Removed the legacy bonus time slider in favour of a dedicated service call, preventing accidental dashboard triggers and aligning better with ad-hoc time grants.
 
-  A live capture corrected one detail of the original diagnosis: `CAEQ*` and `CAM*` are not two account-specific families where an account has one or the other — they **coexist in the same account, in the same list**. Decoding the protobuf, field 1 is the rule type: **1 = bedtime** (`CAEQ*`), **3 = school time** (`CAMQ*`, with an embedded UUID). A third block reuses the bedtime ids but carries minutes instead of a window — that one is the daily limit. So resolving "the first `CA*` id matching the day" is order-dependent and can put a school-time id in a bedtime payload, turning a loud 400 into a silent wrong-schedule write. A row is now accepted only when the id decodes to rule type 1 **and** the row carries an `[h, m]`–`[h, m]` window, which is immune to row ordering and to the response nesting shifting between API versions. The fetched schedule is cached per account for 60s, since writing a full week is one call per day.
-
-### Changed
-- **Schedule parsing extracted into `schedules.py`** — The positional-array parsing that breaks when Google shifts an index was the least testable code in `client/api.py` (reaching it required an authenticated client and a live account). Adapted from the split-out module in [@benkap's fork](https://github.com/benkap/HAFamilyLink). The extracted parsers are stricter than the hand-rolled loop they replace: they reject booleans where an integer day is expected (`isinstance(True, int)` is `True` in Python, so a stray bool passed as Monday), validate the window shape and hour/minute ranges, sort rows by day instead of trusting response order, and surface `enabled` / `state_flag` / `day_name` which the old loop silently dropped. Verified to return byte-identical `day`/`start`/`end` slots to the old parser on a live response, so existing entities are unaffected.
+*   **Config Flow Simplification:** Removed the manual update\_interval and timeout settings from the configuration flow to streamline the initial setup process and enforce safe, optimal API polling limits.
 
 ---
 

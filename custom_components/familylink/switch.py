@@ -665,7 +665,7 @@ class BedtimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
             return False
 
         if getattr(device, "bedtime", None):
-            return device.bedtime.enabled
+            return any(entry.enabled for entry in device.bedtime)
 
         if child.bedtime_schedule:
             today_idx = dt_util.now().isoweekday()
