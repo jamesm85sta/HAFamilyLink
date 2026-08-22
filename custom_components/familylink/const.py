@@ -22,7 +22,7 @@ INTEGRATION_NAME: Final = "Google Family Link"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
 CONF_AUTH_URL: Final = "auth_url"  # URL for Docker standalone mode
 CONF_ENABLE_LOCATION_TRACKING: Final = "enable_location_tracking"
-
+CONF_ENABLE_ADMIN_PROTECTIONS: Final = "enable_admin_protections"
 # Default values
 DEFAULT_UPDATE_INTERVAL: Final = 60  # seconds
 

@@ -450,10 +450,6 @@ class FamilyLinkHTTPClient:
             AuthenticationError: If the client is not authenticated or the retry fails permanently.
             NetworkError: If a general network or HTTP error occurs.
         """
-        log_path = self.hass.config.path("HTTP_requests.log")
-        if method != "GET":
-            with open(log_path, "a", encoding="utf-8") as f:
-                f.write(f"[{method}] {url}\nPAYLOAD: {data}\n\n")
 
         if not self.is_authenticated():
             raise AuthenticationError("Not authenticated")

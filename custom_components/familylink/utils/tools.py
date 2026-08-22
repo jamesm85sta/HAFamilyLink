@@ -1,8 +1,9 @@
-from homeassistant.exceptions import ServiceValidationError
 import logging
-from ..const import LOGGER_NAME, DOMAIN
+
 from homeassistant.core import ServiceCall
-from homeassistant.helpers import device_registry as dr
+from homeassistant.exceptions import ServiceValidationError
+
+from ..const import CONF_ENABLE_ADMIN_PROTECTIONS, LOGGER_NAME
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -15,7 +16,7 @@ async def _verify_admin(entity) -> None:
         **entity.coordinator.entry.data,
         **entity.coordinator.entry.options,
     }
-    if not options.get("enable_admin_protections", True):
+    if not options.get(CONF_ENABLE_ADMIN_PROTECTIONS, True):
         return
 
     # If triggered by a user in the UI, check their permissions
@@ -35,7 +36,7 @@ async def _verify_admin(entity) -> None:
 async def _verify_admin_service(call: ServiceCall, coordinator) -> None:
     """Verify the user calling a service is an Admin based on the target device's config entry."""
     options = {**coordinator.entry.data, **coordinator.entry.options}
-    if not options.get("enable_admin_protections", True):
+    if not options.get(CONF_ENABLE_ADMIN_PROTECTIONS, True):
         return
 
     if call.context and call.context.user_id:

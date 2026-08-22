@@ -23,7 +23,7 @@ from .const import (
     DEVICE_TODAY_ST_ST_VAL_OVERRIDE,
     DOMAIN,
 )
-from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
+from .entity import FamilyLinkDeviceEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -234,6 +234,7 @@ class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
         return (self.get_today_schooltime())[0]
 
     async def async_set_value(self, value: time) -> None:
+
         target = FamilyLinkTarget(self._child_id, self._device_id)
         end = (self.get_today_schooltime())[-1]
         api_call = (
@@ -303,6 +304,7 @@ class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
         return (self.get_today_schooltime())[-1]
 
     async def async_set_value(self, value: time) -> None:
+
         target = FamilyLinkTarget(self._child_id, self._device_id)
         start = (self.get_today_schooltime())[0]
         api_call = (
@@ -324,7 +326,7 @@ class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
 
     # class FocusModsDurationEntity(CoordinatorEntity, TimeEntity):
     #     """Time entity to select the target clock time when Focus Mode ends."""
-    _attr_icon = "mdi:timer-sand"
+    # _attr_icon = "mdi:timer-sand"
 
 
 #     def __init__(self, coordinator, child_id: str, child_name: str) -> None:

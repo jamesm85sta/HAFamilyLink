@@ -1,7 +1,8 @@
 """Manager for Google Family Link Bedtime constraints.
 
-This module provides the BedtimeManager class to translate Home Assistant
-service calls into Google API payloads for configuring weekly bedtime
+This module provides the BedtimeManager class to make calls
+ to Google API payloads for configuring weekly bedtime
+
 restrictions and applying temporary 'today only' overrides.
 """
 
@@ -60,19 +61,13 @@ class BedtimeManager(BaseManager):
         device = applied_data.devices.get(g_device_id)
         if not device or not device.time_windows:
             return None
-        # now_local = datetime.now(ZoneInfo(self.timezone))
-        # today = now_local.isoweekday()
+
         rule_id = schedule_data.bedtime_rule_id
         bedtime_entries = []
         for entry in device.time_windows:
-            if entry.parent_rule_id == rule_id and entry not in device.time_windows:
+            if entry.parent_rule_id == rule_id and entry not in bedtime_entries:
                 bedtime_entries.append(entry)
-        # 2. Filter for today's ISO weekday (1-7)
-        # if not today_entry:
-        #     return None
-        # today_entry.sort(
-        #     key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
-        # )
+
         return bedtime_entries if bedtime_entries else None
 
     @requires_capabilities(CAPABILITY_BEDTIME)
@@ -271,7 +266,7 @@ class BedtimeManager(BaseManager):
             raise ValueError(
                 "Bedtime start and end times must both be provided or neither."
             )
-        if end > start:
+        if start and end and end > start:
             raise ValueError("Start time must be later than end time.")
 
         async def _action(account_id: str):

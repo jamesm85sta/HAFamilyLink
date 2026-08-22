@@ -162,7 +162,6 @@ def extract_ids_from_device(
     child_id = None
     for identifier in device_entry.identifiers:
         if identifier[0] == DOMAIN:
-            _LOGGER.info(identifier)
             parts = identifier[1].split("_", 1)
             if len(parts) == 2:
                 child_id, google_device_id = parts

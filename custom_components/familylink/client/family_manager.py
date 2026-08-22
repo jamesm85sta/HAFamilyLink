@@ -31,7 +31,7 @@ class FamilyManager:
         """Fetch all family members with local TTL caching and network fallback.
 
         Returns:
-            A dictionary containing the family members' data, or None if the
+            A Family dataclass Object, or None if the
             network fails and no cache is available.
         """
         family = Family()

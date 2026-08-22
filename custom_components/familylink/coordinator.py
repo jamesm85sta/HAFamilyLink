@@ -16,17 +16,15 @@ from .client.api import FamilyLinkClient
 from .client.models import FamilyStatus
 from .const import (
     CONF_ENABLE_LOCATION_TRACKING,
-    CONF_UPDATE_INTERVAL,
     DEFAULT_UPDATE_INTERVAL,
-    DEVICE_LOCK_ACTION,
     DOMAIN,
     LOGGER_NAME,
 )
+from .exceptions import FamilyLinkException, SessionExpiredError
+from .family_link_http_client import FamilyLinkHTTPClient
 
 STORAGE_VERSION = 1
 STORAGE_KEY = "familylink_dismissed_notifications"
-from .exceptions import FamilyLinkException, SessionExpiredError
-from .family_link_http_client import FamilyLinkHTTPClient
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 

@@ -1,7 +1,7 @@
 """Manager for Google Family Link daily time limits and bonus time.
 
 This module provides the `DailyLimitManager` class, which is responsible for
-translating Home Assistant service calls into complex Google API payloads. It
+making calls into Google API. It
 handles enabling or disabling standard daily limits, applying "today only"
 overrides, updating permanent weekly limit schedules, and managing temporary
 bonus time grants.
@@ -70,7 +70,7 @@ class DailyLimitManager(BaseManager):
 
         # 1. Isolate the target device data
         device = applied_data.devices.get(g_device_id)
-        if not device or device.daily_limits:
+        if not device or not device.daily_limits:
             return None
 
         # 2. Filter for today's ISO weekday (1-7)
@@ -101,7 +101,6 @@ class DailyLimitManager(BaseManager):
                        [None,[[toggle,None,None,None]]]
                        ,None,[1]])
             # fmt: on
-            _LOGGER.error(type(self.http_client))
             await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
             )
@@ -141,7 +140,7 @@ class DailyLimitManager(BaseManager):
         if minutes < 0 or minutes > MAX_DAILY_MINUTES:
             raise ValueError(f"invalid minutes supplied: {minutes}")
         if enabled is None:
-            raise ValueError("enabeled must be supplied")
+            raise ValueError("enabled must be supplied")
         state_flag = STATE_ON if enabled else STATE_OFF
 
         async def _action(account_id: str, g_device_id: str):

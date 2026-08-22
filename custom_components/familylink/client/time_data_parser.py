@@ -94,7 +94,7 @@ class TimeDataParser:
         bonus time, and minutes used today.
         """
         if account_id is None:
-            _LOGGER.error("You must supply and account id")
+            _LOGGER.error("You must supply an account id")
             return None
         url = people_url(account_id, "appliedTimeLimits")
         data = await self._applied_time_data_cache.get(url)
@@ -108,7 +108,7 @@ class TimeDataParser:
         revisions, and global downtime/schooltime toggles.
         """
         if account_id is None:
-            _LOGGER.error("You must supply and account id")
+            _LOGGER.error("You must supply an account id")
             return None
         url = people_url(account_id, "timeLimit")
         data = await self._weekly_slot_cache.get(url)
@@ -376,7 +376,7 @@ def _extract_daily_limits_schedule(data: list) -> tuple[bool, list[DailyLimit]]:
     for item in extract_nodes(data, is_daily_limit_schedule):
         try:
             last_mod = int(item[5])
-        except (ValueError, TypeError, IndexError) as err:
+        except (ValueError, TypeError, IndexError):
             last_mod = 0
         daily_schedule_enabled = item[0] == STATE_ON
         for subitem in item[2]:
@@ -458,18 +458,6 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
                     _LOGGER.debug(
                         "Failed to extract duration from payload %s: %s", payload, err
                     )
-            elif (
-                override_type == OVERRIDE_TYPE_BONUSTIME
-                and len(payload) >= 1
-                and isinstance(payload[0], list)
-            ):
-                # Type 10 (Android): [['1800', 0]] - seconds
-                try:
-                    event.duration = int(payload[0][0])
-                except (ValueError, TypeError, IndexError) as err:
-                    _LOGGER.debug(
-                        "Failed to extract duration from payload %s: %s", payload, err
-                    )
 
             elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
                 # Type 6 (ChromeOS): ["1800000"] - milliseconds
@@ -509,7 +497,7 @@ def _extract_schedules(
         parent_rule = item[7] if isinstance(item[7], str) else None
         try:
             last_mod = int(item[6])
-        except (ValueError, TypeError, IndexError) as err:
+        except (ValueError, TypeError, IndexError):
             last_mod = 0
         new_item = TimeWindow(
             slot_id=item[0],
@@ -657,25 +645,27 @@ def is_override_event(item: Any) -> bool:
 
 def is_global_toggle(item: Any) -> bool:
     """
-    Predicate matching a global settings toggle.
-    Shape: [[int,int],[int,int]]
+    Predicate matching a global settings toggle array.
+    Matches if the list contains at least 2 valid, known toggle elements,
+    ignoring any new toggles or unknown data types Google might add.
     """
-    return (
-        isinstance(item, list)
-        and 2 == len(item)
-        and isinstance(item[0], list)
-        and isinstance(item[1], list)
-        and len(item[0]) == 2
-        and len(item[1]) == 2
-        and isinstance(item[0][0], int)
-        and item[0][0] in (0, 1)
-        and isinstance(item[0][1], int)
-        and item[0][1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
-        and isinstance(item[1][0], int)
-        and item[1][0] in (0, 1)
-        and isinstance(item[1][1], int)
-        and item[1][1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
+    if not isinstance(item, list) or len(item) < 2:
+        return False
+
+    known_toggles = (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
+
+    # Count how many elements exactly match our known [state(0/1), constant] shape
+    valid_toggle_count = sum(
+        1
+        for sub in item
+        if isinstance(sub, list)
+        and len(sub) == 2
+        and isinstance(sub[0], int)
+        and sub[0] in (0, 1)
+        and isinstance(sub[1], int)
+        and sub[1] in known_toggles
     )
+    return valid_toggle_count >= 2
 
 
 def _audit_unmatched_time_windows(data: list, target_rule_id: str | None) -> None:

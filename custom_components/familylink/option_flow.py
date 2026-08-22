@@ -1,9 +1,7 @@
-import logging
 from typing import Any
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.config_entries import OptionsFlow
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     SelectSelector,
@@ -12,10 +10,9 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_ENABLE_ADMIN_PROTECTIONS,
     CONF_ENABLE_LOCATION_TRACKING,
     DOMAIN,
-    INTEGRATION_NAME,
-    LOGGER_NAME,
 )
 
 
@@ -95,10 +92,10 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                         ),
                     ): bool,
                     vol.Optional(
-                        "enable_admin_protections",
+                        CONF_ENABLE_ADMIN_PROTECTIONS,
                         default=current_options.get(
-                            "enable_admin_protections",
-                            current_data.get("enable_admin_protections", True),
+                            CONF_ENABLE_ADMIN_PROTECTIONS,
+                            current_data.get(CONF_ENABLE_ADMIN_PROTECTIONS, True),
                         ),
                     ): bool,
                 }

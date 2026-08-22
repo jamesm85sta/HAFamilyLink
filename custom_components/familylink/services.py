@@ -25,8 +25,6 @@ from .helpers import (
     _get_coordinator_for_target,
     async_resolve_account_ids,
     async_resolve_device_ids,
-    extract_ids_from_device,
-    get_google_device_ids_from_child_id,
 )
 from .utils.tools import _verify_admin_service
 
@@ -103,7 +101,6 @@ async def handle_set_app_limits(call: ServiceCall) -> None:
 
 async def handle_block_app(call: ServiceCall) -> None:
     """Handle familylink.block_app service."""
-    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
 
@@ -177,7 +174,6 @@ async def handle_set_bedtime_schedule(call: ServiceCall) -> None:
 
 async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
     """Handle set_daily_limit_schedule service call."""
-    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     enabled = call.data["enabled"]
     days = call.data.get("days")
@@ -215,7 +211,6 @@ async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
 
 async def handle_manage_bonus_time(call: ServiceCall) -> None:
     """Handle familylink.manage_bonus_time service."""
-    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     action = call.data["action_type"]
     minutes = call.data["minutes"]
@@ -409,6 +404,6 @@ async def async_setup_services(
 
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Unload all Family Link services when the last entry unloads."""
-    for service_name in services:
+    for service_name, _, _ in services:
         hass.services.async_remove(DOMAIN, service_name)
     _LOGGER.debug("Family Link services unregistered")

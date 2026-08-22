@@ -53,7 +53,7 @@ class BaseManager:
 
     def __init__(
         self,
-        http_client,
+        http_client: HTTPClientProtocol,
         app_data: AppUsageData,
         time_parser: TimeDataParser,
         family_mng: FamilyManager,
@@ -83,7 +83,7 @@ class BaseManager:
         cache clearing, and throttling.
 
         Args:
-            targets: List of home assistant targets for the action.
+            targets: List of targets for the action.
             success_msg: Log message format string to output if all actions succeed.
             action_func: An async callable taking an account_id string to perform
             the primary operation.
@@ -103,7 +103,7 @@ class BaseManager:
         unsupported: list[str] = []
 
         for i, target in enumerate(targets):
-            capabilities = await self.app_data.async_get_account_capabilties(
+            capabilities = await self.app_data.async_get_account_capabilities(
                 target.account_id
             )
             if not req_caps:
@@ -152,7 +152,7 @@ class BaseManager:
         clearing, and throttling.
 
         Args:
-            targets: List of home assistant targets for the action.
+            targets: List of targets for the action.
             success_msg: Log message format string to output if all actions succeed.
             action_func: An async callable taking (account_id, g_device_id) strings
             to perform the operation.
@@ -221,7 +221,7 @@ class BaseManager:
         return bool(succeeded)
 
     async def _async_get_override_id(
-        self, account_id: str, device_id: str, override_type: int
+        self, account_id: str, device_id: str | None, override_type: int
     ) -> str | None:
         """
         Get the most recent override ID for a specific device and override type.

@@ -19,6 +19,7 @@ from .const import (
     DOMAIN,
     INTEGRATION_NAME,
     LOGGER_NAME,
+    CONF_ENABLE_ADMIN_PROTECTIONS,
 )
 from .exceptions import AuthenticationError
 from .option_flow import OptionsFlowHandler
@@ -186,7 +187,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_NAME, default=INTEGRATION_NAME): str,
                 vol.Optional(CONF_ENABLE_LOCATION_TRACKING, default=False): bool,
                 vol.Optional(
-                    "enable_admin_protections",
+                    CONF_ENABLE_ADMIN_PROTECTIONS,
                     default=True,
                 ): bool,
             }

@@ -3,7 +3,7 @@ from typing import Any
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
+from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -11,9 +11,7 @@ from homeassistant.util import dt as dt_util
 from .client.capabilities import CAPABILITY_TODAY_ONLY_OVERRIDES
 from .client.models import FamilyLinkTarget
 from .const import CHILD_DAILY_LIMIT_SCHEDULE, DOMAIN, LOGGER_NAME
-from .coordinator import FamilyLinkDataUpdateCoordinator
-from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
-from .utils.tools import _verify_admin
+from .entity import FamilyLinkDeviceEntity
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 DEVICE_TODAY_DL_VAL_OVERRIDE = "device_today_daily_limit_override_value"
@@ -107,17 +105,8 @@ class DailyLimitDeviceNumber(FamilyLinkDeviceEntity, NumberEntity):
             return None
         return self.get_today_daily_limit()
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Let the UI know if this is an override or the standard schedule."""
-        child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        return {"is_override_active": device.daily_limit_today.enabled}
-
     async def async_set_native_value(self, value: float) -> None:
         """Immediately set the override when the user hits Enter."""
-
         target = FamilyLinkTarget(self._child_id, self._device_id)
         api_call = (
             self.coordinator.client.daily_limits.async_set_today_daily_limit_override(

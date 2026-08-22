@@ -111,33 +111,28 @@ class FamilyLinkClient:
             time_data = await self.time_data.get_schedule(child_id)
 
             child.bedtime_enabled = time_data.bedtime_enabled
-            child.bedtime_schedule = await self.bedtime.async_get_bedtime_schedule(
-                child_id
-            )
-
+            child.bedtime_schedule = time_data.bedtime_schedule
             child.always_allow_downtime = time_data.always_allow_downtime
-
             child.school_time_enabled = time_data.school_time_enabled
-            child.school_time_schedule = (
-                await self.school_time.async_get_school_time_schedule(child_id)
-            )
+            child.school_time_schedule = time_data.school_time_schedule
             child.always_allow_schooltime = time_data.always_allow_schooltime
-
             child.daily_limits_enabled = time_data.daily_limits_enabled
-            child.daily_limits_schedule = (
-                await self.daily_limits.async_get_daily_limits_schedule(child_id)
-            )
+            child.daily_limits_schedule = time_data.daily_limits_schedule
+
             app_full_data = await self.apps_data.async_get_apps_and_usage(child.id)
             child.apps = app_full_data.apps
             if self.locations_enabled:
                 location = await self.devices.async_get_location(child.id)
-                child.location = Location(
-                    location.latitude,
-                    location.longitude,
-                    location.place_name,
-                    location.source_device_id,
-                    timestamp=location.timestamp_iso,
-                )
+                if location:
+                    source_device = child.devices.get(location.source_device_id)
+                    child.location = Location(
+                        latitude=location.latitude,
+                        longitude=location.longitude,
+                        place_name=location.place_name,
+                        source_device_id=location.source_device_id,
+                        source_device_name=source_device.name,
+                        timestamp=location.timestamp_iso,
+                    )
             child.screen_time_reports[
                 "today"
             ] = await self.apps_data.async_get_daily_screen_time(child.id)
@@ -211,64 +206,7 @@ class FamilyLinkClient:
                 ].active_bonus = await self.daily_limits.async_get_active_bonus(
                     child.id, device_id
                 )
-                time_limits = applied_times.devices.get(device_id, {})
 
         family_stat.notifications = await self.notifications.async_get_notifications()
-
-        # --- DEBUG DUMP START ---
-
-        import json
-        from dataclasses import asdict
-        from datetime import date, datetime, time
-        from enum import Enum
-
-        def sanitize_for_json(obj):
-            """Recursively converts dates and enums to strings for JSON serialization (including dict keys)."""
-            if isinstance(obj, dict):
-                # Convert the key to a string if it's a date or enum, and recursively sanitize the value
-                return {
-                    str(k)
-                    if isinstance(k, (date, datetime, Enum))
-                    else k: sanitize_for_json(v)
-                    for k, v in obj.items()
-                }
-            elif isinstance(obj, list):
-                return [sanitize_for_json(v) for v in obj]
-            elif isinstance(obj, (date, datetime)):
-                return obj.isoformat()
-            elif isinstance(obj, Enum):
-                return obj.value
-            elif isinstance(obj, time):
-                return str(obj)
-            return obj
-
-        try:
-            dump_path = "family_status_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(family_stat))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped FamilyStatus to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump FamilyStatus: %s", e)
-        try:
-            dump_path = "time_data_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(time_data))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped time_data to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump time_data: %s", e)
-        try:
-            dump_path = "applied_times_dump.json"
-            # 1. Convert dataclasses to dict 2. Sanitize keys/values 3. Dump to file
-            clean_dict = sanitize_for_json(asdict(applied_times))
-            with open(dump_path, "w", encoding="utf-8") as f:
-                json.dump(clean_dict, f, indent=2)
-            # _LOGGER.debug("Successfully dumped applied_times to %s", dump_path)
-        except Exception as e:
-            _LOGGER.error("Failed to dump applied_times: %s", e)
-        # --- DEBUG DUMP END ---
 
         return family_stat

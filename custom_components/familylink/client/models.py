@@ -8,13 +8,11 @@ from datetime import date, datetime
 from enum import Enum, IntEnum
 from typing import Any, Protocol
 
-from custom_components.familylink.client.schedule_data_classes import (
+from .schedule_data_classes import (
     ActiveBonus,
     DailyLimit,
     TimeWindow,
 )
-
-# from .schedule_data_classes import DeviceData
 
 
 class HTTPClientProtocol(Protocol):
@@ -307,7 +305,7 @@ class FamilyStatus:
 
 @dataclass
 class AppsAndUsage:
-    """Individual usage session record for an app on a specific device and date."""
+    """Combined data class for the Apps,devices and usage endpoint."""
 
     apps: dict[str, App] = field(default_factory=dict)
     device_info: dict[str, DeviceInfo] = field(default_factory=dict)

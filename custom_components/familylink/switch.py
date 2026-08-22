@@ -465,75 +465,75 @@ class FamilyLinkDailyLimitSwitch(FamilyLinkAccountEntity, SwitchEntity):
         return attributes
 
 
-class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
-    """Master Switch for controlling and enforcing Focus Mode."""
+# class FamilyLinkFocusSwitch(FamilyLinkAccountEntity, SwitchEntity):
+#     """Master Switch for controlling and enforcing Focus Mode."""
 
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        child_id: str,
-        child_name: str,
-    ) -> None:
-        """Initialize the switch entity."""
-        super().__init__(coordinator, child_id, child_name)
+#     def __init__(
+#         self,
+#         coordinator: FamilyLinkDataUpdateCoordinator,
+#         child_id: str,
+#         child_name: str,
+#     ) -> None:
+#         """Initialize the switch entity."""
+#         super().__init__(coordinator, child_id, child_name)
 
-        self._attr_unique_id = f"familylink_focus_mode_master_{self._child_id}"
-        self._attr_entity_category = EntityCategory.CONFIG
+#         self._attr_unique_id = f"familylink_focus_mode_master_{self._child_id}"
+#         self._attr_entity_category = EntityCategory.CONFIG
 
-    @property
-    def icon(self) -> str:
-        return "mdi:brain" if self.is_on else "mdi:brain-off"
+#     @property
+#     def icon(self) -> str:
+#         return "mdi:brain" if self.is_on else "mdi:brain-off"
 
-    @property
-    def is_on(self) -> bool:
-        """Return True if Focus mode is currently active."""
-        focus_data = self.coordinator.data.get("focus_mode", {}).get(self._child_id, {})
-        return focus_data.get("is_active", False)
+#     @property
+#     def is_on(self) -> bool:
+#         """Return True if Focus mode is currently active."""
+#         focus_data = self.coordinator.data.get("focus_mode", {}).get(self._child_id, {})
+#         return focus_data.get("is_active", False)
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await _verify_admin(self)
-        """Turn on focus mode indefinitely (Parent Lock)."""
-        if self.coordinator.client is None:
-            _LOGGER.error("Cannot enable focus mode: client not connected")
-            return
-        _LOGGER.info("Enabling Focus Mode (Master Switch) for %s", self._child_name)
+#     async def async_turn_on(self, **kwargs: Any) -> None:
+#         await _verify_admin(self)
+#         """Turn on focus mode indefinitely (Parent Lock)."""
+#         if self.coordinator.client is None:
+#             _LOGGER.error("Cannot enable focus mode: client not connected")
+#             return
+#         _LOGGER.info("Enabling Focus Mode (Master Switch) for %s", self._child_name)
 
-        await self.coordinator.client.async_set_focus_mode(
-            enable=True,
-            account_id=self._child_id,
-            whitelist=None,
-            is_parent_request=True,
-            end_time=None,
-        )
-        await self.coordinator.async_request_refresh()
-        self.async_write_ha_state()
+#         await self.coordinator.client.async_set_focus_mode(
+#             enable=True,
+#             account_id=self._child_id,
+#             whitelist=None,
+#             is_parent_request=True,
+#             end_time=None,
+#         )
+#         await self.coordinator.async_request_refresh()
+#         self.async_write_ha_state()
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        await _verify_admin(self)
-        """Turn off focus mode."""
-        _LOGGER.info("Disabling Focus Mode for %s", self._child_name)
-        await self.coordinator.client.async_set_focus_mode(
-            enable=False,
-            account_id=self._child_id,
-            whitelist=None,
-            is_parent_request=True,
-            end_time=None,
-        )
-        await self.coordinator.async_request_refresh()
-        self.async_write_ha_state()
+#     async def async_turn_off(self, **kwargs: Any) -> None:
+#         await _verify_admin(self)
+#         """Turn off focus mode."""
+#         _LOGGER.info("Disabling Focus Mode for %s", self._child_name)
+#         await self.coordinator.client.async_set_focus_mode(
+#             enable=False,
+#             account_id=self._child_id,
+#             whitelist=None,
+#             is_parent_request=True,
+#             end_time=None,
+#         )
+#         await self.coordinator.async_request_refresh()
+#         self.async_write_ha_state()
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Expose hidden details to the Home Assistant UI."""
-        attributes = dict(super().extra_state_attributes or {})
-        focus_data = self.coordinator.data.get("focus_mode", {}).get(self._child_id, {})
-        additional_attributes = {
-            "parental_lock": focus_data.get("parental_lock", False),
-            "locked_by": "Parent" if focus_data.get("parental_lock") else "Child",
-            "end_time": focus_data.get("end_time"),
-        }
-        attributes.update(additional_attributes)
-        return attributes
+#     @property
+#     def extra_state_attributes(self) -> dict[str, Any]:
+#         """Expose hidden details to the Home Assistant UI."""
+#         attributes = dict(super().extra_state_attributes or {})
+#         focus_data = self.coordinator.data.get("focus_mode", {}).get(self._child_id, {})
+#         additional_attributes = {
+#             "parental_lock": focus_data.get("parental_lock", False),
+#             "locked_by": "Parent" if focus_data.get("parental_lock") else "Child",
+#             "end_time": focus_data.get("end_time"),
+#         }
+#         attributes.update(additional_attributes)
+#         return attributes
 
 
 class DailyLimitDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):

@@ -30,7 +30,6 @@ class AppUsageData:
         """Initialize the AppUsageManager.
 
         Args:
-            hass: The Home Assistant core instance.
             http_client: Low-level client for network requests.
             family_manager: HTTP client for family management endpoints.
         """
@@ -422,10 +421,10 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
             )
         apps_and_usage.device_info[device_id] = DeviceInfo(
             device_id=device_id,
-            model=device.get("displayInfo", {}).get("model", "unknown"),
-            name=device.get("displayInfo", {}).get("friendlyName", "unknown"),
+            model=(device.get("displayInfo") or {}).get("model", "unknown"),
+            name=(device.get("displayInfo") or {}).get("friendlyName", "unknown"),
             last_activity_time_millis=last_activity_int,
-            capabilities=device.get("capabilityInfo", {}).get("capabilities", []),
+            capabilities=(device.get("capabilityInfo") or {}).get("capabilities", []),
         )
     uses = data.get("appUsageSessions", [])
     for use in uses:
@@ -435,15 +434,20 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
         except (ValueError, TypeError):
             _LOGGER.debug("Invalid usage format: %s", usage_str)
             usage_seconds = 0
+        device = (apps_and_usage.device_info.get("deviceMudId") or {}).get(
+            "name", "unknown"
+        )
         apps_and_usage.app_usage.append(
             AppUsage(
-                package=use.get("appId", {}).get("androidAppPackageName", "unknown"),
-                device=use.get("deviceMudId", "unknown"),
+                package=(use.get("appId") or {}).get(
+                    "androidAppPackageName", "unknown"
+                ),
+                device=device,
                 time_spent_seconds=usage_seconds,
                 device_id=use.get("deviceMudId", ""),
-                year=use.get("date", {}).get("year", 0),
-                month=use.get("date", {}).get("month", 0),
-                day=use.get("date", {}).get("day", 0),
+                year=(use.get("date") or {}).get("year", 0),
+                month=(use.get("date") or {}).get("month", 0),
+                day=(use.get("date") or {}).get("day", 0),
             )
         )
     return apps_and_usage

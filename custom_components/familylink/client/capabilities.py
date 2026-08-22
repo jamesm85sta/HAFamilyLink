@@ -92,7 +92,7 @@ CAPABILITY_INSTALL_UNKNOWN_SOURCES_LOCKDOWN: Final = (
 # Prevents triggering a factory reset from within the OS Settings menu.
 CAPABILITY_FACTORY_RESET_LOCKDOWN: Final = "capabilityFactoryResetLockdown"
 
-# ?? Google play services prevents resetting up device after an unautorised wipe.
+# ?? Google play services prevents resetting up device after an unauthorised wipe.
 CAPABILITY_FACTORY_RESET_PROTECTION: Final = "capabilityFactoryResetProtection"
 
 # Blocks adding secondary user profiles or entering Guest Mode.
@@ -104,7 +104,7 @@ CAPABILITY_USERMANAGER_LOCKDOWN: Final = "capabilityUsermanagerLockdown"
 # Blocks changing the system date/time to prevent bypassing daily limits.
 CAPABILITY_ALWAYS_ALLOW_CLOCK_CHANGES: Final = "capabilityAlwaysAllowClockChanges"
 
-# Remot factory reset available.
+# Remote factory reset available.
 CAPABILITY_WIPE: Final = "capabilityWipe"
 
 # Restricts adding or removing Google accounts on the device.
@@ -137,8 +137,8 @@ CAPABILITY_SMS: Final = "capabilitySms"
 CAPABILITY_SUPERVISED_COMMUNICATION: Final = "capabilitySupervisedCommunication"
 
 # Granular 3-tier contact trust policies:
-# - Fully Trusted: All contcact allower
-# - Semi-Trusted: Allow approved contact and from select groups.
+# - Fully Trusted: All contacts allowed
+# - Semi-Trusted: Allow approved contacts and from select groups.
 # - Untrusted: Only Approved contacts.
 CAPABILITY_TRUSTED_CONTACTS_SEMI_TRUSTED: Final = (
     "capabilityTrustedContactsSemiTrustedRestrictionLevel"

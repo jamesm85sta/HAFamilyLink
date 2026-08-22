@@ -10,9 +10,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from custom_components.familylink.client import (
-    base_manager,
-)
+from .base_manager import BaseManager
 
 from .const import (
     APP_LIMIT_REMOVE,
@@ -29,7 +27,7 @@ from .utils import people_url
 _LOGGER = logging.getLogger(__name__)
 
 
-class AppUsageManager(base_manager.BaseManager):
+class AppUsageManager(BaseManager):
     """
     Manager for handling app usage limits, app blocking,
     and retrieving screen time statistics for supervised accounts.
@@ -204,5 +202,5 @@ class AppUsageManager(base_manager.BaseManager):
             targets,
             success_msg,
             _action,
-            post_action=None,
+            post_action=self.time_data.clear_cache,
         )

@@ -65,17 +65,19 @@ class FamilyLinkDeviceTracker(FamilyLinkAccountEntity, TrackerEntity):
     def latitude(self) -> float | None:
         """Return latitude value of the device."""
         child = self.coordinator.data.family.children.get(self._child_id)
-        if child and getattr(child, "location", None):
-            return child.location.latitude
-        return None
+        if not child or not getattr(child, "location", None):
+            return None
+        location = child.location
+        return location.latitude
 
     @property
     def longitude(self) -> float | None:
         """Return longitude value of the device."""
         child = self.coordinator.data.family.children.get(self._child_id)
-        if child and getattr(child, "location", None):
-            return child.location.longitude
-        return None
+        if not child or not getattr(child, "location", None):
+            return None
+        location = child.location
+        return location.longitude
 
     @property
     def location_accuracy(self) -> int:
@@ -100,10 +102,11 @@ class FamilyLinkDeviceTracker(FamilyLinkAccountEntity, TrackerEntity):
 
         if getattr(location, "source_device_id", None):
             # Resolve the device ID to the friendly name if possible
-            device = child.devices.get(location.source_device_id)
-            attributes["source_device"] = (
-                device.name if device else location.source_device_id
-            )
+            attributes["source_device_id"] = location.source_device_id
+
+        if getattr(location, "source_device_name", None):
+            # Resolve the device ID to the friendly name if possible
+            attributes["source_device"] = location.source_device_name
 
         if getattr(location, "timestamp", None):
             attributes["location_timestamp"] = location.timestamp

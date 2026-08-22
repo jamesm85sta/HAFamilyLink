@@ -6,7 +6,7 @@ string formatting, and data sanitization used across the API managers.
 
 import re
 
-from custom_components.familylink.client.const import BASE_URL
+from .const import BASE_URL
 
 
 def people_url(account_id: str, suffix: str) -> str:

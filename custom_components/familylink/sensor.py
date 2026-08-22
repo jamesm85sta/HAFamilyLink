@@ -321,20 +321,20 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
             for day_offset in range(8):
                 check_date = now + timedelta(days=day_offset)
                 check_day_idx = check_date.isoweekday()
-            school_times = self.get_today_schooltime()
-            if school_times and len(school_times) >= 2:
-                start_dt = datetime.combine(now.date(), school_times[0], now.tzinfo)
-                end_dt = datetime.combine(now.date(), school_times[-1], now.tzinfo)
+                school_times = self.get_today_schooltime()
+                if school_times and len(school_times) >= 2:
+                    start_dt = datetime.combine(now.date(), school_times[0], now.tzinfo)
+                    end_dt = datetime.combine(now.date(), school_times[-1], now.tzinfo)
 
-                if end_dt <= start_dt:
-                    end_dt += timedelta(days=1)
-                if start_dt <= now:
-                    start_dt += timedelta(days=1)
-                if end_dt <= now:
-                    end_dt += timedelta(days=1)
+                    if end_dt <= start_dt:
+                        end_dt += timedelta(days=1)
+                    if start_dt <= now:
+                        start_dt += timedelta(days=1)
+                    if end_dt <= now:
+                        end_dt += timedelta(days=1)
 
-                upcoming_events.append(("School Time Starts", start_dt))
-                upcoming_events.append(("School Time Ends", end_dt))
+                    upcoming_events.append(("School Time Starts", start_dt))
+                    upcoming_events.append(("School Time Ends", end_dt))
 
         if not upcoming_events:
             return None
@@ -513,7 +513,7 @@ class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
                 + attributes["always_allow_apps"]
             )
         ]
-        attributes["number_normal_apps"] = [len(attributes["normal_apps"])]
+        attributes["number_normal_apps"] = len(attributes["normal_apps"])
         return attributes
 
 

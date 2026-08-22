@@ -220,8 +220,8 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
                 if entry.day == target_day:
                     if entry.enabled:
                         return [
-                            device.bedtime.start,
-                            device.bedtime.end,
+                            entry.start,
+                            entry.end,
                         ]
                     return None
         if child.bedtime_schedule:

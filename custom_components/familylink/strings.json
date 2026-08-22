@@ -272,10 +272,10 @@
         "name": "School Time Today"
       },
       "always_allow_apps_in_down_time": {
-        "name": "Allow Always Allow Apps in Down Time"
+        "name": "Permit Always-Allowed Apps during Downtime"
       },
       "always_allow_apps_in_school_time": {
-        "name": "Allow Always Allow Apps in School Time"
+        "name": "Permit Always Allow Apps in School Time"
       }
     },
     "time": {

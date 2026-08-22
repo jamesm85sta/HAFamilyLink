@@ -1,7 +1,7 @@
 """Manager for Google Family Link School Time constraints.
 
-This module provides the SchoolTimeManager class to translate Home Assistant
-service calls into Google API payloads for configuring weekly school time
+This module provides the SchoolTimeManager class to make
+ calls into Google API payloads for configuring weekly school time
 restrictions, managing complex schedules with breaks, and applying
 temporary 'today only' overrides.
 """
@@ -38,7 +38,7 @@ class SchoolTimeManager(BaseManager):
 
     async def async_get_school_time_schedule(self, account_id: str) -> list[TimeWindow]:
         """
-        Retrieves the full list of shooltime objects for the week.
+        Retrieves the full list of schooltime objects for the week.
         """
         time_limits = await self.time_data.get_schedule(account_id)
 
@@ -366,7 +366,7 @@ class SchoolTimeManager(BaseManager):
             resolved_end = end if end is not None else (def_end or DEFAULT_SCHOOL_END)
 
             override_id = await self._async_get_override_id(
-                account_id, "", OVERRIDE_TYPE_SCHEDULE
+                account_id, None, OVERRIDE_TYPE_SCHEDULE
             )
 
             await self._async_delete_override(account_id, override_id)
