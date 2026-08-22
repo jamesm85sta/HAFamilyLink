@@ -4,26 +4,25 @@ from __future__ import annotations
 
 import logging
 
-from custom_components.familylink.client.app_data import AppUsageData
-from custom_components.familylink.client.app_manager import (
+from .app_data import AppUsageData
+from .app_manager import (
     AppUsageManager,
 )
-from custom_components.familylink.client.device_manager import DeviceManager
-from custom_components.familylink.client.exceptions import NoSupervisedChildrenError
-from custom_components.familylink.client.family_manager import FamilyManager
-from custom_components.familylink.client.models import (
+from .device_manager import DeviceManager
+from .exceptions import NoSupervisedChildrenError
+from .family_manager import FamilyManager
+from .models import (
     Device,
     FamilyStatus,
     HTTPClientProtocol,
     Location,
 )
-from custom_components.familylink.client.notifications import NotificationManager
-from custom_components.familylink.client.restrictions import (
+from .notifications import NotificationManager
+from .restrictions import (
     BedtimeManager,
     DailyLimitManager,
     SchoolTimeManager,
 )
-
 from .time_data_parser import TimeDataParser
 
 _LOGGER = logging.getLogger(__name__)
@@ -149,8 +148,7 @@ class FamilyLinkClient:
                 "30_day"
             ] = await self.apps_data.async_get_all_data_screen_time(child.id)
 
-            device_app_data = await self.apps_data.async_get_apps_and_usage(child_id)
-            device_data = device_app_data.device_info
+            device_data = app_full_data.device_info
             applied_times = await self.time_data.get_applied_limits(child_id)
             for device_id, device_info in device_data.items():
                 child.devices[device_id] = Device(
@@ -191,7 +189,7 @@ class FamilyLinkClient:
                 )
                 child.devices[
                     device_id
-                ].bedtime = await self.bedtime.async_get_applied_bedtime_for_today(
+                ].bedtime = await self.bedtime.async_get_applied_bedtimes(
                     child.id, device_id
                 )
                 child.devices[
@@ -220,7 +218,6 @@ class FamilyLinkClient:
         # --- DEBUG DUMP START ---
 
         import json
-
         from dataclasses import asdict
         from datetime import date, datetime, time
         from enum import Enum

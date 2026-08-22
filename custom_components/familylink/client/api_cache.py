@@ -8,10 +8,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from custom_components.familylink import (
-    family_link_http_client,
-)
-from custom_components.familylink.client.exceptions import NetworkError
+from .exceptions import NetworkError
+from .models import HTTPClientProtocol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -21,7 +19,7 @@ class APICache:
 
     def __init__(
         self,
-        http_client: family_link_http_client.FamilyLinkHTTPClient,
+        http_client: HTTPClientProtocol,
         params: list[tuple[str, str]] | dict[str, str] | None = None,
         default_ttl: int = 60,
         content_type: str = "application/json+protobuf",
@@ -29,7 +27,6 @@ class APICache:
     ):
         self.default_ttl = default_ttl
         self.http_client = http_client
-        self._store: dict[str, tuple[float, Any]] = {}
         self.params = params
         self.content_type = content_type
         self.parser = parser

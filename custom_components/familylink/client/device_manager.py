@@ -4,18 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 
-from homeassistant.util import dt as dt_util
-
-from custom_components.familylink.client import (
-    base_manager,
-)
-from custom_components.familylink.client.capabilities import (
+from .base_manager import BaseManager
+from .capabilities import (
     CAPABILITY_ON_DEMAND_LOCK_DEVICE,
     CAPABILITY_RING,
     requires_capabilities,
 )
-from custom_components.familylink.client.const import (
+from .const import (
     BASE_URL,
     DEVICE_RING_ACTION_CODE,
     LOCATION_REFRESH_MODE_DO_NOT_REFRESH,
@@ -23,13 +20,13 @@ from custom_components.familylink.client.const import (
     LOCK_STATE_LOCKED,
     LOCK_STATE_UNLOCKED,
 )
-from custom_components.familylink.client.models import FamilyLinkTarget, LocationData
-from custom_components.familylink.client.utils import people_url
+from .models import FamilyLinkTarget, LocationData
+from .utils import people_url
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class DeviceManager(base_manager.BaseManager):
+class DeviceManager(BaseManager):
     """Manager class for handling Family Link device controls and location."""
 
     async def async_get_device_lock_status(
@@ -194,8 +191,8 @@ class DeviceManager(base_manager.BaseManager):
         timestamp_iso = None
         if timestamp_ms:
             try:
-                timestamp_iso = dt_util.utc_from_timestamp(
-                    timestamp_ms / 1000
+                timestamp_iso = datetime.fromtimestamp(
+                    timestamp_ms / 1000, tz=timezone.utc
                 ).isoformat()
             except (ValueError, OSError):
                 pass

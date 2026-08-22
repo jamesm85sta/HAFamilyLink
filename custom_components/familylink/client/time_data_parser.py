@@ -14,14 +14,7 @@ import logging
 from datetime import time
 from typing import Any
 
-from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.utils import (
-    people_url,
-)
-from custom_components.familylink.family_link_http_client import (
-    FamilyLinkHTTPClient,
-)
-
+from .api_cache import APICache
 from .const import (
     APPLIED_LIMITS_CACHE_TTL,
     DEVICE_IDX_DEVICE_ID,
@@ -46,6 +39,7 @@ from .const import (
     UUID_LENGTH,
     WEEKLY_SCHEDULE_CACHE_TTL,
 )
+from .models import HTTPClientProtocol
 from .schedule_data_classes import (
     AppliedTimeLimitsData,
     DailyLimit,
@@ -53,6 +47,9 @@ from .schedule_data_classes import (
     OverrideEvent,
     TimeLimitData,
     TimeWindow,
+)
+from .utils import (
+    people_url,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,7 +67,7 @@ class TimeDataParser:
 
     def __init__(
         self,
-        http_client: FamilyLinkHTTPClient,
+        http_client: HTTPClientProtocol,
     ) -> None:
         self.http_client = http_client
         self._weekly_slot_cache = APICache(
@@ -307,7 +304,7 @@ def _extract_bonus_time(lock_data: list) -> int:
         else:
             _LOGGER.debug("_extract_bonus_time: unable to parse the bonus_seconds")
 
-    except IndexError, TypeError, ValueError:
+    except (IndexError, TypeError, ValueError):
         _LOGGER.debug("error attempting to extract the bonus seconds/")
     return 0
 
@@ -428,7 +425,7 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
             # Type 10: [['1800']]
             try:
                 event.duration = int(payload[0][0])
-            except ValueError, TypeError, IndexError:
+            except (ValueError, TypeError, IndexError):
                 pass
         elif (
             override_type == OVERRIDE_TYPE_BONUSTIME
@@ -438,14 +435,14 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
             # Type 10 (Android): [['1800', 0]] - seconds
             try:
                 event.duration = int(payload[0][0])
-            except ValueError, TypeError, IndexError:
+            except (ValueError, TypeError, IndexError):
                 pass
 
         elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
             # Type 6 (ChromeOS): ["1800000"] - milliseconds
             try:
                 event.duration = int(payload[0]) // 1000
-            except ValueError, TypeError, IndexError:
+            except (ValueError, TypeError, IndexError):
                 pass
         if event not in overrides:
             overrides.append(event)
@@ -520,7 +517,7 @@ def _extract_revisions(data: list) -> tuple[str, bool, str, bool]:
         # Safely extract the timestamp from the [timestamp, nanos] list
         try:
             ts = int(ts_data[0]) if ts_data else 0
-        except ValueError, TypeError, IndexError:
+        except (ValueError, TypeError, IndexError):
             ts = 0
         # Only update if this revision is NEWER than what we already found
         if type_flag == TYPE_BEDTIME and ts >= latest_bedtime_ts:

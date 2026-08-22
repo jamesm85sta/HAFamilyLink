@@ -2,12 +2,12 @@ import logging
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.const import (
+from .api_cache import APICache
+from .const import (
     APP_DATA_CACHE_TTL,
     SCREEN_TIME_QUERY_BUFFER_DAYS,
 )
-from custom_components.familylink.client.models import (
+from .models import (
     App,
     AppsAndUsage,
     AppUsage,
@@ -16,7 +16,6 @@ from custom_components.familylink.client.models import (
     HTTPClientProtocol,
     ScreenTimeReport,
 )
-
 from .utils import get_short_app_name, people_url
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,7 +96,7 @@ class AppUsageData:
             return []
         return device_data.capabilities or []
 
-    async def async_get_account_capabilties(self, child_id) -> list[str]:
+    async def async_get_account_capabilities(self, child_id) -> list[str]:
         data = await self.async_get_apps_and_usage(child_id)
         capabilities = set()
         if not data.device_info:
@@ -179,9 +178,8 @@ class AppUsageData:
             child_id: the google id representing the child
             device_id: The google id representing the device(optional).
         """
-        end_date = datetime.now(ZoneInfo(self.timezone)).replace(day=1)
-
-        start_date = datetime.now(ZoneInfo(self.timezone)) - timedelta(days=29)
+        end_date = datetime.now(ZoneInfo(self.timezone))
+        start_date = end_date - timedelta(days=30)
         return await self.async_get_screen_time(
             child_id,
             start_date,
@@ -406,7 +404,7 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
             supervision_capabilities=app.get("supervisionCapabilities"),
             no_ads=app.get("adSupportStatus", "") == "noAds",
             device_ids=app.get("deviceIds"),
-            in_app_purchases=app.get("iapSupportStatus") == "noIap",
+            in_app_purchases=(app.get("iapSupportStatus") != "noIap"),
         )
     devices = data.get("deviceInfo", [])
     for device in devices:

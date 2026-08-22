@@ -6,35 +6,34 @@ restrictions, managing complex schedules with breaks, and applying
 temporary 'today only' overrides.
 """
 
-from custom_components.familylink.client.capabilities import (
-    CAPABILITY_SCHOOL_TIME_MODE,
-    CAPABILITY_TODAY_ONLY_OVERRIDES,
-    requires_capabilities,
-)
-
 import asyncio
 import json
 import logging
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client import base_manager
-from custom_components.familylink.client.const import (
+from ..base_manager import BaseManager
+from ..capabilities import (
+    CAPABILITY_SCHOOL_TIME_MODE,
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
+    requires_capabilities,
+)
+from ..const import (
     DEFAULT_SCHOOL_END,
     DEFAULT_SCHOOL_START,
     OVERRIDE_TYPE_SCHEDULE,
     STATE_OFF,
     STATE_ON,
 )
-from custom_components.familylink.client.exceptions import NetworkError
-from custom_components.familylink.client.models import FamilyLinkTarget
-from custom_components.familylink.client.schedule_data_classes import TimeWindow
-from custom_components.familylink.client.utils import people_url
+from ..exceptions import NetworkError
+from ..models import FamilyLinkTarget
+from ..schedule_data_classes import TimeWindow
+from ..utils import people_url
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class SchoolTimeManager(base_manager.BaseManager):
+class SchoolTimeManager(BaseManager):
     """Manager class for handling Family Link school time schedules and overrides."""
 
     async def async_get_school_time_schedule(self, account_id: str) -> list[TimeWindow]:
@@ -61,7 +60,7 @@ class SchoolTimeManager(base_manager.BaseManager):
         schedule_data = await self.time_data.get_schedule(account_id)
         if not schedule_data or not schedule_data.schooltime_rule_id:
             return None
-        device = applied_data.devices[g_device_id]
+        device = applied_data.devices.get(g_device_id)
         if not device or not device.time_windows:
             return None
         now_local = datetime.now(ZoneInfo(self.timezone))
@@ -153,7 +152,7 @@ class SchoolTimeManager(base_manager.BaseManager):
         a single break period, for the specified days of the week.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             days: A list of ISO weekdays (1=Monday, 7=Sunday) to apply the rule to.
                 Defaults to [1, 2, 3, 4, 5] (Monday-Friday) if not provided.
             enabled: True to enforce school time on these days, False to disable.
@@ -347,7 +346,7 @@ class SchoolTimeManager(base_manager.BaseManager):
             schedule_data = await self.time_data.get_schedule(account_id)
             if not schedule_data or not schedule_data.schooltime_rule_id:
                 _LOGGER.error(
-                    "Could not fetch bedtime schedule for account %s", account_id
+                    "Could not fetch school time schedule for account %s", account_id
                 )
                 raise ValueError("CRITICAL: Missing school time rule ID!")
             rule_id = schedule_data.schooltime_rule_id

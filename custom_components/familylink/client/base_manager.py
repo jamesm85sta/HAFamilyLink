@@ -9,16 +9,14 @@ import logging
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from custom_components.familylink.client import family_manager
-from custom_components.familylink.client.app_data import AppUsageData
-from custom_components.familylink.client.exceptions import (
+from .app_data import AppUsageData
+from .exceptions import (
     CapabilityUnsupportedError,
     NoCapableDevicesError,
 )
-from custom_components.familylink.client.models import FamilyLinkTarget
-from custom_components.familylink.client.time_data_parser import TimeDataParser
-
-from .models import HTTPClientProtocol
+from .family_manager import FamilyManager
+from .models import FamilyLinkTarget, HTTPClientProtocol
+from .time_data_parser import TimeDataParser
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -58,7 +56,7 @@ class BaseManager:
         http_client,
         app_data: AppUsageData,
         time_parser: TimeDataParser,
-        family_mng: family_manager.FamilyManager,
+        family_mng: FamilyManager,
         timezone: str = "UTC",
     ):
         """Initialize the BaseManager instance.

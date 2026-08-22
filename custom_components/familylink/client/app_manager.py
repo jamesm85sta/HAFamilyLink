@@ -13,17 +13,17 @@ from typing import Any
 from custom_components.familylink.client import (
     base_manager,
 )
-from custom_components.familylink.client.const import (
+
+from .const import (
     APP_LIMIT_REMOVE,
     APP_LIMIT_UNLIMITED,
     MAX_DAILY_MINUTES,
     TOGGLE_ALWAYS_ALLOW_DOWNTIME,
     TOGGLE_ALWAYS_ALLOW_SCHOOLTIME,
 )
-from custom_components.familylink.client.models import (
+from .models import (
     FamilyLinkTarget,
 )
-
 from .utils import people_url
 
 _LOGGER = logging.getLogger(__name__)
@@ -80,7 +80,7 @@ class AppUsageManager(base_manager.BaseManager):
         """Set a daily time limit for one or more specific apps.
 
         Args:
-            device_ids: A single device/child ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             app_names: A single human-readable app name or list of names.
             minutes: Daily limit in minutes (e.g., 60 for 1 hour).
             Use LIMIT_UNLIMITED (-2) for always allows, or

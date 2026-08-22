@@ -4,25 +4,23 @@ import logging
 from datetime import time
 from typing import Any
 
-from homeassistant.util import dt as dt_util
-
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
+from .client.const import (
+    DEFAULT_BEDTIME_END,
+    DEFAULT_BEDTIME_START,
+    DEFAULT_DAILY_LIMIT,
+    DEFAULT_SCHOOL_END,
+    DEFAULT_SCHOOL_START,
+)
 from .client.models import Device
 from .const import (
     DOMAIN,
     LOGGER_NAME,
 )
-from .client.const import (
-    DEFAULT_BEDTIME_END,
-    DEFAULT_BEDTIME_START,
-    DEFAULT_SCHOOL_START,
-    DEFAULT_SCHOOL_END,
-    DEFAULT_DAILY_LIMIT,
-)
-
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .utils.tools import _verify_admin
 
@@ -200,46 +198,80 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         return DEFAULT_DAILY_LIMIT
 
     def get_today_bedtime(self) -> list[time]:
+        """Convenience wrapper to get today's active bedtime schedule."""
+        today_idx = dt_util.now().isoweekday()
+        times = self.get_bedtime_for_day(today_idx)
+
+        # If a valid schedule is returned for today, pass it through
+        if times and len(times) == 2:
+            return times
+
+        # If no schedule exists for today, return the standard fallbacks
+        return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
+
+    def get_bedtime_for_day(self, target_day: int) -> list[time]:
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
 
-        if not child:
-            return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
-        if getattr(device, "bedtime", None):
-            if device.bedtime.enabled == True:
-                return [
-                    device.bedtime.start,
-                    device.bedtime.end,
-                ]
+        if not child or not child.bedtime_enabled:
+            return None
+        if device and getattr(device, "bedtime", None):
+            for entry in device.bedtime:
+                if entry.day == target_day:
+                    if entry.enabled:
+                        return [
+                            device.bedtime.start,
+                            device.bedtime.end,
+                        ]
+                    return None
         if child.bedtime_schedule:
-            today_idx = dt_util.now().isoweekday()
             for entry in child.bedtime_schedule:
-                if entry.day == today_idx:
-                    return [
-                        entry.start,
-                        entry.end,
-                    ]
+                if entry.day == target_day:
+                    if entry.enabled:
+                        return [
+                            entry.start,
+                            entry.end,
+                        ]
+                    return None
+            return None
         return [DEFAULT_BEDTIME_START, DEFAULT_BEDTIME_END]
 
     def get_today_schooltime(self) -> list[time]:
+        today_idx = dt_util.now().isoweekday()
+        times = self.get_schooltime_for_day(today_idx)
+        if times and (len(times) == 2 or len(times) == 4):
+            return times
+        return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]
+
+    def get_schooltime_for_day(self, target_day) -> list[time]:
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
+        if not child or not child.school_time_enabled:
+            return None
         times = []
-        if not child:
-            return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]
-        if getattr(device, "schooltime", None):
-            for item in device.schooltime:
-                if item.enabled == True:
-                    times.append(item.start)
-                    times.append(item.end)
-        if times:
-            return sorted(times)
+        disabled_found = False
+
+        if device and getattr(device, "schooltime", None):
+            for entry in device.schooltime:
+                if entry.day == target_day:
+                    if entry.enabled:
+                        times.append(entry.start)
+                        times.append(entry.end)
+                    else:
+                        disabled_found = True
+            if times:
+                return sorted(times)
+            if disabled_found:
+                return None
         if child.school_time_schedule:
-            today_idx = dt_util.now().isoweekday()
             for entry in child.school_time_schedule:
-                if entry.day == today_idx:
-                    times.append(entry.start)
-                    times.append(entry.end)
-        if times:
-            return sorted(times)
+                if entry.day == target_day:
+                    if entry.enabled:
+                        times.append(entry.start)
+                        times.append(entry.end)
+                    else:
+                        disabled_found = True
+            if times:
+                return sorted(times)
+            return None
         return [DEFAULT_SCHOOL_START, DEFAULT_SCHOOL_END]

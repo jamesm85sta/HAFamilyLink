@@ -1,35 +1,34 @@
 import logging
 from datetime import time
 from typing import Any
+
+#
+import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
-from .coordinator import FamilyLinkDataUpdateCoordinator
-from .exceptions import FamilyLinkException
-#
 
-
-import voluptuous as vol
 from .const import (
     DOMAIN,
     LOGGER_NAME,
-    SERVICE_MANAGE_BONUS_TIME,
     SERVICE_BLOCK_APP,
-    SERVICE_UNBLOCK_APP,
+    SERVICE_MANAGE_BONUS_TIME,
     SERVICE_SET_APP_LIMIT,
     SERVICE_SET_BEDTIME_SCHEDULE,
     SERVICE_SET_DAILY_LIMIT_SCHEDULE,
     SERVICE_SET_SCHOOL_TIME_SCHEDULE,
+    SERVICE_UNBLOCK_APP,
 )
-from .utils.tools import _verify_admin_service
+from .coordinator import FamilyLinkDataUpdateCoordinator
+from .exceptions import FamilyLinkException
 from .helpers import (
-    async_resolve_device_ids,
+    _get_coordinator_for_target,
     async_resolve_account_ids,
+    async_resolve_device_ids,
     extract_ids_from_device,
     get_google_device_ids_from_child_id,
-    _get_coordinator_for_target,
 )
-
+from .utils.tools import _verify_admin_service
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
@@ -52,11 +51,14 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 async def handle_unblock_app(call: ServiceCall) -> None:
     """Handle familylink.block_app service."""
+
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+
+    await _verify_admin_service(call, coordinator)
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     try:
@@ -81,6 +83,8 @@ async def handle_set_app_limits(call: ServiceCall) -> None:
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     try:
@@ -99,11 +103,14 @@ async def handle_set_app_limits(call: ServiceCall) -> None:
 
 async def handle_block_app(call: ServiceCall) -> None:
     """Handle familylink.block_app service."""
+    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     try:
@@ -143,6 +150,8 @@ async def handle_set_bedtime_schedule(call: ServiceCall) -> None:
     # 2. Resolve targets
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     # 3. Execution & specific exception mapping
@@ -168,6 +177,7 @@ async def handle_set_bedtime_schedule(call: ServiceCall) -> None:
 
 async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
     """Handle set_daily_limit_schedule service call."""
+    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     enabled = call.data["enabled"]
     days = call.data.get("days")
@@ -175,6 +185,8 @@ async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     try:
@@ -203,12 +215,15 @@ async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
 
 async def handle_manage_bonus_time(call: ServiceCall) -> None:
     """Handle familylink.manage_bonus_time service."""
+    await _verify_admin_service(call.hass, call.context)
     raw_devices = call.data["device_id"]
     action = call.data["action_type"]
     minutes = call.data["minutes"]
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_device_ids(call.hass, coordinator, raw_devices)
 
     if action == "set":
@@ -245,6 +260,8 @@ async def handle_set_school_time_schedule(call: ServiceCall) -> None:
 
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
+    await _verify_admin_service(call, coordinator)
+
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
 
     try:

@@ -3,12 +3,9 @@
 import logging
 from datetime import date
 
-from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.const import FAMILY_CACHE_TTL, FAMILY_URL
-from custom_components.familylink.client.models import Adult, Child, Family
-from custom_components.familylink.family_link_http_client import (
-    FamilyLinkHTTPClient,
-)
+from .api_cache import APICache
+from .const import FAMILY_CACHE_TTL, FAMILY_URL
+from .models import Adult, Child, Family, HTTPClientProtocol
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -16,7 +13,7 @@ _LOGGER = logging.getLogger(__name__)
 class FamilyManager:
     """Manages Family Link family members, roles, and profile extraction."""
 
-    def __init__(self, api_client: FamilyLinkHTTPClient) -> None:
+    def __init__(self, api_client: HTTPClientProtocol) -> None:
         """Initialize the family manager.
 
         Args:

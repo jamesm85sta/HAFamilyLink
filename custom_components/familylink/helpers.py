@@ -1,17 +1,17 @@
 import logging
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
-from .coordinator import FamilyLinkDataUpdateCoordinator
-from .exceptions import FamilyLinkException
-from homeassistant.helpers import entity_registry as er
-from custom_components.familylink.const import (
-    DOMAIN,
-)
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .client.models import FamilyLinkTarget
+from .const import (
+    DOMAIN,
+)
+from .coordinator import FamilyLinkDataUpdateCoordinator
+from .exceptions import FamilyLinkException
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,9 +51,9 @@ async def async_resolve_device_ids(
 
     # Check for the 'all' keyword
     if any(item.lower() == "all" for item in device_id_list):
-        children = await coordinator.data.children
+        children = coordinator.data.family.children.values()
         for child in children:
-            child_id = child["id"]
+            child_id = child.id
             childs_devices = get_google_device_ids_from_child_id(hass, child_id)
             for g_device_id in childs_devices:
                 resolved_pairs.add((child_id, g_device_id))
@@ -113,8 +113,8 @@ async def async_resolve_account_ids(
 
     # Check for the 'all' keyword
     if any(item.lower() == "all" for item in device_id_list):
-        children = await coordinator.data.children
-        return [FamilyLinkTarget(child["id"], None) for child in children]
+        children = coordinator.data.children
+        return [FamilyLinkTarget(child.id, None) for child in children]
 
     target_list = []
     for device in device_id_list:

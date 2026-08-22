@@ -10,29 +10,27 @@ import logging
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client import (
-    base_manager,
-)
-from custom_components.familylink.client.capabilities import (
+from ..base_manager import BaseManager
+from ..capabilities import (
     CAPABILITY_BEDTIME,
     CAPABILITY_TODAY_ONLY_OVERRIDES,
     requires_capabilities,
 )
-from custom_components.familylink.client.const import (
+from ..const import (
     DEFAULT_BEDTIME_END,
     DEFAULT_BEDTIME_START,
     OVERRIDE_TYPE_SCHEDULE,
     STATE_OFF,
     STATE_ON,
 )
-from custom_components.familylink.client.models import FamilyLinkTarget
-from custom_components.familylink.client.schedule_data_classes import TimeWindow
-from custom_components.familylink.client.utils import people_url
+from ..models import FamilyLinkTarget
+from ..schedule_data_classes import TimeWindow
+from ..utils import people_url
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class BedtimeManager(base_manager.BaseManager):
+class BedtimeManager(BaseManager):
     """Manager class for handling Family Link bedtime schedules and overrides."""
 
     async def async_get_bedtime_schedule(self, account_id: str) -> list[TimeWindow]:
@@ -46,9 +44,9 @@ class BedtimeManager(base_manager.BaseManager):
 
         return time_limits.bedtime_schedule
 
-    async def async_get_applied_bedtime_for_today(
+    async def async_get_applied_bedtimes(
         self, account_id: str, g_device_id: str
-    ) -> TimeWindow | None:
+    ) -> list[TimeWindow] | None:
         """
         Retrieves today's active bedtime limit directly from the device's
         applied limits payload.
@@ -59,24 +57,23 @@ class BedtimeManager(base_manager.BaseManager):
         schedule_data = await self.time_data.get_schedule(account_id)
         if not schedule_data or not schedule_data.bedtime_rule_id:
             return None
-        device = applied_data.devices[g_device_id]
+        device = applied_data.devices.get(g_device_id)
         if not device or not device.time_windows:
             return None
-        now_local = datetime.now(ZoneInfo(self.timezone))
-        today = now_local.isoweekday()
+        # now_local = datetime.now(ZoneInfo(self.timezone))
+        # today = now_local.isoweekday()
         rule_id = schedule_data.bedtime_rule_id
-        today_entry = [
-            entry
-            for entry in device.time_windows
-            if entry.day == today and entry.parent_rule_id == rule_id
-        ]
+        bedtime_entries = []
+        for entry in device.time_windows:
+            if entry.parent_rule_id == rule_id and entry not in device.time_windows:
+                bedtime_entries.append(entry)
         # 2. Filter for today's ISO weekday (1-7)
-        if not today_entry:
-            return None
-        today_entry.sort(
-            key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
-        )
-        return today_entry[0]
+        # if not today_entry:
+        #     return None
+        # today_entry.sort(
+        #     key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
+        # )
+        return bedtime_entries if bedtime_entries else None
 
     @requires_capabilities(CAPABILITY_BEDTIME)
     async def async_toggle_bedtime_weekly_schedule(
@@ -118,7 +115,7 @@ class BedtimeManager(base_manager.BaseManager):
                 _LOGGER.debug(
                     "async_toggle_bedtime_weekly_schedule: unable to get rule id"
                 )
-                raise ValueError("CRITICAL: Missing school time rule ID!")
+                raise ValueError("CRITICAL: Missing bedtime rule ID!")
             url = people_url(account_id, "timeLimit:update")
             # fmt: off
 
@@ -270,8 +267,12 @@ class BedtimeManager(base_manager.BaseManager):
             )
         if start and end and start == end:
             raise ValueError("Bedtime start and end times cannot be identical.")
-        if start and end and start < end:
-            start, end = end, start
+        if start and not end or end and not start:
+            raise ValueError(
+                "Bedtime start and end times must both be provided or neither."
+            )
+        if end > start:
+            raise ValueError("Start time must be later than end time.")
 
         async def _action(account_id: str):
 

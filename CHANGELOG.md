@@ -5,6 +5,37 @@ All notable changes to the Google Family Link Integration will be documented in 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
+## [2.0.0] - 2026-08-22
+### 🤝 A Note on this Release
+This major version represents a complete structural rewrite of the integration. A massive thank you to previous contributors and maintainers for the painstaking work of reverse-engineering Google's undocumented JSON and protobuf payloads. Version 2.0 takes those foundational discoveries and restructures them into a modular, decoupled architecture aligned with modern Home Assistant development standards. The primary goals are to make the integration resilient to upstream API changes, introduce strict type safety, and expand the UI capabilities natively within Home Assistant.
+
+### Changed (Architecture & Backend Core)
+- **Decoupled API Monolith:** The legacy `FamilyLinkClient` (`api.py`, >3000 lines) has been fully dismantled. Responsibilities are now cleanly separated:
+  - `family_link_http_client.py`: Handles strictly session management, SAPISIDHASH generation, and transparent HTTP retries.
+  - Dedicated Managers (`bedtime.py`, `daily_limits.py`, `school_time.py`, `app_manager.py`, etc.): Handle isolated endpoint logic and payload generation.
+- **Resilient Payload Parsing ("Shape-Hunting"):** Replaced fragile, hardcoded array index lookups (e.g., `device_data[0][13][0][0]`) with recursive "shape-matching" predicates in `time_data_parser.py`.
+- **Strict Data Models:** UI entities no longer parse raw JSON dictionaries directly from the coordinator data. The API layer now maps all Google payloads into strict, typed Python `dataclass` objects (e.g., `Device`, `Child`, `TimeLimitData`, `TimeWindow` in `models.py` and `schedule_data_classes.py`).
+- **Dynamic Capabilities Engine:** Built a new `capabilities.py` engine that evaluates the Google-reported feature flags for each device/account (e.g., `CAPABILITY_BEDTIME`, `CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE`) using `@requires_capabilities` decorators.
+- **Generalized API Cache:** Replaced hardcoded dictionary caches with a reusable `APICache` class (`api_cache.py`) that transparently handles TTLs, stale-cache fallbacks, and payload parsing.
+
+### Changed (Home Assistant Front-End & Coordinator)
+- **Optimistic State Updates:** The `FamilyLinkDataUpdateCoordinator` now implements `set_pending_child_state` and `set_pending_device_state`.
+  rather than waiting 60s for the next polling cycle. If the request fails, the UI gracefully reverts to the true state.*
+- **Native HA Translations:** Migrated all hardcoded entity names, attributes, error messages, and service descriptions from Python files and `services.yaml` into Home Assistant's native `strings.json` system.
+
+
+### Added (New Features & Entities)
+- **"Today Only" UI Overrides (`TimeEntity` & `SwitchEntity`):** Added dedicated Home Assistant `Time` pickers and `Switch` entities specifically for daily overrides.
+  overwriting their permanent weekly schedule.*
+- **Dynamic Number Entities (`NumberEntity`):** Replaced static Bonus Time buttons (+15, +30) with dynamic Number sliders for custom Bonus Time grants and Daily Limit adjustments.
+- **App Approvals & Notifications (`notifications.py`):** Added a new system to fetch pending Google Play Store app approvals. The system maps Google transaction IDs to rich store data (icon, developer, PEGI rating, IAP flags) and exposes them via `sensor.<child>_notifications`.
+- **Advanced App Sensors:** Added detailed tracking sensors for `sensor.<child>_blocked_apps`, `apps_with_limits`, and `always_allowed_apps`, pulling from the `appsandusage` payload.
+- **Focus Mode & Options Flow:** Expanded the Config Flow with a new `OptionsFlow` (`option_flow.py`). Parents can now dynamically select a whitelist of allowed apps (Tick Boxes) that bypass restrictions during Focus Mode or Downtime.
+- **Admin Protections:** Added an `enable_admin_protections` toggle in the integration options. When enabled, non-admin Home Assistant users can view dashboard states but cannot trigger overriding API calls (like unlocking devices or granting bonus time).
+
+### Removed
+- Removed legacy fixed-time bonus buttons (`button.<device>_15min`, etc.) in favor of the new dynamic `NumberEntity` slider.
+- Deprecated `services.yaml` for name/description storage in favor of the modern `services` block inside `strings.json`.
 
 ## [1.2.12] - 2026-07-16
 

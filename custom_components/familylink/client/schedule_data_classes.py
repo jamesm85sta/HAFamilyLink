@@ -6,8 +6,8 @@ and applied time limit API endpoints.
 """
 
 from dataclasses import dataclass, field
-from typing import Any
 from datetime import time
+from typing import Any
 
 
 @dataclass

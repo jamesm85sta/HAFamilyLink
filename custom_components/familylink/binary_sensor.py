@@ -74,19 +74,23 @@ class BedtimeActiveBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
         """Return True if current time is within the bedtime window."""
         if not self.available:
             return False
+        now = dt_util.now()
+        now_time = now.time()
+        today_idx = now.isoweekday()
+        yesterday_idx = 7 if today_idx == 1 else today_idx - 1
+        yesterday_bedtime = self.get_bedtime_for_day(yesterday_idx)
+        if yesterday_bedtime and len(yesterday_bedtime) == 2:
+            start_time, end_time = yesterday_bedtime
+            if now_time <= end_time:
+                return True
 
-        times = self.get_today_bedtime()
-        if not times or len(times) != 2:
-            return False
+        today_bedtime = self.get_bedtime_for_day(today_idx)
+        if today_bedtime and len(today_bedtime) == 2:
+            start_time, end_time = today_bedtime
+            if now_time >= start_time or now_time <= end_time:
+                return True
 
-        start_time, end_time = times
-        now = dt_util.now().time()
-
-        # Handle overnight wraparound (e.g., 21:00 to 07:00)
-        if start_time > end_time:
-            return now >= start_time or now <= end_time
-        # Handle same-day window (e.g., 08:00 to 12:00)
-        return start_time <= now <= end_time
+        return False
 
     @property
     def icon(self) -> str:
@@ -170,22 +174,10 @@ class DailyLimitReachedBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        """Available if limits are enabled today."""
+        """Always available as long as we have data for the device."""
         child = self.coordinator.data.family.children.get(self._child_id)
         device = child.devices.get(self._device_id) if child else None
-        if not child or not device:
-            return False
-
-        device_limit = getattr(device, "daily_limit_today", None)
-        if device_limit:
-            return device_limit.enabled
-
-        if child.daily_limits_enabled and child.daily_limits_schedule:
-            today_idx = dt_util.now().isoweekday()
-            for entry in child.daily_limits_schedule:
-                if entry.day == today_idx:
-                    return entry.enabled
-        return False
+        return bool(child and device)
 
     @property
     def is_on(self) -> bool:
@@ -193,14 +185,28 @@ class DailyLimitReachedBinarySensor(FamilyLinkDeviceEntity, BinarySensorEntity):
         if not self.available:
             return False
 
-        device = self.coordinator.data.family.children[self._child_id].devices[
-            self._device_id
-        ]
+        child = self.coordinator.data.family.children.get(self._child_id)
+        device = child.devices.get(self._device_id)
 
+        # 1. Check if a limit is even active today
+        limit_active = False
+        if getattr(device, "daily_limit_today", None):
+            limit_active = device.daily_limit_today.enabled
+        elif child.daily_limits_enabled and child.daily_limits_schedule:
+            today_idx = dt_util.now().isoweekday()
+            for entry in child.daily_limits_schedule:
+                if entry.day == today_idx:
+                    limit_active = entry.enabled
+                    break
+
+        # If there is no limit today, it's impossible to reach it!
+        if not limit_active:
+            return False
+
+        # 2. Check if the active limit has been reached
         allowed_minutes = self.get_today_daily_limit()
         used_minutes = getattr(device, "used_msec", 0) // 60000
 
-        # If they hit or exceeded their limit, the sensor turns ON
         return used_minutes >= allowed_minutes
 
     @property

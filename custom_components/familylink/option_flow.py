@@ -1,15 +1,15 @@
+import logging
+from typing import Any
+
+import voluptuous as vol
+from homeassistant import config_entries
+from homeassistant.config_entries import OptionsFlow
+from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
 )
-from homeassistant import config_entries
-from homeassistant.data_entry_flow import FlowResult
-from homeassistant.config_entries import OptionsFlow
-
-import voluptuous as vol
-from typing import Any
-import logging
 
 from .const import (
     CONF_ENABLE_LOCATION_TRACKING,
@@ -33,7 +33,11 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             # Load existing options or fallback to entry data
             self._options = dict(self.config_entry.options or self.config_entry.data)
 
-        coordinator = self.hass.data[DOMAIN][self.config_entry.entry_id]
+        domain_data = self.hass.data.get(DOMAIN, {})
+        coordinator = domain_data.get(self.config_entry.entry_id)
+
+        if not coordinator:
+            return self.async_abort(reason="integration_not_running")
         children = coordinator.data.family.children
 
         # Build dynamic target choices

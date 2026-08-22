@@ -9,9 +9,9 @@ from enum import Enum, IntEnum
 from typing import Any, Protocol
 
 from custom_components.familylink.client.schedule_data_classes import (
+    ActiveBonus,
     DailyLimit,
     TimeWindow,
-    ActiveBonus,
 )
 
 # from .schedule_data_classes import DeviceData
@@ -26,6 +26,7 @@ class HTTPClientProtocol(Protocol):
         url: str,
         data: Any = None,
         params: dict[str, Any] | None = None,
+        allow_404: bool = False,
     ) -> Any:
         """A HTTP request function.
         method: HTTP request GET,PUT,POST,DELETE
@@ -95,7 +96,7 @@ class Device:
     used_msec: int = 0
     # Store all found limits and windows across the whole payload
     daily_limit: DailyLimit | None = None
-    bedtime: TimeWindow = field(default_factory=list)
+    bedtime: list[TimeWindow] | None = field(default_factory=list)
     schooltime: list[TimeWindow] = field(default_factory=list)
     screen_time_reports: dict[str, ScreenTimeReport] = field(default_factory=dict)
     ###############

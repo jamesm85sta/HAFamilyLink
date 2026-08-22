@@ -1,19 +1,12 @@
-# Services for Google Family Link integration
 block_app:
-  name: Block App
-  description: Block one or more specific apps for a targeted child or device.
   fields:
     device_id:
-      name: Target Device / Child
-      description: The Home Assistant device to target (or child account device).
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     app_names:
-      name: App Names
-      description: A list of exact app names or package names to block (e.g., YouTube, com.mojang.minecraftpe).
       required: true
       example: ["YouTube", "Minecraft"]
       selector:
@@ -21,20 +14,14 @@ block_app:
           multiple: true
 
 unblock_app:
-  name: Unblock App
-  description: Unblock one or more specific apps by completely removing their restrictions.
   fields:
     device_id:
-      name: Target Device / Child
-      description: The Home Assistant device to target.
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     app_names:
-      name: App Names
-      description: A list of exact app names or package names to unblock.
       required: true
       example: ["YouTube", "Minecraft"]
       selector:
@@ -42,30 +29,20 @@ unblock_app:
           multiple: true
 
 service_set_app_limits:
-  name: Set App Limit
-  description: Set a limit for one or more specific apps.
   fields:
     device_id:
-      name: Target Device / Child
-      description: The Home Assistant device to target.
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     app_names:
-      name: App Names
-      description: A list of exact app names or package names to restrict.
       required: true
       example: ["YouTube", "Roblox"]
       selector:
         text:
           multiple: true
     minutes:
-      name: Daily Limit (Minutes)
-      description: >
-        Daily limit in minutes (0 to 1440).
-        Special values: Enter -1 to completely remove a specific app limit rule. Enter -2 to set the app to "Always Allow" (unlimited).
       required: true
       default: 60
       selector:
@@ -76,27 +53,19 @@ service_set_app_limits:
           mode: box
 
 service_set_bedtime_schedule:
-  name: Set Bedtime Schedule
-  description: Update the permanent weekly bedtime schedule and wake-up times for one or more children.
   fields:
     device_id:
-      name: Target Device / Child
-      description: The child account device or physical hardware device.
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     enabled:
-      name: Bedtime Enabled
-      description: Turn bedtime enforcement on or off for the specified days.
       required: true
       default: true
       selector:
-        boolean:
+        boolean: {}
     days:
-      name: Active Days
-      description: Days of the week to apply this schedule (1 = Monday, 7 = Sunday). Applies to all 7 days if omitted.
       required: false
       example: [1, 2, 3, 4, 5]
       selector:
@@ -118,49 +87,35 @@ service_set_bedtime_schedule:
             - label: "Sunday"
               value: "7"
     start_time:
-      name: Bedtime Start Time
-      description: Time when the device locks for bedtime (e.g. 21:00).
       required: false
       example: "21:00"
       selector:
-        time:
+        time: {}
     end_time:
-      name: Wake Up Time
-      description: Time when the device unlocks in the morning (e.g. 07:00).
       required: false
       example: "07:00"
       selector:
-        time:
+        time: {}
     apply_today:
-      name: Apply to Today
-      description: If today is one of the selected days, immediately apply these times as today's active window.
       required: false
       default: true
       selector:
-        boolean:
+        boolean: {}
 
 service_set_daily_limit_schedule:
-  name: Set Daily Limit Schedule
-  description: Update the permanent daily screen time limit for specific days of the week.
   fields:
     device_id:
-      name: Target Child / Device
-      description: The child account device or physical hardware device.
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     enabled:
-      name: Daily Limit Enabled
-      description: Turn daily screen time enforcement on or off for the specified days.
       required: true
       default: true
       selector:
-        boolean:
+        boolean: {}
     days:
-      name: Active Days
-      description: Days of the week to apply this limit (1 = Monday, 7 = Sunday). Defaults to all 7 days if omitted.
       required: false
       example: [6, 7]
       selector:
@@ -182,8 +137,6 @@ service_set_daily_limit_schedule:
             - label: "Sunday"
               value: "7"
     minutes:
-      name: Allowed Minutes
-      description: Daily screen time limit in minutes. Leave blank to keep existing limit times when enabling or disabling.
       required: false
       example: 180
       selector:
@@ -195,27 +148,19 @@ service_set_daily_limit_schedule:
           mode: box
 
 service_set_school_time_schedule:
-  name: Set School Time Schedule
-  description: Update the permanent weekly schedule for school time mode, optionally including a lunch break period.
   fields:
     device_id:
-      name: Target Child / Device
-      description: The child account device or physical hardware device.
       required: true
       example: "3c9b74d6f851c206bbd9a163bfd42079"
       selector:
         device:
           integration: familylink
     enabled:
-      name: Enabled
-      description: Whether school time is enforced on the selected days.
       required: true
       default: true
       selector:
-        boolean:
+        boolean: {}
     days:
-      name: Days of the Week
-      description: Days to enforce school hours (1=Monday, 7=Sunday). Defaults to Monday through Friday.
       required: false
       example: [1, 2, 3, 4, 5]
       selector:
@@ -237,56 +182,39 @@ service_set_school_time_schedule:
             - label: "Sunday"
               value: "7"
     start_time:
-      name: School Start Time
-      description: Time when school restrictions begin (e.g. 08:30).
       required: false
       example: "08:30"
       selector:
-        time:
+        time: {}
     end_time:
-      name: School End Time
-      description: Time when school restrictions end (e.g. 15:00).
       required: false
       example: "15:00"
       selector:
-        time:
+        time: {}
     break_start:
-      name: Lunch / Break Start
-      description: Start time for an allowed break period (must be inside school hours).
       required: false
       example: "12:00"
       selector:
-        time:
+        time: {}
     break_end:
-      name: Lunch / Break End
-      description: End time for an allowed break period (must be inside school hours).
       required: false
       example: "13:00"
       selector:
-        time:
+        time: {}
     apply_today:
-      name: Apply to Today
-      description: If today is one of the selected days, immediately apply these times to today's active window.
       required: false
       default: true
       selector:
-        boolean:
+        boolean: {}
 
-# Time management services
-manage_bonus_time:
-  name: Manage Bonus Time
-  description: Set, adjust, or cancel bonus screen time for a specific device.
+service_manage_bonus_time:
   fields:
     device_id:
-      name: Target Device
-      description: The physical device to manage.
       required: true
       selector:
         device:
           integration: familylink
     action_type:
-      name: Action
-      description: Choose how you want to manage the bonus time.
       required: true
       default: "adjust"
       selector:
@@ -299,8 +227,6 @@ manage_bonus_time:
             - label: "Cancel Bonus (Relock)"
               value: "cancel"
     minutes:
-      name: Minutes (Ignored for Cancel)
-      description: Number of minutes to apply. Use negative numbers to subtract time when adjusting.
       required: false
       default: 15
       selector:

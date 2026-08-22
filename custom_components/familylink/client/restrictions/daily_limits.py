@@ -13,16 +13,14 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client import (
-    base_manager,
-)
-from custom_components.familylink.client.capabilities import (
+from ..base_manager import BaseManager
+from ..capabilities import (
     CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
     CAPABILITY_TODAY_ONLY_OVERRIDES,
     CAPABILITY_UNLOCK_FOR,
     requires_capabilities,
 )
-from custom_components.familylink.client.const import (
+from ..const import (
     MAX_DAILY_MINUTES,
     OVERRIDE_TYPE_BONUSTIME,
     OVERRIDE_TYPE_DAILYLIMIT,
@@ -30,20 +28,20 @@ from custom_components.familylink.client.const import (
     STATE_OFF,
     STATE_ON,
 )
-from custom_components.familylink.client.exceptions import NetworkError
-from custom_components.familylink.client.models import FamilyLinkTarget
-from custom_components.familylink.client.schedule_data_classes import (
+from ..exceptions import NetworkError
+from ..models import FamilyLinkTarget
+from ..schedule_data_classes import (
     ActiveBonus,
     DailyLimit,
 )
-from custom_components.familylink.client.utils import (
+from ..utils import (
     people_url,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class DailyLimitManager(base_manager.BaseManager):
+class DailyLimitManager(BaseManager):
     """Manager class for handling Family Link daily limits and bonus time overrides."""
 
     async def async_get_daily_limits_schedule(
@@ -71,8 +69,8 @@ class DailyLimitManager(base_manager.BaseManager):
             return None
 
         # 1. Isolate the target device data
-        device = applied_data.devices[g_device_id]
-        if not device or not device.daily_limits:
+        device = applied_data.devices.get(g_device_id)
+        if not device or device.daily_limits:
             return None
 
         # 2. Filter for today's ISO weekday (1-7)
@@ -92,19 +90,17 @@ class DailyLimitManager(base_manager.BaseManager):
     ):
         if enable is None:
             raise ValueError(
-                "must provide a value for an enable value async_toggle_school_time"
+                "must provide a value for an enable value async_toggle_daily_limits_schedule"
             )
-        _LOGGER.error("!!! TRACER BULLET 2: THE NEW SWITCH CODE IS RUNNING !!!")
 
         async def _action(account_id: str):
             toggle = STATE_ON if enable else STATE_OFF
             url = people_url(account_id, "timeLimit:update")
             # fmt: off
-            payload = json.dumps([None,"105419771194439796076",
+            payload = json.dumps([None,account_id,
                        [None,[[toggle,None,None,None]]]
                        ,None,[1]])
             # fmt: on
-            _LOGGER.error("!!! TRACER BULLET3: THE NEW SWITCH CODE IS RUNNING !!!")
             _LOGGER.error(type(self.http_client))
             await self.http_client.async_request(
                 "POST", url, data=payload, params={"$httpMethod": "PUT"}
@@ -301,7 +297,7 @@ class DailyLimitManager(base_manager.BaseManager):
         to prevent accidental device locking during the transition.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
             total_bonus_minutes: Total minutes to grant.
 
         Returns:
@@ -349,7 +345,7 @@ class DailyLimitManager(base_manager.BaseManager):
 
         Args:
             additional_minutes: Number of extra minutes to add.
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
         Returns:
             True if successfully added.
         """
@@ -394,7 +390,7 @@ class DailyLimitManager(base_manager.BaseManager):
         """Cancel and revoke any active bonus time for the specified devices.
 
         Args:
-            device_ids: A Home Assistant device ID, list of IDs, or 'all'.
+            targets: list of FamilyLinkTargets to apply the action to
 
         Returns:
             True if all deletions succeeded (or if no active bonuses existed).

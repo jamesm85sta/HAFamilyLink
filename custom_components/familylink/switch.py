@@ -11,14 +11,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
+
 from .client.models import Device, FamilyLinkTarget
 from .const import (
+    ALWAYS_ALLOW_APPS_DOWN_TIME,
+    ALWAYS_ALLOW_APPS_SCHOOL_TIME,
     CHILD_BEDTIME_SCHEDULE,
     CHILD_DAILY_LIMIT_SCHEDULE,
     CHILD_SCHOOLTIME_SCHEDULE,
     DEVICE_LOCK_ACTION,
-    ALWAYS_ALLOW_APPS_SCHOOL_TIME,
-    ALWAYS_ALLOW_APPS_DOWN_TIME,
     DEVICE_TODAY_BT_OVERRIDE,
     DEVICE_TODAY_DL_OVERRIDE,
     DEVICE_TODAY_ST_OVERRIDE,
@@ -31,9 +32,9 @@ from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
-from custom_components.familylink.client.capabilities import (
-    CAPABILITY_TODAY_ONLY_OVERRIDES,
+from .client.capabilities import (
     CAPABILITY_ALWAYS_ALLOWED_APPS,
+    CAPABILITY_TODAY_ONLY_OVERRIDES,
     is_action_supported,
 )
 
@@ -752,8 +753,11 @@ class SchoolTimeDeviceTodaySwitch(FamilyLinkDeviceEntity, SwitchEntity):
 
     async def mytoggle(self, state: bool) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)
-        start = (self.get_today_schooltime())[0]
-        end = (self.get_today_schooltime())[-1]
+        times = self.get_today_schooltime()
+        start, end = None, None
+        if times:
+            start = times[0]
+            end = times[-1]
         api_call = (
             self.coordinator.client.school_time.async_update_school_time_override(
                 [target],

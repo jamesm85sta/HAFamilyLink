@@ -50,6 +50,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             for child in coordinator.data.family.children.values():
                 device_registry.async_get_or_create(
                     config_entry_id=entry.entry_id,
+                    entry_type=dr.DeviceEntryType.SERVICE,
                     identifiers={(DOMAIN, child.id)},
                     name=f"{child.name} (Family Link)",
                     manufacturer="Google",

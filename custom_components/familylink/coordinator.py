@@ -8,12 +8,12 @@ from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
-from homeassistant.helpers.storage import Store
-from custom_components.familylink.client.models import FamilyStatus
 
 from .client.api import FamilyLinkClient
+from .client.models import FamilyStatus
 from .const import (
     CONF_ENABLE_LOCATION_TRACKING,
     CONF_UPDATE_INTERVAL,
@@ -22,7 +22,6 @@ from .const import (
     DOMAIN,
     LOGGER_NAME,
 )
-
 
 STORAGE_VERSION = 1
 STORAGE_KEY = "familylink_dismissed_notifications"

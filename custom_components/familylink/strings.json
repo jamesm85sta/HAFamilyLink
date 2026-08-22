@@ -17,7 +17,7 @@
         },
         "data_description": {
           "enable_location_tracking": "When enabled, each location poll may send a notification to the child's device",
-          "enable_admin_protections": "Enforce only admins can opperate bounus buttons and mode switches. Ues yo display mode settings to children on dashboards, without them being able to change the settings. Focus time start button can be opperated by non-admin."
+          "enable_admin_protections": "Enforce only admins can opperate schedule and policy entities. Entities can be used to display the state in kids dashboards without them being able to make changes."
         }
       },
       "child_apps": {
@@ -230,7 +230,7 @@
         }
       },
       "active_bonus_time": {
-        "name": "Bonus Time",
+        "name": "Bonus Time Ends",
         "state_attributes": {
           "granted_minutes": { "name": "Granted Minutes" },
           "started_at": { "name": "Started At" }
@@ -280,28 +280,16 @@
     },
     "time": {
       "time_bedtime_start": {
-        "name": "Bedtime Today Start",
-        "state_attributes": {
-          "is_override_active": { "name": "Override Active" }
-        }
+        "name": "Bedtime Today Start"
       },
       "time_bedtime_end": {
-        "name": "Bedtime Today End",
-        "state_attributes": {
-          "is_override_active": { "name": "Override Active" }
-        }
+        "name": "Bedtime Today End"
       },
       "time_school_time_start": {
-        "name": "School Time Today Start",
-        "state_attributes": {
-          "is_override_active": { "name": "Override Active" }
-        }
+        "name": "School Time Today Start"
       },
       "time_school_time_end": {
-        "name": "School Time Today End",
-        "state_attributes": {
-          "is_override_active": "Override Active"
-        }
+        "name": "School Time Today End"
       }
     },
     "device_tracker": {
@@ -322,11 +310,162 @@
     },
     "number": {
       "daily_limit_today": {
-        "name": "Daily Limit Today",
-        "state_attributes": {
-          "is_override_active": {
-            "name": "Override Active"
-          }
+        "name": "Daily Limit Today"
+      }
+    }
+  },
+  "services": {
+    "block_app": {
+      "name": "Block App",
+      "description": "Block one or more specific apps for a targeted child or device.",
+      "fields": {
+        "device_id": {
+          "name": "Target Device / Child",
+          "description": "The Home Assistant device to target (or child account device)."
+        },
+        "app_names": {
+          "name": "App Names",
+          "description": "A list of exact app names or package names to block (e.g., YouTube, com.mojang.minecraftpe)."
+        }
+      }
+    },
+    "unblock_app": {
+      "name": "Unblock App",
+      "description": "Unblock one or more specific apps by completely removing their restrictions.",
+      "fields": {
+        "device_id": {
+          "name": "Target Device / Child",
+          "description": "The Home Assistant device to target."
+        },
+        "app_names": {
+          "name": "App Names",
+          "description": "A list of exact app names or package names to unblock."
+        }
+      }
+    },
+    "service_set_app_limits": {
+      "name": "Set App Limit",
+      "description": "Set a limit for one or more specific apps.",
+      "fields": {
+        "device_id": {
+          "name": "Target Device / Child",
+          "description": "The Home Assistant device to target."
+        },
+        "app_names": {
+          "name": "App Names",
+          "description": "A list of exact app names or package names to restrict."
+        },
+        "minutes": {
+          "name": "Daily Limit (Minutes)",
+          "description": "Daily limit in minutes (0 to 1440). Special values: Enter -1 to completely remove a specific app limit rule. Enter -2 to set the app to \"Always Allow\" (unlimited)."
+        }
+      }
+    },
+    "service_set_bedtime_schedule": {
+      "name": "Set Bedtime Schedule",
+      "description": "Update the permanent weekly bedtime schedule and wake-up times for one or more children.",
+      "fields": {
+        "device_id": {
+          "name": "Target Device / Child",
+          "description": "The child account device or physical hardware device."
+        },
+        "enabled": {
+          "name": "Bedtime Enabled",
+          "description": "Turn bedtime enforcement on or off for the specified days."
+        },
+        "days": {
+          "name": "Active Days",
+          "description": "Days of the week to apply this schedule (1 = Monday, 7 = Sunday). Applies to all 7 days if omitted."
+        },
+        "start_time": {
+          "name": "Bedtime Start Time",
+          "description": "Time when the device locks for bedtime (e.g. 21:00)."
+        },
+        "end_time": {
+          "name": "Wake Up Time",
+          "description": "Time when the device unlocks in the morning (e.g. 07:00)."
+        },
+        "apply_today": {
+          "name": "Apply to Today",
+          "description": "If today is one of the selected days, immediately apply these times as today's active window."
+        }
+      }
+    },
+    "service_set_daily_limit_schedule": {
+      "name": "Set Daily Limit Schedule",
+      "description": "Update the permanent daily screen time limit for specific days of the week.",
+      "fields": {
+        "device_id": {
+          "name": "Target Child / Device",
+          "description": "The child account device or physical hardware device."
+        },
+        "enabled": {
+          "name": "Daily Limit Enabled",
+          "description": "Turn daily screen time enforcement on or off for the specified days."
+        },
+        "days": {
+          "name": "Active Days",
+          "description": "Days of the week to apply this limit (1 = Monday, 7 = Sunday). Defaults to all 7 days if omitted."
+        },
+        "minutes": {
+          "name": "Allowed Minutes",
+          "description": "Daily screen time limit in minutes. Leave blank to keep existing limit times when enabling or disabling."
+        }
+      }
+    },
+    "service_set_school_time_schedule": {
+      "name": "Set School Time Schedule",
+      "description": "Update the permanent weekly schedule for school time mode, optionally including a lunch break period.",
+      "fields": {
+        "device_id": {
+          "name": "Target Child / Device",
+          "description": "The child account device or physical hardware device."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Whether school time is enforced on the selected days."
+        },
+        "days": {
+          "name": "Days of the Week",
+          "description": "Days to enforce school hours (1=Monday, 7=Sunday). Defaults to Monday through Friday."
+        },
+        "start_time": {
+          "name": "School Start Time",
+          "description": "Time when school restrictions begin (e.g. 08:30)."
+        },
+        "end_time": {
+          "name": "School End Time",
+          "description": "Time when school restrictions end (e.g. 15:00)."
+        },
+        "break_start": {
+          "name": "Lunch / Break Start",
+          "description": "Start time for an allowed break period (must be inside school hours)."
+        },
+        "break_end": {
+          "name": "Lunch / Break End",
+          "description": "End time for an allowed break period (must be inside school hours)."
+        },
+        "apply_today": {
+          "name": "Apply to Today",
+          "description": "If today is one of the selected days, immediately apply these times to today's active window."
+        }
+      }
+    },
+    "manage_bonus_time": {
+      "name": "Manage Bonus Time",
+      "description": "Set, adjust, or cancel bonus screen time for a specific device.",
+      "fields": {
+        "device_id": {
+          "name": "Target Device",
+          "description": "The physical device to manage."
+        },
+        "action_type": {
+          "name": "Action",
+          "description": "Choose how you want to manage the bonus time."
+        },
+        "minutes": {
+          "name": "Minutes (Ignored for Cancel)",
+          "description": "Number of minutes to apply. Use negative numbers to subtract time when adjusting."
         }
       }
     }

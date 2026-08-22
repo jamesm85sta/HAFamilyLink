@@ -6,13 +6,13 @@ import logging
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
 
+from .auth.addon_client import AddonCookieClient
 from .const import (
     CONF_AUTH_URL,
     CONF_ENABLE_LOCATION_TRACKING,
@@ -28,8 +28,6 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 async def validate_input(hass: HomeAssistant, data: dict[str, Any]) -> dict[str, Any]:
     """Validate the user input allows us to connect."""
-    from .auth.addon_client import AddonCookieClient
-
     # Get auth URL from data if provided
     auth_url = data.get(CONF_AUTH_URL)
 
@@ -78,8 +76,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Handle the initial step - present a menu to choose how to connect."""
-        from .auth.addon_client import AddonCookieClient
-
         # Detect available auth source (only used as a hint for the "auto" branch)
         addon_client = AddonCookieClient(self.hass)
         source_type, detected_url = await addon_client.detect_auth_source()
@@ -119,8 +115,6 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             if not auth_url:
                 errors["base"] = "url_required"
             else:
-                from .auth.addon_client import AddonCookieClient
-
                 addon_client = AddonCookieClient(self.hass, auth_url=auth_url)
 
                 # Check if URL is reachable (use the parsed base URL — the user

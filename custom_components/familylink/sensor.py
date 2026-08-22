@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, time
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -25,9 +25,9 @@ _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
 from .client.capabilities import (
-    CAPABILITY_BATTERY_REPORTING,
     CAPABILITY_APP_ACTIVITY,
     CAPABILITY_APP_USAGE_LIMIT,
+    CAPABILITY_BATTERY_REPORTING,
     CAPABILITY_BEDTIME,
     CAPABILITY_SCHOOL_TIME_MODE,
     CAPABILITY_TIME_LIMIT_UNLOCK_UNTIL_LOCK_DEADLINE,
@@ -99,7 +99,6 @@ class FamilyLinkBonusTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
 
                     # Return a timezone-aware UTC datetime for HA
                     return dt_util.utc_from_timestamp(expiration_epoch)
-
         return None
 
     @property
@@ -204,11 +203,9 @@ class ScreenTimeRemainingSensor(FamilyLinkDeviceEntity, SensorEntity):
         if not child or not child.daily_limits_enabled:
             return False
 
-        # 1. Check applied override
         if getattr(device, "daily_limit_today", None):
             return device.daily_limit_today.enabled
 
-        # 2. Check scheduled day
         if child.daily_limits_schedule:
             today_idx = dt_util.now().isoweekday()
             for entry in child.daily_limits_schedule:
@@ -288,21 +285,42 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
         upcoming_events = []
 
         if child.bedtime_enabled:
-            bedtime_start, bedtime_end = self.get_today_bedtime()
-            start_dt = datetime.combine(now.date(), bedtime_start, now.tzinfo)
-            end_dt = datetime.combine(now.date(), bedtime_end, now.tzinfo)
+            # Look ahead up to 7 days to find the next active bedtime
+            for day_offset in range(8):
+                check_date = now + timedelta(days=day_offset)
+                check_day_idx = check_date.isoweekday()
 
-            if end_dt <= start_dt:
-                end_dt += timedelta(days=1)
-            if start_dt <= now:
-                start_dt += timedelta(days=1)
-            if end_dt <= now:
-                end_dt += timedelta(days=1)
+                # Use the STRICT method that returns None for disabled days
+                times = self.get_bedtime_for_day(check_day_idx)
 
-            upcoming_events.append(("Bedtime Starts", start_dt))
-            upcoming_events.append(("Bedtime Ends", end_dt))
+                if times and len(times) == 2:
+                    bedtime_start, bedtime_end = times
+
+                    start_dt = datetime.combine(
+                        check_date.date(), bedtime_start, now.tzinfo
+                    )
+                    end_dt = datetime.combine(
+                        check_date.date(), bedtime_end, now.tzinfo
+                    )
+
+                    # Handle overnight wraparound for this specific day
+                    if end_dt <= start_dt:
+                        end_dt += timedelta(days=1)
+
+                    # Only add events if they haven't happened yet
+                    if start_dt > now:
+                        upcoming_events.append(("Bedtime Starts", start_dt))
+                    if end_dt > now:
+                        upcoming_events.append(("Bedtime Ends", end_dt))
+
+                    # Once we find the next valid block, stop looking ahead for bedtime
+                    if upcoming_events:
+                        break
 
         if child.school_time_enabled:
+            for day_offset in range(8):
+                check_date = now + timedelta(days=day_offset)
+                check_day_idx = check_date.isoweekday()
             school_times = self.get_today_schooltime()
             if school_times and len(school_times) >= 2:
                 start_dt = datetime.combine(now.date(), school_times[0], now.tzinfo)

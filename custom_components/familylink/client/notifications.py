@@ -12,8 +12,8 @@ import re
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from custom_components.familylink.client.api_cache import APICache
-from custom_components.familylink.client.const import (
+from .api_cache import APICache
+from .const import (
     ACTION_STRING_DENY,
     APP_STATUS_APPROVE,
     APP_STATUS_DENY,
@@ -21,15 +21,15 @@ from custom_components.familylink.client.const import (
     NOTIFICATIONS_URL,
     URL_PLAY_APPROVALS,
 )
-from custom_components.familylink.client.exceptions import NetworkError
-from custom_components.familylink.client.models import (
+from .exceptions import NetworkError
+from .models import (
     AppApprovalDetails,
     ApprovalStatus,
     FamilyNotification,
     HTTPClientProtocol,
     NotificationType,
 )
-from custom_components.familylink.client.utils import get_short_app_name
+from .utils import get_short_app_name
 
 _LOGGER = logging.getLogger(__name__)
 

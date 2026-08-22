@@ -3,27 +3,24 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
 from typing import Any
-from homeassistant.exceptions import HomeAssistantError
+
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.util import dt as dt_util
 from homeassistant.const import EntityCategory
-from .client.models import Location
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from .client.models import FamilyLinkTarget, Location
 from .const import DOMAIN, LOGGER_NAME
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
-from .utils.tools import _verify_admin
-from .client.models import FamilyLinkTarget
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
-from custom_components.familylink.client.capabilities import (
-    is_action_supported,
-    CAPABILITY_RING,
+from .client.capabilities import (
     CAPABILITY_LOCATION_SHARING,
+    CAPABILITY_RING,
 )
 
 
@@ -151,6 +148,7 @@ class RingDeviceButton(FamilyLinkDeviceEntity, ButtonEntity):
 
         if not success:
             _LOGGER.error("Failed to ring device %s", self._device_name)
+            raise HomeAssistantError(f"Failed to ring {self._device_name}")
         else:
             _LOGGER.info("Successfully rang device %s", self._device_name)
 

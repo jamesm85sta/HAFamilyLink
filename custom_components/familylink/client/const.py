@@ -1,7 +1,7 @@
 """Constants for the Google Family Link integration."""
 
-from typing import Final
 from datetime import time
+from typing import Final
 
 # =====================================================================
 # API & Connection Settings

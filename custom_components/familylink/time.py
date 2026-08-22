@@ -14,14 +14,14 @@ from .client.capabilities import CAPABILITY_TODAY_ONLY_OVERRIDES
 from .client.models import FamilyLinkTarget
 from .const import (
     CHILD_BEDTIME_SCHEDULE,
+    CHILD_SCHOOLTIME_SCHEDULE,
     DEVICE_TODAY_BT_END_VAL_OVERRIDE,
     DEVICE_TODAY_BT_OVERRIDE,
     DEVICE_TODAY_BT_ST_VAL_OVERRIDE,
-    DEVICE_TODAY_ST_OVERRIDE,
-    DOMAIN,
-    CHILD_SCHOOLTIME_SCHEDULE,
-    DEVICE_TODAY_ST_ST_VAL_OVERRIDE,
     DEVICE_TODAY_ST_END_VAL_OVERRIDE,
+    DEVICE_TODAY_ST_OVERRIDE,
+    DEVICE_TODAY_ST_ST_VAL_OVERRIDE,
+    DOMAIN,
 )
 from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
 
@@ -97,18 +97,6 @@ class BedtimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
             return None
         return (self.get_today_bedtime())[0]
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Let the UI know if this is an override or the standard schedule."""
-        child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        return {
-            "is_override_active": device.bedtime.enabled
-            if getattr(device, "bedtime", None)
-            else False
-        }
-
     async def async_set_value(self, value: time) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)
         end = (self.get_today_bedtime())[1]
@@ -175,18 +163,6 @@ class BedtimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
         if not child or not device:
             return None
         return (self.get_today_bedtime())[1]
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Let the UI know if this is an override or the standard schedule."""
-        child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        return {
-            "is_override_active": device.bedtime.enabled
-            if getattr(device, "bedtime", None)
-            else False
-        }
 
     async def async_set_value(self, value: time) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)
@@ -257,18 +233,6 @@ class SchooltimeTodayStartEntity(FamilyLinkDeviceEntity, TimeEntity):
             return None
         return (self.get_today_schooltime())[0]
 
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Let the UI know if this is an override or the standard schedule."""
-        child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        return {
-            "is_override_active": any(item.enabled for item in device.schooltime)
-            if getattr(device, "schooltime", None)
-            else False
-        }
-
     async def async_set_value(self, value: time) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)
         end = (self.get_today_schooltime())[-1]
@@ -337,18 +301,6 @@ class SchooltimeTodayEndEntity(FamilyLinkDeviceEntity, TimeEntity):
         if not child or not device:
             return None
         return (self.get_today_schooltime())[-1]
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Let the UI know if this is an override or the standard schedule."""
-        child = self.coordinator.data.family.children.get(self._child_id)
-        device = child.devices.get(self._device_id) if child else None
-
-        return {
-            "is_override_active": any(item.enabled for item in device.schooltime)
-            if getattr(device, "schooltime", None)
-            else False
-        }
 
     async def async_set_value(self, value: time) -> None:
         target = FamilyLinkTarget(self._child_id, self._device_id)

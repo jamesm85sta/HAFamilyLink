@@ -1,20 +1,19 @@
-from .client.models import FamilyLinkTarget
+import logging
+from typing import Any
 
-from .coordinator import FamilyLinkDataUpdateCoordinator
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
-
-from homeassistant.components.number import NumberEntity, NumberDeviceClass, NumberMode
-from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
-from .client.capabilities import CAPABILITY_TODAY_ONLY_OVERRIDES
-from .utils.tools import _verify_admin
-from typing import Any
-from .const import DOMAIN, LOGGER_NAME, CHILD_DAILY_LIMIT_SCHEDULE
-import logging
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .client.capabilities import CAPABILITY_TODAY_ONLY_OVERRIDES
+from .client.models import FamilyLinkTarget
+from .const import CHILD_DAILY_LIMIT_SCHEDULE, DOMAIN, LOGGER_NAME
+from .coordinator import FamilyLinkDataUpdateCoordinator
+from .entity import FamilyLinkAccountEntity, FamilyLinkDeviceEntity
+from .utils.tools import _verify_admin
 
 _LOGGER = logging.getLogger(LOGGER_NAME)
 DEVICE_TODAY_DL_VAL_OVERRIDE = "device_today_daily_limit_override_value"
@@ -38,35 +37,6 @@ async def async_setup_entry(
             if CAPABILITY_TODAY_ONLY_OVERRIDES in capabilities:
                 entities.append(DailyLimitDeviceNumber(coordinator, child, device))
         async_add_entities(entities, update_before_add=True)
-
-
-class BonusTime(FamilyLinkDeviceEntity, NumberEntity):
-    def __init__(
-        self,
-        coordinator: FamilyLinkDataUpdateCoordinator,
-        device: str,
-        child_id: str,
-        child_name: str,
-    ):
-        super().__init__(coordinator, device, child_id, child_name)
-        self.mode = "slider"
-        self.native_max_value = 120
-        self.native_min_value = 0
-        self.native_step = 10
-        self.native_unit_of_measurement = "minutes"
-
-    async def set_native_value(self, value: float) -> None:
-        await _verify_admin(self)
-        target = FamilyLinkTarget(self._child_id, self._device_id)
-        success = await self.coordinator.client.daily_limits.async_set_time_bonus(
-            [target], int(value)
-        )
-        self.value = 0
-        if not success:
-            _LOGGER.error("Failed to add bonus time %s", self._device_name)
-
-        self.async_write_ha_state()
-        await self.coordinator.async_request_refresh()
 
 
 class DailyLimitDeviceNumber(FamilyLinkDeviceEntity, NumberEntity):
@@ -119,7 +89,7 @@ class DailyLimitDeviceNumber(FamilyLinkDeviceEntity, NumberEntity):
             today_idx = dt_util.now().isoweekday()
             for entry in child.daily_limits_schedule:
                 if entry.day == today_idx:
-                    return entry.enable
+                    return entry.enabled
         return False
 
     @property

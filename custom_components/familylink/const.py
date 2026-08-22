@@ -25,38 +25,13 @@ CONF_ENABLE_LOCATION_TRACKING: Final = "enable_location_tracking"
 
 # Default values
 DEFAULT_UPDATE_INTERVAL: Final = 60  # seconds
-# DEFAULT_COOKIE_FILE: Final = "familylink_cookies.json"
-
-# Family Link URLs
-# FAMILYLINK_BASE_URL: Final = "https://families.google.com"
-# FAMILYLINK_LOGIN_URL: Final = "https://accounts.google.com/signin"
 
 # Browser settings
 BROWSER_TIMEOUT: Final = 60000  # milliseconds
 BROWSER_NAVIGATION_TIMEOUT: Final = 30000  # milliseconds
 
-# Session management
-# SESSION_REFRESH_INTERVAL: Final = 86400  # 24 hours in seconds
-# COOKIE_EXPIRY_BUFFER: Final = 3600  # 1 hour buffer before expiry
-
-
-# Error codes
-# ERROR_AUTH_FAILED: Final = "auth_failed"
-# ERROR_TIMEOUT: Final = "timeout"
-# ERROR_NETWORK: Final = "network_error"
-# ERROR_INVALID_DEVICE: Final = "invalid_device"
-# ERROR_SESSION_EXPIRED: Final = "session_expired"
-
 # Logging
 LOGGER_NAME: Final = f"custom_components.{DOMAIN}"
-
-# Device attributes
-# ATTR_DEVICE_ID: Final = "device_id"
-# ATTR_DEVICE_NAME: Final = "device_name"
-# ATTR_DEVICE_TYPE: Final = "device_type"
-# ATTR_LAST_SEEN: Final = "last_seen"
-# ATTR_LOCKED: Final = "locked"
-# ATTR_BATTERY_LEVEL: Final = "battery_level"
 
 # Service names
 # App control services
@@ -79,11 +54,11 @@ ALWAYS_ALLOW_APPS_SCHOOL_TIME = "always_allow_apps_in_school_time"
 SERVICE_BLOCK_APP: Final = "block_app"
 SERVICE_UNBLOCK_APP: Final = "unblock_app"
 
-DEVICE_TODAY_DL_OVERRIDE = "device_today_daily_limit_override_state"
-DEVICE_TODAY_BT_OVERRIDE = "device_today_bed_time_override_state"
-DEVICE_TODAY_ST_OVERRIDE = "device_today_school_time_override_state"
+DEVICE_TODAY_DL_OVERRIDE: Final = "device_today_daily_limit_override_state"
+DEVICE_TODAY_BT_OVERRIDE: Final = "device_today_bed_time_override_state"
+DEVICE_TODAY_ST_OVERRIDE: Final = "device_today_school_time_override_state"
 
-DEVICE_TODAY_BT_ST_VAL_OVERRIDE = "device_today_bedtime_start_override_value"
-DEVICE_TODAY_BT_END_VAL_OVERRIDE = "device_today_bedtime_end_override_value"
-DEVICE_TODAY_ST_ST_VAL_OVERRIDE = "device_today_school_time_start_override_value"
-DEVICE_TODAY_ST_END_VAL_OVERRIDE = "device_today_school_time_end_override_value"
+DEVICE_TODAY_BT_ST_VAL_OVERRIDE: Final = "device_today_bedtime_start_override_value"
+DEVICE_TODAY_BT_END_VAL_OVERRIDE: Final = "device_today_bedtime_end_override_value"
+DEVICE_TODAY_ST_ST_VAL_OVERRIDE: Final = "device_today_school_time_start_override_value"
+DEVICE_TODAY_ST_END_VAL_OVERRIDE: Final = "device_today_school_time_end_override_value"
