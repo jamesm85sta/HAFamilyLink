@@ -5,7 +5,7 @@
 [![License][license-shield]][license]
 [![Buy Me A Beer](https://img.shields.io/badge/Buy%20me%20a%20beer-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/noiwid)
 
-A comprehensive Home Assistant integration for monitoring and controlling Google Family Link devices. Track screen time, manage time limits, control bedtime/school schedules, and manage time bonuses directly from Home Assistant.
+A Home Assistant integration for monitoring and controlling Google Family Link devices. Track screen time, manage time limits, control bedtime/school schedules, and manage time bonuses directly from Home Assistant.
 
 ![Family Link dashboard](examples/dashboard.png)
 
@@ -22,15 +22,12 @@ This integration uses unofficial, reverse-engineered Google Family Link API endp
 - **Lock/Unlock Devices** - Control device access with switches in Home Assistant
 - **Real-time Synchronization** - Lock state automatically syncs with Google Family Link
 - **Multi-device Support** - Manage multiple supervised devices
-- **Bi-directional Control** - Changes made in Family Link app reflect in Home Assistant
 
 ### ⏰ Time Management
-- **Bedtime Control** - Enable/disable bedtime (downtime) restrictions
-- **Set Bedtime Schedule** - Modify bedtime start/end times for any day (or today by default)
-- **School Time Control** - Enable/disable school time restrictions
-- **Daily Limit Control** - Enable/disable daily screen time limits (0-1440 minutes)
-- **Set Daily Limit** - Change daily screen time limit duration per device
-- **Time Bonuses** - Add extra time (15min, 30min, 60min) or cancel active bonuses
+- **Bedtime/school time/ daily limit Control** - Enable/disable bedtime (downtime) restrictions
+- **Set Bedtime/school time /daily limit Schedule** - Modify bedtime start/end times
+- **Today Only" Overrides** - Adjust Bedtime, School Time, and Daily Limits for the current day without permanently altering the child's weekly schedule.
+- **Time Bonuses** - Add, subtract or set extra time or cancel active bonuses.
 - **Smart Detection** - Automatically detects when device is in bedtime/school time window
 - **Schedule Visibility** - View bedtime and school time schedules in sensor attributes
 
@@ -52,9 +49,7 @@ This integration uses unofficial, reverse-engineered Google Family Link API endp
 ### 📍 GPS Location Tracking (Optional)
 - **Device Tracker** - Track your child's location via `device_tracker` entity
 - **Place Detection** - Automatically shows when child is at a saved place (Home, School, etc.)
-- **Address Display** - Full address of current location
 - **Source Device** - Shows which device provided the location
-- **Battery Level** - Monitor battery percentage of the location source device
 - **On-Demand Refresh** - Force a fresh GPS update from the child's device
 - **Privacy First** - Disabled by default, opt-in via configuration
 - **⚠️ Warning** - Each location poll may notify the child's device
@@ -210,7 +205,7 @@ See the detailed [Installation Guide](INSTALL.md) for step-by-step instructions.
 1. **Install Family Link Auth Add-on**
 
 [![Open your Home Assistant instance and show the add add-on repository dialog with a specific repository URL pre-filled.](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnoiwid%2FHAFamilyLink)
-   - Add repository to Home Assistant 
+   - Add repository to Home Assistant
    - Install and start the add-on
    - Authenticate via Web UI (open noVNC in your browser - see [Installation Guide](INSTALL.md))
 
@@ -453,7 +448,7 @@ automation:
   - **New service `set_app_daily_limit`** - Set daily time limits per app (e.g., 60 min for TikTok)
   - **Multi-child support** - `block_app`, `unblock_app`, `set_app_daily_limit` apply to ALL children by default
   - Optional `entity_id` and `child_id` parameters for targeting specific children
- 
+
 - **v0.9.8** (2026-01) - Battery Level Support
   - **Battery Level Sensor** - Monitor battery % of location source device
   - Requires location tracking to be enabled

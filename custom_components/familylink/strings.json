@@ -451,7 +451,7 @@
         }
       }
     },
-    "manage_bonus_time": {
+    "service_manage_bonus_time": {
       "name": "Manage Bonus Time",
       "description": "Set, adjust, or cancel bonus screen time for a specific device.",
       "fields": {

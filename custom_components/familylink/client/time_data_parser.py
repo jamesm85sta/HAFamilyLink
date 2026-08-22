@@ -136,11 +136,11 @@ def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
     if len(raw_data) > PAYLOAD_IDX_DATA and isinstance(
         raw_data[PAYLOAD_IDX_DATA], list
     ):
+        data = raw_data[PAYLOAD_IDX_DATA]
         if not raw_data or not isinstance(raw_data, list) or len(raw_data) < 2:
             _LOGGER.error("Failed to retrieve or parse time limit data from cache.")
             return None
 
-        data = raw_data[PAYLOAD_IDX_DATA]
         # 1. Extract the revisions data
         if not data or not isinstance(data, list) or len(data) < 2:
             return None
@@ -150,8 +150,6 @@ def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
             parsed.schooltime_rule_id,
             parsed.school_time_enabled,
         ) = _extract_revisions(data)
-        if len(parsed.bedtime_rule_id) < 6 or len(parsed.schooltime_rule_id) < 6:
-            _LOGGER.debug("Invalid revision data detected %s", parsed)
 
         # 2. extract schedule
         parsed.bedtime_schedule, parsed.school_time_schedule = _extract_schedules(
@@ -168,6 +166,35 @@ def parse_time_limits_payload(raw_data: list) -> TimeLimitData | None:
         parsed.always_allow_downtime, parsed.always_allow_schooltime = (
             _extract_toggle_array(data)
         )
+        _LOGGER.debug(
+            "Parsed TimeLimitData: bedtime=%d slots (enabled=%s, rule=%s), "
+            "school_time=%d slots (enabled=%s, rule=%s), "
+            "daily_limits=%d slots (enabled=%s), overrides=%d events",
+            len(parsed.bedtime_schedule),
+            parsed.bedtime_enabled,
+            parsed.bedtime_rule_id,
+            len(parsed.school_time_schedule),
+            parsed.school_time_enabled,
+            parsed.schooltime_rule_id,
+            len(parsed.daily_limits_schedule),
+            parsed.daily_limits_enabled,
+            len(parsed.overrides),
+        )
+        if parsed.bedtime_enabled and not parsed.bedtime_schedule:
+            _LOGGER.warning(
+                "Bedtime is enabled (rule %s), but 0 schedule slots were matched. "
+                "Google payload shape may have changed.",
+                parsed.bedtime_rule_id,
+            )
+            _audit_unmatched_time_windows(data, parsed.bedtime_rule_id)
+
+        if parsed.school_time_enabled and not parsed.school_time_schedule:
+            _LOGGER.warning(
+                "School time is enabled (rule %s), but 0 schedule slots were matched. "
+                "Google payload shape may have changed.",
+                parsed.schooltime_rule_id,
+            )
+            _audit_unmatched_time_windows(data, parsed.schooltime_rule_id)
     return parsed
 
 
@@ -304,8 +331,10 @@ def _extract_bonus_time(lock_data: list) -> int:
         else:
             _LOGGER.debug("_extract_bonus_time: unable to parse the bonus_seconds")
 
-    except (IndexError, TypeError, ValueError):
-        _LOGGER.debug("error attempting to extract the bonus seconds/")
+    except (IndexError, TypeError, ValueError) as err:
+        _LOGGER.debug(
+            "error attempting to extract the bonus seconds %s: %s", lock_data, err
+        )
     return 0
 
 
@@ -347,7 +376,7 @@ def _extract_daily_limits_schedule(data: list) -> tuple[bool, list[DailyLimit]]:
     for item in extract_nodes(data, is_daily_limit_schedule):
         try:
             last_mod = int(item[5])
-        except (ValueError, TypeError, IndexError):
+        except (ValueError, TypeError, IndexError) as err:
             last_mod = 0
         daily_schedule_enabled = item[0] == STATE_ON
         for subitem in item[2]:
@@ -388,64 +417,78 @@ def _extract_overrides(data: list) -> list[OverrideEvent]:
         override_type = item[2]
         payload = None
         if override_type not in KNOWN_OVERRIDES:
-            _LOGGER.debug("Unknown_override detected: %s", override_type)
+            _LOGGER.debug("Unknown_override detected: %s: %s", override_type, item)
         event = OverrideEvent(
             override_id=item[0],
             applied_epoch_ms=int(item[1]),
             override_type=override_type,
             device_id=item[3],
         )
+        try:
+            if override_type != OVERRIDE_TYPE_LOCK:
+                payload = next((x for x in reversed(item) if isinstance(x, list)), None)
+                event.payload = payload
 
-        if override_type != OVERRIDE_TYPE_LOCK:
-            payload = next((x for x in reversed(item) if isinstance(x, list)), None)
-            event.payload = payload
+            if override_type != OVERRIDE_TYPE_LOCK and payload is None:
+                _LOGGER.debug("payload not found when expected: %s", event)
+                continue
 
-        if override_type != OVERRIDE_TYPE_LOCK and payload is None:
-            _LOGGER.debug("payload not found when expected: %s", event)
-            continue
+            if override_type == OVERRIDE_TYPE_DAILYLIMIT and len(payload) >= 3:
+                # Type 8: [state, minutes, day_id]
+                event.state_flag = payload[0]
+                event.duration = payload[1]
+                event.day_id = payload[2]
 
-        if override_type == OVERRIDE_TYPE_DAILYLIMIT and len(payload) >= 3:
-            # Type 8: [state, minutes, day_id]
-            event.state_flag = payload[0]
-            event.duration = payload[1]
-            event.day_id = payload[2]
+            elif override_type == OVERRIDE_TYPE_SCHEDULE and len(payload) >= 4:
+                # Type 9: [state, [start_h, start_m], [end_h, end_m], rule_id]
+                event.state_flag = payload[0]
+                event.start_time = time(payload[1][0], payload[1][1])
+                event.end_time = time(payload[2][0], payload[2][1])
+                event.day_id = payload[3]
 
-        elif override_type == OVERRIDE_TYPE_SCHEDULE and len(payload) >= 4:
-            # Type 9: [state, [start_h, start_m], [end_h, end_m], rule_id]
-            event.state_flag = payload[0]
-            event.start_time = time(payload[1][0], payload[1][1])
-            event.end_time = time(payload[2][0], payload[2][1])
-            event.day_id = payload[3]
+            elif (
+                override_type == OVERRIDE_TYPE_BONUSTIME
+                and len(payload) >= 1
+                and isinstance(payload[0], list)
+            ):
+                # Type 10: [['1800']]
+                try:
+                    event.duration = int(payload[0][0])
+                except (ValueError, TypeError, IndexError) as err:
+                    _LOGGER.debug(
+                        "Failed to extract duration from payload %s: %s", payload, err
+                    )
+            elif (
+                override_type == OVERRIDE_TYPE_BONUSTIME
+                and len(payload) >= 1
+                and isinstance(payload[0], list)
+            ):
+                # Type 10 (Android): [['1800', 0]] - seconds
+                try:
+                    event.duration = int(payload[0][0])
+                except (ValueError, TypeError, IndexError) as err:
+                    _LOGGER.debug(
+                        "Failed to extract duration from payload %s: %s", payload, err
+                    )
 
-        elif (
-            override_type == OVERRIDE_TYPE_BONUSTIME
-            and len(payload) >= 1
-            and isinstance(payload[0], list)
-        ):
-            # Type 10: [['1800']]
-            try:
-                event.duration = int(payload[0][0])
-            except (ValueError, TypeError, IndexError):
-                pass
-        elif (
-            override_type == OVERRIDE_TYPE_BONUSTIME
-            and len(payload) >= 1
-            and isinstance(payload[0], list)
-        ):
-            # Type 10 (Android): [['1800', 0]] - seconds
-            try:
-                event.duration = int(payload[0][0])
-            except (ValueError, TypeError, IndexError):
-                pass
-
-        elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
-            # Type 6 (ChromeOS): ["1800000"] - milliseconds
-            try:
-                event.duration = int(payload[0]) // 1000
-            except (ValueError, TypeError, IndexError):
-                pass
+            elif override_type == OVERRIDE_TYPE_LOCKLATER and len(payload) >= 1:
+                # Type 6 (ChromeOS): ["1800000"] - milliseconds
+                try:
+                    event.duration = int(payload[0]) // 1000
+                except (ValueError, TypeError, IndexError) as err:
+                    _LOGGER.debug(
+                        "Failed to extract duration from payload %s: %s", payload, err
+                    )
+        except (ValueError, TypeError, IndexError) as err:
+            _LOGGER.debug(
+                "Failed to unpack override payload for type %d (raw payload: %s): %s",
+                override_type,
+                payload,
+                err,
+            )
         if event not in overrides:
             overrides.append(event)
+    _audit_unmatched_overrides(data)
     return overrides
 
 
@@ -466,7 +509,7 @@ def _extract_schedules(
         parent_rule = item[7] if isinstance(item[7], str) else None
         try:
             last_mod = int(item[6])
-        except (ValueError, TypeError, IndexError):
+        except (ValueError, TypeError, IndexError) as err:
             last_mod = 0
         new_item = TimeWindow(
             slot_id=item[0],
@@ -517,7 +560,10 @@ def _extract_revisions(data: list) -> tuple[str, bool, str, bool]:
         # Safely extract the timestamp from the [timestamp, nanos] list
         try:
             ts = int(ts_data[0]) if ts_data else 0
-        except (ValueError, TypeError, IndexError):
+        except (ValueError, TypeError, IndexError) as err:
+            _LOGGER.debug(
+                "Failed to extract duration from payload %s: %s", ts_data, err
+            )
             ts = 0
         # Only update if this revision is NEWER than what we already found
         if type_flag == TYPE_BEDTIME and ts >= latest_bedtime_ts:
@@ -630,3 +676,61 @@ def is_global_toggle(item: Any) -> bool:
         and isinstance(item[1][1], int)
         and item[1][1] in (TOGGLE_ALWAYS_ALLOW_DOWNTIME, TOGGLE_ALWAYS_ALLOW_SCHOOLTIME)
     )
+
+
+def _audit_unmatched_time_windows(data: list, target_rule_id: str | None) -> None:
+    """Audit payload arrays that resemble time windows but failed is_time_window."""
+    for item in extract_nodes(data, lambda x: isinstance(x, list) and len(x) >= 4):
+        if isinstance(item[0], str) and (
+            len(item[0]) == UUID_LENGTH or item[0].startswith(("CAEQ", "CAMQ"))
+        ):
+            if is_time_window(item):
+                continue
+            reasons = []
+            if len(item) != 8:
+                reasons.append(f"length={len(item)} (expected 8)")
+            if len(item) > 1 and not (
+                isinstance(item[1], int) and item[1] in range(1, 8)
+            ):
+                reasons.append(f"day={item[1]!r} (expected int 1-7)")
+            if len(item) > 2 and item[2] not in (STATE_OFF, STATE_ON):
+                reasons.append(f"state_flag={item[2]!r} (expected 1 or 2)")
+            if len(item) > 3 and not (isinstance(item[3], list) and len(item[3]) == 2):
+                reasons.append(f"start_time={item[3]!r} (expected [H, M])")
+            if len(item) > 4 and not (isinstance(item[4], list) and len(item[4]) == 2):
+                reasons.append(f"end_time={item[4]!r} (expected [H, M])")
+
+            _LOGGER.debug(
+                "Unmatched candidate time window node: %s | Failure reasons: %s",
+                item,
+                ", ".join(reasons) if reasons else "unknown validation failure",
+            )
+
+
+def _audit_unmatched_overrides(data: list) -> None:
+    """Audit payload arrays that resemble overrides but failed is_override_event."""
+    for item in extract_nodes(data, lambda x: isinstance(x, list) and len(x) >= 3):
+        if isinstance(item[0], str) and len(item[0]) == UUID_LENGTH:
+            if (
+                is_override_event(item)
+                or is_time_window(item)
+                or is_daily_limit(item)
+                or is_revision(item)
+            ):
+                continue
+
+            reasons = []
+            if len(item) < 4:
+                reasons.append(f"length={len(item)} (expected >= 4)")
+            if len(item) > 1 and not (isinstance(item[1], str) and item[1].isdigit()):
+                reasons.append(f"timestamp={item[1]!r} (expected numeric string)")
+            if len(item) > 2 and item[2] not in KNOWN_OVERRIDES:
+                reasons.append(
+                    f"override_type={item[2]!r} (expected one of {KNOWN_OVERRIDES})"
+                )
+
+            _LOGGER.debug(
+                "Unmatched candidate override node: %s | Failure reasons: %s",
+                item,
+                ", ".join(reasons) if reasons else "unknown validation failure",
+            )
