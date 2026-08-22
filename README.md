@@ -69,7 +69,7 @@ If you are upgrading from an older version, please note the following changes to
 - **4 App States** - Block, app limit off, set limit, or unlimited time per app
 ### 🔔 Notifications (New!)
 
--   **Notification Sensor** - A basic sensor to track pending app approvals and Family Link alerts. _(Note: More interactive notification features, like approving/denying apps, are coming soon!)_
+-   **Notification Sensor** - A basic sensor to track pending app approvals and Family Link alerts. _(Note: More interactive notification features, like approving/denying apps, are coming soon™! )
 ### 📍 GPS Location Tracking (Optional)
 - **Device Tracker** - Track your child's location via `device_tracker` entity
 - **Place Detection** - Automatically shows when child is at a saved place (Home, School, etc.)
