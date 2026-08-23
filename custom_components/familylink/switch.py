@@ -112,24 +112,36 @@ class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
 
     @property
     def is_on(self) -> bool:
-        """Return True if ALL capable devices are currently locked."""
-        if self.coordinator.data and self.coordinator.data.family:
-            child = self.coordinator.data.family.children.get(self._child_id)
-            if child and child.devices:
-                # Only check devices that actually support locking
-                capable_devices = [
-                    d
-                    for d in child.devices.values()
-                    if is_action_supported(
-                        d.capabilities,
-                        self.coordinator.client.devices.async_toggle_device_lock,
-                    )
-                ]
-                if not capable_devices:
-                    return False
+        """Return True if ANY capable device is currently unlocked (usable)."""
+        if not (self.coordinator.data and self.coordinator.data.family):
+            return False
 
-            # Returns True if at least one device is unlocked
-            return any(not d.is_locked for d in capable_devices)
+        child = self.coordinator.data.family.children.get(self._child_id)
+        if not child or not child.devices:
+            return False
+
+        capable_devices = [
+            d
+            for d in child.devices.values()
+            if is_action_supported(
+                d.capabilities,
+                self.coordinator.client.devices.async_toggle_device_lock,
+            )
+        ]
+        if not capable_devices:
+            return False
+        for device in capable_devices:
+            # Check the optimistic pending state first!
+            pending = self.coordinator.get_pending_device_state(
+                device.id, DEVICE_LOCK_ACTION
+            )
+            # Pending is True when the UI switch should be ON (unlocked)
+            if pending is not None:
+                if pending:
+                    return True
+            # Fall back to the actual API state if no pending state exists
+            elif not device.is_locked:
+                return True
         return False
 
     @property
@@ -139,12 +151,11 @@ class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
             return "mdi:shield-lock"
         return "mdi:shield-lock-open"
 
-    async def toggle(self, state: bool) -> None:
+    async def toggle(self, is_locked: bool) -> None:
         await _verify_admin(self)
         child = self.coordinator.data.family.children.get(self._child_id)
         if not child or not child.devices:
             return
-
         targets = []
         for device in child.devices.values():
             if is_action_supported(
@@ -152,27 +163,25 @@ class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
                 self.coordinator.client.devices.async_toggle_device_lock,
             ):
                 targets.append(FamilyLinkTarget(self._child_id, device.id))
+                # INVERT the logic for the UI: if we are locking (True), the UI pending state is OFF (False)
                 self.coordinator.set_pending_device_state(
-                    device.id, DEVICE_LOCK_ACTION, state
+                    device.id, DEVICE_LOCK_ACTION, not is_locked
                 )
-
         if not targets:
             _LOGGER.warning("No capable devices found to lock for %s", self._child_name)
             return
-
-        # Fire the batch request
         success = await self.coordinator.client.devices.async_toggle_device_lock(
-            targets, state
+            targets, is_locked
         )
 
         self.coordinator.async_set_updated_data(self.coordinator.data)
 
-        # Manually revert all device states if it fails
+        # Manually revert all device states if the API call fails
         if not success:
             _LOGGER.error("Failed to toggle master lock for %s", self._child_name)
             for target in targets:
                 self.coordinator.set_pending_device_state(
-                    target.device_id, DEVICE_LOCK_ACTION, not state
+                    target.device_id, DEVICE_LOCK_ACTION, is_locked
                 )
             self.coordinator.async_set_updated_data(self.coordinator.data)
 
@@ -231,8 +240,8 @@ class FamilyLinkDeviceLock(FamilyLinkDeviceEntity, SwitchEntity):
         await self.async_execute_device_action(
             is_admin_func=True,
             pending_key=DEVICE_LOCK_ACTION,
-            optimistic_state=state,
-            revert_state=not state,
+            optimistic_state=not state,
+            revert_state=state,
             api_coroutine=api_call,
             error_message="Failed to toggle device lock state",
         )

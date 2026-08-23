@@ -53,8 +53,11 @@ TO_REDACT = {
 
 def _as_dict(obj: Any) -> Any:
     """Recursively convert dataclasses/time objects to JSON and anonymize keys."""
+    if type(obj).__name__ in ("dict_values", "dict_keys"):
+        obj = list(obj)
+
     if dataclasses.is_dataclass(obj):
-        obj = dataclasses.asdict(obj)
+        obj = {f.name: getattr(obj, f.name) for f in dataclasses.fields(obj)}
 
     if isinstance(obj, dict):
         new_dict = {}

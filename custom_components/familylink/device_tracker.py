@@ -111,4 +111,7 @@ class FamilyLinkDeviceTracker(FamilyLinkAccountEntity, TrackerEntity):
         if getattr(location, "timestamp", None):
             attributes["location_timestamp"] = location.timestamp
 
+        if getattr(location, "place_address", None):
+            attributes["place_address"] = location.place_address
+
         return attributes

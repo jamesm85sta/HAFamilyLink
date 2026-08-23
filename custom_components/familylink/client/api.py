@@ -120,7 +120,7 @@ class FamilyLinkClient:
             child.daily_limits_schedule = time_data.daily_limits_schedule
 
             app_full_data = await self.apps_data.async_get_apps_and_usage(child.id)
-            child.apps = app_full_data.apps
+            child.apps = app_full_data.apps.values()
 
             location = None
             if self.locations_enabled:
@@ -155,12 +155,13 @@ class FamilyLinkClient:
                     child.devices[device_id].last_seen = location.timestamp_iso
 
                 time_limits = applied_times.devices.get(device_id, {})
-                if not time_limits:
-                    continue
-                child.devices[device_id].is_locked = time_limits.is_locked
-                child.devices[device_id].is_bonus_active = time_limits.is_bonus_active
-                child.devices[device_id].bonus_seconds = time_limits.bonus_seconds
-                child.devices[device_id].used_msec = time_limits.used_msec
+                if time_limits:
+                    child.devices[device_id].is_locked = time_limits.is_locked
+                    child.devices[
+                        device_id
+                    ].is_bonus_active = time_limits.is_bonus_active
+                    child.devices[device_id].bonus_seconds = time_limits.bonus_seconds
+                    child.devices[device_id].used_msec = time_limits.used_msec
                 child.devices[device_id].screen_time_reports[
                     "today"
                 ] = await self.apps_data.async_get_daily_screen_time(

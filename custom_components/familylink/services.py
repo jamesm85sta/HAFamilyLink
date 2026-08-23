@@ -52,24 +52,34 @@ async def handle_unblock_app(call: ServiceCall) -> None:
 
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
-
+    clean_names = [str(n).strip() for n in app_names]
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
+
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
 
     await _verify_admin_service(call, coordinator)
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
+    for target in targets:
+        child = coordinator.data.family.children.get(target.account_id)
+        if child:
+            for app in child.apps:
+                if app.title in clean_names:
+                    app.supervision_setting["hidden"] = False
 
+    coordinator.async_set_updated_data(coordinator.data)
     try:
         # Call your manager directly
-        success = await coordinator.client.app_manager.async_unblock_app(
+        success = await coordinator.client.apps.async_unblock_app(
             targets=targets, app_names=app_names
         )
-    except ValueError as err:
+    except Exception as err:
+        # If it crashes, refresh to roll back the UI
+        await coordinator.async_request_refresh()
         raise ServiceValidationError(str(err)) from err
 
     if not success:
+        await coordinator.async_request_refresh()
         raise FamilyLinkException("Failed to block apps via Google API.")
-
     await coordinator.async_request_refresh()
 
 
@@ -78,24 +88,52 @@ async def handle_set_app_limits(call: ServiceCall) -> None:
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
     minutes = call.data["minutes"]
-
+    clean_names = [str(n).strip() for n in app_names]
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
     await _verify_admin_service(call, coordinator)
 
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
-
+    for target in targets:
+        child = coordinator.data.family.children.get(target.account_id)
+        if child:
+            for app in child.apps:
+                if app.title in clean_names:
+                    if minutes == -2:
+                        # Always Allow
+                        app.supervision_setting["alwaysAllowedAppInfo"] = {
+                            "alwaysAllowedState": "alwaysAllowedStateEnabled"
+                        }
+                        app.supervision_setting["usageLimit"] = {"enabled": False}
+                    elif minutes == -1 or minutes == 0:
+                        # Clear Limits (Normal)
+                        app.supervision_setting["alwaysAllowedAppInfo"] = {
+                            "alwaysAllowedState": "alwaysAllowedStateDefault"
+                        }
+                        app.supervision_setting["usageLimit"] = {"enabled": False}
+                    else:
+                        # Set Specific Time Limit
+                        app.supervision_setting["alwaysAllowedAppInfo"] = {
+                            "alwaysAllowedState": "alwaysAllowedStateDefault"
+                        }
+                        app.supervision_setting["usageLimit"] = {
+                            "enabled": True,
+                            "dailyUsageLimitMins": minutes,
+                        }
+    coordinator.async_set_updated_data(coordinator.data)
     try:
         # Call your manager directly
-        success = await coordinator.client.app_manager.async_set_app_daily_limit(
+        success = await coordinator.client.apps.async_set_app_daily_limit(
             targets=targets, app_names=app_names, minutes=minutes
         )
-    except ValueError as err:
+    except Exception as err:
+        # If it crashes, refresh to roll back the UI
+        await coordinator.async_request_refresh()
         raise ServiceValidationError(str(err)) from err
 
     if not success:
+        await coordinator.async_request_refresh()
         raise FamilyLinkException("Failed to block apps via Google API.")
-
     await coordinator.async_request_refresh()
 
 
@@ -103,24 +141,36 @@ async def handle_block_app(call: ServiceCall) -> None:
     """Handle familylink.block_app service."""
     raw_devices = call.data["device_id"]
     app_names = call.data["app_names"]
-
+    clean_names = [str(n).strip() for n in app_names]
     first_dev = raw_devices if isinstance(raw_devices, str) else raw_devices[0]
     coordinator = _get_coordinator_for_target(call.hass, device_id=first_dev)
     await _verify_admin_service(call, coordinator)
 
     targets = await async_resolve_account_ids(call.hass, coordinator, raw_devices)
+    for target in targets:
+        child = coordinator.data.family.children.get(target.account_id)
+        if child:
+            for app in child.apps:
+                # Match by title or package name
+                if app.title in clean_names:
+                    app.supervision_setting["hidden"] = True
 
+    # Force the UI to instantly reflect the blocked state
+    coordinator.async_set_updated_data(coordinator.data)
     try:
         # Call your manager directly
-        success = await coordinator.client.app_manager.async_block_app(
+        success = await coordinator.client.apps.async_block_app(
             targets=targets, app_names=app_names
         )
-    except ValueError as err:
+
+    except Exception as err:
+        # If it crashes, refresh to roll back the UI
+        await coordinator.async_request_refresh()
         raise ServiceValidationError(str(err)) from err
 
     if not success:
+        await coordinator.async_request_refresh()
         raise FamilyLinkException("Failed to block apps via Google API.")
-
     await coordinator.async_request_refresh()
 
 

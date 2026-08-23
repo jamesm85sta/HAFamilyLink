@@ -266,10 +266,9 @@ class AppUsageData:
 
         all_sessions = data.app_usage
         # _LOGGER.debug("Found %d total app usage sessions", len(all_sessions))
-
         daily_data = {}
         for session in all_sessions:
-            if device_id and session.device != device_id:
+            if device_id and session.device_id != device_id:
                 continue
             try:
                 session_date = date(session.year, session.month, session.day)

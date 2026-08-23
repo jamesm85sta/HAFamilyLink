@@ -12,17 +12,7 @@ views:
                 name: Kid's screen time
                 tap_action:
                   action: none
-                styles:
-                  card:
-                    - height: 40px
-                    - box-shadow: none
-                    - border: none
-                    - padding: 0 0 0 16px
-                    - margin: 0
-                  name:
-                    - font-size: 15px
-                    - font-weight: bold
-                    - justify-self: start
+
               - type: custom:mod-card
                 card_mod:
                   style: |
@@ -34,7 +24,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:stack-in-card
                 mode: horizontal
                 card_mod:
@@ -132,7 +122,7 @@ views:
                         - background: transparent
                       icon:
                         - width: 32px
-                        - color: '#F44336'
+                        - color: "#F44336"
                         - z-index: 1
                       name:
                         - font-size: 13px
@@ -154,7 +144,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:stack-in-card
                 mode: horizontal
                 card_mod:
@@ -175,7 +165,7 @@ views:
                     double_tap_action:
                       action: toggle
                     custom_fields:
-                      bg: ''
+                      bg: ""
                     styles:
                       card:
                         - position: relative
@@ -222,7 +212,7 @@ views:
                     double_tap_action:
                       action: toggle
                     custom_fields:
-                      bg: ''
+                      bg: ""
                     styles:
                       card:
                         - position: relative
@@ -270,7 +260,7 @@ views:
                     double_tap_action:
                       action: toggle
                     custom_fields:
-                      bg: ''
+                      bg: ""
                     styles:
                       card:
                         - position: relative
@@ -320,7 +310,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
           - type: custom:vertical-stack-in-card
             cards:
               - type: custom:button-card
@@ -341,16 +331,16 @@ views:
                 tap_action:
                   action: toggle
                 state:
-                  - value: 'on'
+                  - value: "on"
                     icon: mdi:cellphone
                     styles:
                       icon:
-                        - color: '#4CAF50'
-                  - value: 'off'
+                        - color: "#4CAF50"
+                  - value: "off"
                     icon: mdi:cellphone-lock
                     styles:
                       icon:
-                        - color: '#F44336'
+                        - color: "#F44336"
                 variables:
                   screen_data: |
                     [[[
@@ -360,7 +350,7 @@ views:
                       let total = limit + bonus;
                       let overflow = used - total;
                       if (overflow < 0) overflow = 0;
-                      
+
                       let percent = (total > 0) ? Math.round((used / total) * 100) : 0;
                       if (percent > 100) percent = 100;
 
@@ -386,7 +376,7 @@ views:
                     - width: 30px
                     - justify-self: start
                   name:
-                    - grid-area: 'n'
+                    - grid-area: "n"
                     - justify-self: start
                     - align-self: center
                     - font-weight: bold
@@ -417,16 +407,16 @@ views:
                       let total = variables.screen_data.total;
                       let used = variables.screen_data.used;
                       let overflow = variables.screen_data.overflow;
-                      
+
                       let base = `${used}m / ${total}m`;
                       let suffix = '';
-                      
+
                       if (bonus > 0) {
                         suffix = ` <span style="color: #4CAF50;">(+${bonus})</span>`;
                       } else if (overflow > 0) {
                         suffix = ` <span style="color: #db4437;">(+${overflow})</span>`;
                       }
-                      
+
                       return base + suffix;
                     ]]]
                   bar: |
@@ -435,7 +425,7 @@ views:
                       let color = "var(--primary-color)";
                       if (pct >= 90) color = "#db4437";
                       else if (pct >= 75) color = "#f4b400";
-                      
+
                       return `
                         <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
                           <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
@@ -466,7 +456,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:bubble-card
                 card_type: button
                 entity: button.sm_s916b_reset_bonus
@@ -603,7 +593,7 @@ views:
                 tap_action:
                   action: toggle
                 state:
-                  - value: 'on'
+                  - value: "on"
                     icon: mdi:tablet
                     styles:
                       icon:
@@ -612,7 +602,7 @@ views:
                               let bonus = parseFloat(states['sensor.galaxy_tab_firstname_active_bonus']?.state) || 0;
                               return bonus > 0 ? '#4CAF50' : '#4CAF50';
                             ]]]
-                  - value: 'off'
+                  - value: "off"
                     icon: mdi:tablet
                     styles:
                       icon:
@@ -632,7 +622,7 @@ views:
                       if (used < 0) used = 0;
                       let overflow = used - total;
                       if (overflow < 0) overflow = 0;
-                      
+
                       let percent = (total > 0) ? Math.round((used / total) * 100) : 0;
                       if (percent > 100) percent = 100;
 
@@ -658,7 +648,7 @@ views:
                     - width: 30px
                     - justify-self: start
                   name:
-                    - grid-area: 'n'
+                    - grid-area: "n"
                     - justify-self: start
                     - align-self: center
                     - font-weight: bold
@@ -680,16 +670,16 @@ views:
                       let total = variables.screen_data.total;
                       let used = variables.screen_data.used;
                       let overflow = variables.screen_data.overflow;
-                      
+
                       let base = `${used}m / ${total}m`;
                       let suffix = '';
-                      
+
                       if (bonus > 0) {
                         suffix = ` <span style="color: #4CAF50;">(+${bonus})</span>`;
                       } else if (overflow > 0) {
                         suffix = ` <span style="color: #F44336;">(+${overflow})</span>`;
                       }
-                      
+
                       return base + suffix;
                     ]]]
                   bar: |
@@ -698,7 +688,7 @@ views:
                       let color = "var(--primary-color)";
                       if (pct >= 90) color = "#db4437";
                       else if (pct >= 75) color = "#f4b400";
-                      
+
                       return `
                         <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
                           <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
@@ -716,7 +706,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:bubble-card
                 card_type: button
                 entity: button.galaxy_tab_firstname_reset_bonus
@@ -805,7 +795,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:swipe-card
                 parameters:
                   spaceBetween: 12
@@ -846,15 +836,15 @@ views:
                           func: max
                         color_threshold:
                           - value: 0
-                            color: '#4ade80'
+                            color: "#4ade80"
                           - value: 15
-                            color: '#a3e635'
+                            color: "#a3e635"
                           - value: 30
-                            color: '#facc15'
+                            color: "#facc15"
                           - value: 45
-                            color: '#fb923c'
+                            color: "#fb923c"
                           - value: 55
-                            color: '#ef4444'
+                            color: "#ef4444"
                   - type: custom:apexcharts-card
                     card_mod:
                       style: |
@@ -867,7 +857,7 @@ views:
                     graph_span: 1d
                     span:
                       start: day
-                      offset: '-1d'
+                      offset: "-1d"
                     yaxis:
                       - decimals: 0
                         min: 0
@@ -893,11 +883,11 @@ views:
                           func: max
                         color_threshold:
                           - value: 0
-                            color: '#4ade80'
+                            color: "#4ade80"
                           - value: 15
-                            color: '#a3e635'
+                            color: "#a3e635"
                           - value: 30
-                            color: '#facc15'
+                            color: "#facc15"
           - type: custom:vertical-stack-in-card
             cards:
               - type: custom:button-card
@@ -926,7 +916,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - show_name: true
                 show_icon: true
                 show_state: true
@@ -961,14 +951,14 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: entities
                 show_header_toggle: false
                 card_mod:
                   style: |
                     ha-card {
                       background-color: inherit !important;
-                    }            
+                    }
                 entities:
                   - type: custom:template-entity-row
                     entity: sensor.firstname_name_top_app_1
@@ -1107,7 +1097,7 @@ views:
                     }
                 card:
                   type: custom:mushroom-title-card
-                  title: ''
+                  title: ""
               - type: custom:map-card
                 card_mod:
                   style: |
@@ -1134,7 +1124,7 @@ views:
         conditions:
           - condition: state
             entity: sensor.firstname_pending_requests
-            state: '0'
+            state: "0"
         card:
           type: custom:vertical-stack-in-card
           cards:
@@ -1164,7 +1154,7 @@ views:
                   }
               card:
                 type: custom:mushroom-title-card
-                title: ''
+                title: ""
             - type: custom:button-card
               entity: sensor.firstname_pending_requests
               show_name: false
@@ -1240,11 +1230,11 @@ views:
                   }
               card:
                 type: custom:mushroom-title-card
-                title: ''
+                title: ""
     type: masonry
     theme: ios-dark-mode-blue-red
   - type: sections
-    path: ''
+    path: ""
     max_columns: 2
     sections:
       - type: grid
@@ -1279,7 +1269,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:stack-in-card
                     mode: horizontal
                     card_mod:
@@ -1377,7 +1367,7 @@ views:
                             - background: transparent
                           icon:
                             - width: 32px
-                            - color: '#F44336'
+                            - color: "#F44336"
                             - z-index: 1
                           name:
                             - font-size: 13px
@@ -1399,7 +1389,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:stack-in-card
                     mode: horizontal
                     card_mod:
@@ -1420,7 +1410,7 @@ views:
                         double_tap_action:
                           action: toggle
                         custom_fields:
-                          bg: ''
+                          bg: ""
                         styles:
                           card:
                             - position: relative
@@ -1467,7 +1457,7 @@ views:
                         double_tap_action:
                           action: toggle
                         custom_fields:
-                          bg: ''
+                          bg: ""
                         styles:
                           card:
                             - position: relative
@@ -1515,7 +1505,7 @@ views:
                         double_tap_action:
                           action: toggle
                         custom_fields:
-                          bg: ''
+                          bg: ""
                         styles:
                           card:
                             - position: relative
@@ -1565,7 +1555,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
               - type: custom:vertical-stack-in-card
                 cards:
                   - type: custom:button-card
@@ -1586,16 +1576,16 @@ views:
                     tap_action:
                       action: toggle
                     state:
-                      - value: 'on'
+                      - value: "on"
                         icon: mdi:cellphone
                         styles:
                           icon:
-                            - color: '#4CAF50'
-                      - value: 'off'
+                            - color: "#4CAF50"
+                      - value: "off"
                         icon: mdi:cellphone-lock
                         styles:
                           icon:
-                            - color: '#F44336'
+                            - color: "#F44336"
                     variables:
                       screen_data: |
                         [[[
@@ -1605,7 +1595,7 @@ views:
                           let total = limit + bonus;
                           let overflow = used - total;
                           if (overflow < 0) overflow = 0;
-                          
+
                           let percent = (total > 0) ? Math.round((used / total) * 100) : 0;
                           if (percent > 100) percent = 100;
 
@@ -1631,7 +1621,7 @@ views:
                         - width: 30px
                         - justify-self: start
                       name:
-                        - grid-area: 'n'
+                        - grid-area: "n"
                         - justify-self: start
                         - align-self: center
                         - font-weight: bold
@@ -1662,16 +1652,16 @@ views:
                           let total = variables.screen_data.total;
                           let used = variables.screen_data.used;
                           let overflow = variables.screen_data.overflow;
-                          
+
                           let base = `${used}m / ${total}m`;
                           let suffix = '';
-                          
+
                           if (bonus > 0) {
                             suffix = ` <span style="color: #4CAF50;">(+${bonus})</span>`;
                           } else if (overflow > 0) {
                             suffix = ` <span style="color: #db4437;">(+${overflow})</span>`;
                           }
-                          
+
                           return base + suffix;
                         ]]]
                       bar: |
@@ -1680,7 +1670,7 @@ views:
                           let color = "var(--primary-color)";
                           if (pct >= 90) color = "#db4437";
                           else if (pct >= 75) color = "#f4b400";
-                          
+
                           return `
                             <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
                               <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
@@ -1711,7 +1701,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:bubble-card
                     card_type: button
                     entity: button.sm_s916b_reset_bonus
@@ -1848,7 +1838,7 @@ views:
                     tap_action:
                       action: toggle
                     state:
-                      - value: 'on'
+                      - value: "on"
                         icon: mdi:tablet
                         styles:
                           icon:
@@ -1857,7 +1847,7 @@ views:
                                   let bonus = parseFloat(states['sensor.galaxy_tab_firstname_active_bonus']?.state) || 0;
                                   return bonus > 0 ? '#4CAF50' : '#4CAF50';
                                 ]]]
-                      - value: 'off'
+                      - value: "off"
                         icon: mdi:tablet
                         styles:
                           icon:
@@ -1877,7 +1867,7 @@ views:
                           if (used < 0) used = 0;
                           let overflow = used - total;
                           if (overflow < 0) overflow = 0;
-                          
+
                           let percent = (total > 0) ? Math.round((used / total) * 100) : 0;
                           if (percent > 100) percent = 100;
 
@@ -1903,7 +1893,7 @@ views:
                         - width: 30px
                         - justify-self: start
                       name:
-                        - grid-area: 'n'
+                        - grid-area: "n"
                         - justify-self: start
                         - align-self: center
                         - font-weight: bold
@@ -1925,16 +1915,16 @@ views:
                           let total = variables.screen_data.total;
                           let used = variables.screen_data.used;
                           let overflow = variables.screen_data.overflow;
-                          
+
                           let base = `${used}m / ${total}m`;
                           let suffix = '';
-                          
+
                           if (bonus > 0) {
                             suffix = ` <span style="color: #4CAF50;">(+${bonus})</span>`;
                           } else if (overflow > 0) {
                             suffix = ` <span style="color: #F44336;">(+${overflow})</span>`;
                           }
-                          
+
                           return base + suffix;
                         ]]]
                       bar: |
@@ -1943,7 +1933,7 @@ views:
                           let color = "var(--primary-color)";
                           if (pct >= 90) color = "#db4437";
                           else if (pct >= 75) color = "#f4b400";
-                          
+
                           return `
                             <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
                               <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
@@ -1961,7 +1951,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:bubble-card
                     card_type: button
                     entity: button.galaxy_tab_firstname_reset_bonus
@@ -2091,7 +2081,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:map-card
                     card_mod:
                       style: |
@@ -2120,7 +2110,7 @@ views:
             conditions:
               - condition: state
                 entity: sensor.firstname_pending_requests
-                state_not: '1'
+                state_not: "1"
             card:
               type: custom:vertical-stack-in-card
               cards:
@@ -2150,7 +2140,7 @@ views:
                       }
                   card:
                     type: custom:mushroom-title-card
-                    title: ''
+                    title: ""
                 - type: custom:button-card
                   entity: sensor.firstname_pending_requests
                   show_name: false
@@ -2226,7 +2216,7 @@ views:
                       }
                   card:
                     type: custom:mushroom-title-card
-                    title: ''
+                    title: ""
           - type: vertical-stack
             cards:
               - type: custom:vertical-stack-in-card
@@ -2257,7 +2247,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: custom:swipe-card
                     parameters:
                       spaceBetween: 12
@@ -2298,15 +2288,15 @@ views:
                               func: max
                             color_threshold:
                               - value: 0
-                                color: '#4ade80'
+                                color: "#4ade80"
                               - value: 15
-                                color: '#a3e635'
+                                color: "#a3e635"
                               - value: 30
-                                color: '#facc15'
+                                color: "#facc15"
                               - value: 45
-                                color: '#fb923c'
+                                color: "#fb923c"
                               - value: 55
-                                color: '#ef4444'
+                                color: "#ef4444"
                       - type: custom:apexcharts-card
                         card_mod:
                           style: |
@@ -2319,7 +2309,7 @@ views:
                         graph_span: 1d
                         span:
                           start: day
-                          offset: '-1d'
+                          offset: "-1d"
                         yaxis:
                           - decimals: 0
                             min: 0
@@ -2345,11 +2335,11 @@ views:
                               func: max
                             color_threshold:
                               - value: 0
-                                color: '#4ade80'
+                                color: "#4ade80"
                               - value: 15
-                                color: '#a3e635'
+                                color: "#a3e635"
                               - value: 30
-                                color: '#facc15'
+                                color: "#facc15"
               - type: custom:vertical-stack-in-card
                 cards:
                   - type: custom:button-card
@@ -2378,7 +2368,7 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - show_name: true
                     show_icon: true
                     show_state: true
@@ -2413,14 +2403,14 @@ views:
                         }
                     card:
                       type: custom:mushroom-title-card
-                      title: ''
+                      title: ""
                   - type: entities
                     show_header_toggle: false
                     card_mod:
                       style: |
                         ha-card {
                           background-color: inherit !important;
-                        }            
+                        }
                     entities:
                       - type: custom:template-entity-row
                         entity: sensor.firstname_name_top_app_1

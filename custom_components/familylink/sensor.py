@@ -160,6 +160,7 @@ class NotificationSensor(FamilyLinkAccountEntity, SensorEntity):
                             "is_pending_approval": getattr(
                                 notif, "is_pending_approval", "unknown"
                             ),
+                            "icon_url": getattr(notif, "icon_url", None),
                             "title": getattr(notif, "title", "New Request"),
                             "subtitle": getattr(notif, "subtitle", "New Request"),
                             "transaction_id": getattr(notif, "transaction_id", ""),
@@ -286,7 +287,7 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
 
         if child.bedtime_enabled:
             # Look ahead up to 7 days to find the next active bedtime
-            for day_offset in range(8):
+            for day_offset in range(-1, 8):
                 check_date = now + timedelta(days=day_offset)
                 check_day_idx = check_date.isoweekday()
 
@@ -321,17 +322,14 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
             for day_offset in range(8):
                 check_date = now + timedelta(days=day_offset)
                 check_day_idx = check_date.isoweekday()
-                school_times = self.get_today_schooltime()
+                school_times = self.get_schooltime_for_day(check_day_idx)
                 if school_times and len(school_times) >= 2:
-                    start_dt = datetime.combine(now.date(), school_times[0], now.tzinfo)
-                    end_dt = datetime.combine(now.date(), school_times[-1], now.tzinfo)
-
-                    if end_dt <= start_dt:
-                        end_dt += timedelta(days=1)
-                    if start_dt <= now:
-                        start_dt += timedelta(days=1)
-                    if end_dt <= now:
-                        end_dt += timedelta(days=1)
+                    start_dt = datetime.combine(
+                        check_date.date(), school_times[0], now.tzinfo
+                    )
+                    end_dt = datetime.combine(
+                        check_date.date(), school_times[-1], now.tzinfo
+                    )
 
                     upcoming_events.append(("School Time Starts", start_dt))
                     upcoming_events.append(("School Time Ends", end_dt))
@@ -449,6 +447,19 @@ class FamilyLinkScreenTimeSensor(FamilyLinkAccountEntity, SensorEntity):
         attributes["start_date"] = report.start_date
         attributes["end_date"] = report.end_date
 
+        if getattr(report, "daily_data", None):
+            daily_history = []
+            for d_date, d_usage in report.daily_data.items():
+                daily_history.append(
+                    {
+                        "date": d_date.isoformat(),
+                        "minutes": int(d_usage.total_seconds // 60),
+                    }
+                )
+            # Sort chronologically just to be safe
+            daily_history.sort(key=lambda x: x["date"])
+            attributes["daily_history"] = daily_history
+
         return attributes
 
 
@@ -471,7 +482,7 @@ class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
             return None
         return sum(
             1
-            for app in child.apps.values()
+            for app in child.apps
             if app.device_ids != [] and app.device_ids is not None
         )
 
@@ -492,20 +503,20 @@ class FamilyLinkAppSensor(FamilyLinkAccountEntity, SensorEntity):
             return attributes
         attributes["number_apps"] = len(child.apps)
         attributes["blocked_apps"] = [
-            app.short_name for app in child.apps.values() if app.is_blocked
+            app.short_name for app in child.apps if app.is_blocked
         ]
         attributes["number_blocked_apps"] = len(attributes["blocked_apps"])
         attributes["time_limited_apps"] = [
-            app.short_name for app in child.apps.values() if app.has_daily_limit
+            app.short_name for app in child.apps if app.has_daily_limit
         ]
         attributes["number_time_limited_apps"] = len(attributes["time_limited_apps"])
         attributes["always_allow_apps"] = [
-            app.short_name for app in child.apps.values() if app.is_always_allowed
+            app.short_name for app in child.apps if app.is_always_allowed
         ]
         attributes["number_always_allow_apps"] = len(attributes["always_allow_apps"])
         attributes["normal_apps"] = [
             app.short_name
-            for app in child.apps.values()
+            for app in child.apps
             if app.short_name
             not in (
                 attributes["blocked_apps"]
@@ -582,6 +593,18 @@ class FamilyLinkDeviceScreenTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
         attributes["start_date"] = report.start_date
         attributes["end_date"] = report.end_date
 
+        if getattr(report, "daily_data", None):
+            daily_history = []
+            for d_date, d_usage in report.daily_data.items():
+                daily_history.append(
+                    {
+                        "date": d_date.isoformat(),
+                        "minutes": int(d_usage.total_seconds // 60),
+                    }
+                )
+            # Sort chronologically just to be safe
+            daily_history.sort(key=lambda x: x["date"])
+            attributes["daily_history"] = daily_history
         return attributes
 
 

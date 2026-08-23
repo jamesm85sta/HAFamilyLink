@@ -175,7 +175,7 @@ class FamilyNotification:
         """Check if this notification requires parent approval."""
         return (
             self.notification_type == NotificationType.PENDING_APPROVAL
-            and self.transaction_id is not None
+            # and self.transaction_id is not None
         )
 
     @property
@@ -358,6 +358,12 @@ class App:
         """Return True if a daily time limit is enabled for this app."""
         usage_limit = self.supervision_setting.get("usageLimit") or {}
         return usage_limit.get("enabled", False)
+
+    @property
+    def daily_limit(self) -> int | None:
+        """Return True if a daily time limit is enabled for this app."""
+        usage_limit = self.supervision_setting.get("usageLimit") or {}
+        return usage_limit.get("dailyUsageLimitMins", None)
 
 
 @dataclass

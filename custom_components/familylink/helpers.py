@@ -151,6 +151,16 @@ def extract_ids_from_device(
     if not ha_device_id:
         raise ValueError("Please select a device.")
 
+    if "." in ha_device_id:
+        ent_reg = er.async_get(hass)
+        entity_entry = ent_reg.async_get(ha_device_id)
+        if entity_entry and entity_entry.device_id:
+            ha_device_id = entity_entry.device_id
+        else:
+            raise ValueError(
+                f"Entity '{ha_device_id}' is not linked to a valid device."
+            )
+
     # 2. Look up the device in the Home Assistant Device Registry
     dev_reg = dr.async_get(hass)
     device_entry = dev_reg.async_get(ha_device_id)
@@ -235,6 +245,11 @@ def _get_coordinator_for_target(
             target_entry_id = entity_entry.config_entry_id
     # 2. Resolve via Device Registry (Optimized)
     if not target_entry_id and device_id:
+        if "." in device_id:
+            ent_reg = er.async_get(hass)
+            entity_entry = ent_reg.async_get(device_id)
+            if entity_entry and entity_entry.device_id:
+                device_id = entity_entry.device_id
         dev_reg = dr.async_get(hass)
         device_entry = dev_reg.async_get(device_id)
         if device_entry:
