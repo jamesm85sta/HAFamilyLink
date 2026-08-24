@@ -52,22 +52,26 @@ class BedtimeManager(BaseManager):
         Retrieves today's active bedtime limit directly from the device's
         applied limits payload.
         """
+
         applied_data = await self.time_data.get_applied_limits(account_id)
+        capabilities = await self.app_data.async_get_device_capabilities(
+            account_id, g_device_id
+        )
         if not applied_data or not applied_data.devices:
-            return None
-        schedule_data = await self.time_data.get_schedule(account_id)
-        if not schedule_data or not schedule_data.bedtime_rule_id:
             return None
         device = applied_data.devices.get(g_device_id)
         if not device or not device.time_windows:
             return None
-
+        if CAPABILITY_BEDTIME not in capabilities:
+            return None
+        schedule_data = await self.time_data.get_schedule(account_id)
+        if not schedule_data or not schedule_data.bedtime_rule_id:
+            return None
         rule_id = schedule_data.bedtime_rule_id
         bedtime_entries = []
         for entry in device.time_windows:
             if entry.parent_rule_id == rule_id and entry not in bedtime_entries:
                 bedtime_entries.append(entry)
-
         return bedtime_entries if bedtime_entries else None
 
     @requires_capabilities(CAPABILITY_BEDTIME)

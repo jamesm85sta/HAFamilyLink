@@ -66,7 +66,7 @@ class FamilyLinkDataUpdateCoordinator(DataUpdateCoordinator):
         if stored_data:
             self.dismissed_ids = set(stored_data.get("dismissed_ids", []))
 
-        self._async_update_data()
+        await self._async_update_data()
 
         await super().async_config_entry_first_refresh()
 

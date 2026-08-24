@@ -170,11 +170,12 @@ class FamilyLinkChildMasterLock(FamilyLinkAccountEntity, SwitchEntity):
         if not targets:
             _LOGGER.warning("No capable devices found to lock for %s", self._child_name)
             return
+
+        self.coordinator.async_set_updated_data(self.coordinator.data)
+
         success = await self.coordinator.client.devices.async_toggle_device_lock(
             targets, is_locked
         )
-
-        self.coordinator.async_set_updated_data(self.coordinator.data)
 
         # Manually revert all device states if the API call fails
         if not success:

@@ -279,13 +279,14 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
     def _get_next_event(self) -> tuple[str, datetime.datetime] | None:
         """Helper to safely calculate and return the next event tuple."""
         child = self.coordinator.data.family.children.get(self._child_id)
-        if not child:
+        device = child.devices.get(self._device_id) if child else None
+        if not child or not device:
             return None
 
         now = dt_util.now()
         upcoming_events = []
 
-        if child.bedtime_enabled:
+        if child.bedtime_enabled and CAPABILITY_BEDTIME in device.capabilities:
             # Look ahead up to 7 days to find the next active bedtime
             for day_offset in range(-1, 8):
                 check_date = now + timedelta(days=day_offset)
@@ -318,7 +319,10 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
                     if upcoming_events:
                         break
 
-        if child.school_time_enabled:
+        if (
+            child.school_time_enabled
+            and CAPABILITY_SCHOOL_TIME_MODE in device.capabilities
+        ):
             for day_offset in range(8):
                 check_date = now + timedelta(days=day_offset)
                 check_day_idx = check_date.isoweekday()
@@ -330,9 +334,10 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
                     end_dt = datetime.combine(
                         check_date.date(), school_times[-1], now.tzinfo
                     )
-
-                    upcoming_events.append(("School Time Starts", start_dt))
-                    upcoming_events.append(("School Time Ends", end_dt))
+                    if start_dt > now:
+                        upcoming_events.append(("School Time Starts", start_dt))
+                    if end_dt > now:
+                        upcoming_events.append(("School Time Ends", end_dt))
 
         if not upcoming_events:
             return None
@@ -369,6 +374,11 @@ class NextRestrictionSensor(FamilyLinkDeviceEntity, SensorEntity):
             attributes["restriction_type"] = event_name
             attributes["time_string"] = time_string
             attributes["next_restriction_str"] = f"{event_name} {time_string}"
+
+        else:
+            attributes["restriction_type"] = "None"
+            attributes["time_string"] = None
+            attributes["next_restriction_str"] = "No upcoming restrictions"
 
         return attributes
 

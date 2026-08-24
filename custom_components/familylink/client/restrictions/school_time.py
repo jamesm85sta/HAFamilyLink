@@ -47,7 +47,7 @@ class SchoolTimeManager(BaseManager):
 
         return time_limits.school_time_schedule
 
-    async def async_get_applied_school_time_for_today(
+    async def async_get_applied_school_time(
         self, account_id: str, g_device_id: str
     ) -> list[TimeWindow] | None:
         """
@@ -55,7 +55,16 @@ class SchoolTimeManager(BaseManager):
         applied limits payload.
         """
         applied_data = await self.time_data.get_applied_limits(account_id)
+        capabilities = await self.app_data.async_get_device_capabilities(
+            account_id, g_device_id
+        )
+
         if not applied_data or not applied_data.devices:
+            return None
+        device = applied_data.devices.get(g_device_id)
+        if not device or not device.time_windows:
+            return None
+        if CAPABILITY_SCHOOL_TIME_MODE not in capabilities:
             return None
         schedule_data = await self.time_data.get_schedule(account_id)
         if not schedule_data or not schedule_data.schooltime_rule_id:
@@ -63,20 +72,13 @@ class SchoolTimeManager(BaseManager):
         device = applied_data.devices.get(g_device_id)
         if not device or not device.time_windows:
             return None
-        now_local = datetime.now(ZoneInfo(self.timezone))
-        today = now_local.isoweekday()
         rule_id = schedule_data.schooltime_rule_id
 
         current_school_times = []
-        for time_window in device.time_windows:
-            if time_window.day == today and time_window.parent_rule_id == rule_id:
-                current_school_times.append(time_window)
-        if not current_school_times:
-            return None
-        current_school_times.sort(
-            key=lambda x: getattr(x, "last_modified", None) or 0, reverse=True
-        )
-        return current_school_times
+        for entry in device.time_windows:
+            if entry.parent_rule_id == rule_id and entry not in current_school_times:
+                current_school_times.append(entry)
+        return current_school_times if current_school_times else None
 
     @requires_capabilities(CAPABILITY_SCHOOL_TIME_MODE)
     async def async_toggle_school_time_weekly_schedule(

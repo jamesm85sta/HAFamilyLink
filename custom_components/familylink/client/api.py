@@ -177,6 +177,7 @@ class FamilyLinkClient:
                 ] = await self.apps_data.async_get_all_data_screen_time(
                     child.id, device_id
                 )
+
                 child.devices[
                     device_id
                 ].bedtime = await self.bedtime.async_get_applied_bedtimes(
@@ -184,10 +185,8 @@ class FamilyLinkClient:
                 )
                 child.devices[
                     device_id
-                ].schooltime = (
-                    await self.school_time.async_get_applied_school_time_for_today(
-                        child.id, device_id
-                    )
+                ].schooltime = await self.school_time.async_get_applied_school_time(
+                    child.id, device_id
                 )
                 child.devices[
                     device_id
