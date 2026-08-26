@@ -100,10 +100,13 @@ class AppUsageManager(BaseManager):
         def _restriction_builder(pkg: str) -> list[Any]:
             if minutes == APP_LIMIT_UNLIMITED:
                 return [[pkg], None, None, [1]]
-            elif minutes >= 0:
+            elif minutes > 0:
                 return [[pkg], None, [minutes, 1]]
             elif minutes == APP_LIMIT_REMOVE:
                 return [[pkg]]
+            elif minutes == 0:
+                return [[pkg], [1]]
+
             return []
 
         return await self._async_update_app_restrictions(
@@ -121,8 +124,7 @@ class AppUsageManager(BaseManager):
         restriction_builder: Callable[[str], list[Any]],
     ) -> bool:
         """Private helper to DRY out app restriction updates."""
-        if isinstance(app_names, str):
-            app_names = [app_names]
+
         if not app_names:
             return True
         if any(not name or not name.strip() for name in app_names):

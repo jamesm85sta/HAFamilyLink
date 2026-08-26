@@ -272,7 +272,7 @@ class AppUsageData:
                 continue
             try:
                 session_date = date(session.year, session.month, session.day)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 # Safely skip this session if Google returns incomplete date data
                 _LOGGER.debug("Skipping session due to invalid date data: %s", session)
                 continue
@@ -345,18 +345,67 @@ class AppUsageData:
     ) -> str | list[str]:
         """Resolve app package names from human-readable titles using the cached model."""
         apps_data = await self.async_get_apps_and_usage(child_id)
+        _LOGGER.debug(type(apps))
+        if isinstance(apps, list) and len(apps) == 1:
+            apps = apps[0].split(",")
 
         if isinstance(apps, str):
-            if not apps.strip():
-                return ""
-            app_list = [apps]
+            apps = [apps.split()]
+
         else:
             app_list = apps if isinstance(apps, list) else []
 
-        # Use the built-in dataclass method (instant, zero extra loop overhead)
-        resolved_list = [
-            apps_data.get_package_by_title(name) or name for name in app_list
-        ]
+        # Extract the list of App objects from the dictionary
+        all_installed_apps = list(apps_data.apps.values())
+        resolved_list = []
+        for query in app_list:
+            if not query:
+                continue
+
+            # 1. Keep raw package names intact (e.g., com.whatsapp)
+            if "." in query and " " not in query:
+                resolved_list.append(query)
+                continue
+
+            search_term = query.strip().lower()
+            exact_match = None
+            partial_matches = []
+
+            # 2. Iterate and apply smart matching
+            for app_obj in all_installed_apps:
+                # Use short_name if available, fallback to title
+                target_name = [app_obj.short_name.lower(), app_obj.title.lower()]
+
+                if search_term in target_name:
+                    exact_match = app_obj.package_name
+                    break
+
+                # Exact match for tiny names (under 3 characters)
+                if len(search_term) >= 3 and search_term in target_name[1]:
+                    partial_matches.append((app_obj.title, app_obj.package_name))
+
+            if exact_match:
+                resolved_list.append(exact_match)
+            elif partial_matches:
+                if len(partial_matches) == 1:
+                    resolved_list.append(partial_matches[0][1])
+                else:
+                    conflicting_titles = ", ".join(
+                        [title for title, pkg in partial_matches]
+                    )
+                    _LOGGER.error(
+                        "Ambiguous app request: '%s' matched multiple apps: %s",
+                        query,
+                        conflicting_titles,
+                    )
+                    raise ValueError(
+                        f"Ambiguous request: '{query}' matches multiple apps ({conflicting_titles}). Please provide a more exact name."
+                    )
+            else:
+                _LOGGER.error("App name resolution failed for query: '%s'", query)
+                raise ValueError(
+                    f"Could not resolve '{query}' to an installed app on this device."
+                )
 
         if isinstance(apps, str):
             return resolved_list[0] if resolved_list else ""
@@ -414,7 +463,7 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
                 isinstance(last_activity, str) and last_activity.isdigit()
             ) or isinstance(last_activity, (int, float)):
                 last_activity_int = int(last_activity)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             _LOGGER.debug(
                 "async_get_apps_and_usage: unable to get device last activity."
             )
@@ -430,7 +479,7 @@ def parse_app_and_use_payload(data: dict) -> AppsAndUsage:
         usage_str = use.get("usage", "")
         try:
             usage_seconds = float(usage_str.rstrip("s"))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             _LOGGER.debug("Invalid usage format: %s", usage_str)
             usage_seconds = 0
         device = (apps_and_usage.device_info.get("deviceMudId") or {}).get(

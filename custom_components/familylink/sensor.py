@@ -104,19 +104,19 @@ class FamilyLinkBonusTimeSensor(FamilyLinkDeviceEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose the original grant amount for automations."""
+        attributes = dict(super().extra_state_attributes or {})
         for child in self.coordinator.data.family.children.values():
             if self._device_id in child.devices:
                 device = child.devices[self._device_id]
                 bonus = getattr(device, "active_bonus", None)
 
                 if bonus and bonus.is_active:
-                    return {
-                        "granted_minutes": int(bonus.bonus_seconds // 60),
-                        "started_at": dt_util.utc_from_timestamp(
-                            bonus.timestamp_ms / 1000.0
-                        ).isoformat(),
-                    }
-        return {}
+                    attributes["granted_minutes"] = int(bonus.bonus_seconds // 60)
+                    attributes["started_at"] = dt_util.utc_from_timestamp(
+                        bonus.timestamp_ms / 1000.0
+                    ).isoformat()
+                    attributes["remaining_mins"] = bonus.remaining_time
+        return attributes
 
 
 class NotificationSensor(FamilyLinkAccountEntity, SensorEntity):
@@ -143,6 +143,7 @@ class NotificationSensor(FamilyLinkAccountEntity, SensorEntity):
 
     def _get_active_notifications(self) -> list[dict[str, Any]]:
         """Helper to fetch notifications and filter out locally dismissed ones."""
+
         all_notes = self.coordinator.data.notifications
         active_notifs = []
         # Fallback to empty set if dismissed_ids hasn't been initialized yet

@@ -1,0 +1,439 @@
+{
+  "options": {
+    "step": {
+      "init": {
+        "title": "Family Link Kontrollpanel",
+        "description": "### Konfigurationsmeny\nVälj ett alternativ nedan för att justera globala integrationsinställningar eller anpassa enskilda barnprofiler.",
+        "data": {
+          "config_target": "Välj ett alternativ:"
+        }
+      },
+      "general_settings": {
+        "title": "Konfigurera Family Link",
+        "description": "Justera integrationsinställningar. Ändringarna träder i kraft efter sparande.",
+        "data": {
+          "enable_location_tracking": "Aktivera GPS-platsspårning",
+          "enable_admin_protections": "Tvinga fram endast administratörskontroller."
+        },
+        "data_description": {
+          "enable_location_tracking": "När den är aktiverad kan varje platsförfrågan skicka ett meddelande till barnets enhet",
+          "enable_admin_protections": "Säkerställ att endast administratörer kan hantera schema- och policyentiteter. Entiteter kan användas för att visa status på barns instrumentpaneler utan att de kan göra ändringar."
+        }
+      },
+      "child_apps": {
+        "title": "Appalternativ",
+        "description": "### Fokusstunds-vitlista för **{child_name}**\nVälj appar som ska tillåtas under fokusstunden.",
+        "data": {
+          "white_list_apps": "Fokusläge Vitlista:"
+        },
+        "data_description": {
+          "white_list_apps": "Appar kommer att tillåtas i fokusläge. Detta fungerar oberoende av Googles applikationskontroller."
+        }
+      }
+    }
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Google Family Link",
+        "description": "Välj hur du vill ansluta till Family Link Auth-tjänsten.",
+        "menu_options": {
+          "auto_detect": "Autodetektering (tillägg eller lokal fil)",
+          "manual_url": "Manuell URL-konfiguration (Docker standalone)"
+        }
+      },
+      "manual_url": {
+        "title": "Autentiseringsserverns URL",
+        "description": "Ingen lokal autentiseringskälla upptäcktes. Ange URL:en för din Family Link Auth-container.\n\nExempel: `http://192.168.1.100:8099` eller `http://familylink-auth:8099`\n\nOm autentiseringsservern kräver en API-nyckel (auth-container v1.7.0+), lägg till den i URL:en: `http://192.168.1.100:8099?api_key=<nyckel>` (nyckeln finns i containerns `data/api_key`-fil).",
+        "data": {
+          "auth_url": "Autentiseringsserverns URL"
+        }
+      },
+      "configure": {
+        "title": "Konfigurera Family Link",
+        "description": "Autentiseringskälla: {auth_source}",
+        "data": {
+          "name": "Integrationsnamn",
+          "update_interval": "Uppdateringsintervall (sekunder)",
+          "timeout": "Timeout för begäran (sekunder)",
+          "enable_location_tracking": "Aktivera GPS-platsspårning"
+        },
+        "data_description": {
+          "enable_location_tracking": "När den är aktiverad kan varje platsförfrågan skicka ett meddelande till barnets enhet. Inaktiverad som standard för integritet."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kan inte ansluta till autentiseringsservern. Kontrollera URL:en och se till att containern körs.",
+      "invalid_auth": "Inga cookies hittades. Autentisera dig först med Family Link Auth-tillägget eller containern.",
+      "url_required": "URL krävs",
+      "no_cookies": "Servern kan nås men inga cookies hittades. Autentisera dig först via webbgränssnittet.",
+      "invalid_api_key": "Servern kräver en API-nyckel. Lägg till ?api_key=<nyckel> till URL:en — nyckeln finns i filen 'api_key' i auth-containerns datakatalog (t.ex. ./data/api_key).",
+      "unknown": "Ett oväntat fel uppstod"
+    },
+    "abort": {
+      "already_configured": "Integrationen är redan konfigurerad",
+      "invalid_config": "Ogiltig konfiguration"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bedtime_active": {
+        "name": "Läggdags aktiv",
+        "state": {
+          "on": "Aktiv",
+          "off": "Inte aktiv"
+        }
+      },
+      "schooltime_active": {
+        "name": "Skoltid aktiv",
+        "state": {
+          "on": "Aktiv",
+          "off": "Inte aktiv"
+        }
+      },
+      "daily_limit_reached": {
+        "name": "Daglig gräns nådd",
+        "state": {
+          "on": "Nådd",
+          "off": "Inte nådd"
+        }
+      }
+    },
+    "button": {
+      "ring_button": {
+        "name": "Ring"
+      },
+      "refresh_location_button": {
+        "name": "Tvinga platsuppdatering"
+      }
+    },
+    "sensor": {
+      "notification_sensor": {
+        "name": "Aviseringar",
+        "state_attributes": {
+          "active_requests": { "name": "Aktiva aviseringar" }
+        }
+      },
+      "time_remaining_sensor": {
+        "name": "Återstående skärmtid",
+        "state_attributes": {
+          "total_allowed_minutes": { "name": "Totalt tillåtna minuter" },
+          "used_minutes": { "name": "Använda minuter" },
+          "daily_limit_enabled": { "name": "Daglig gräns aktiverad" },
+          "percentage_used": { "name": "Procent använt" }
+        }
+      },
+      "next_restriction": {
+        "name": "Nästa begränsning",
+        "state_attributes": {
+          "target_timestamp": { "name": "Nästa händelsetid" },
+          "restriction_type": { "name": "Nästa begränsning" }
+        }
+      },
+      "screen_time_today": {
+        "name": "Skärmtid (Idag)",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "screen_time_7_day": {
+        "name": "Skärmtid (7 dagar)",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "screen_time_30_day": {
+        "name": "Skärmtid (30 dagar)",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "app_sensor": {
+        "name": "Installerade appar:",
+        "state_attributes": {
+          "number_apps": { "name": "Antal appar" },
+          "number_blocked_apps": { "name": "Antal blockerade appar" },
+          "number_time_limited_apps": { "name": "Antal tidsbegränsade appar" },
+          "number_always_allow_apps": { "name": "Antal alltid tillåtna appar" }
+        }
+      },
+      "dev_screen_time_today": {
+        "name": "Skärmtid idag",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "dev_screen_time_7_day": {
+        "name": "Skärmtid senaste 7 dagarna",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "dev_screen_time_30_day": {
+        "name": "Skärmtid senaste 30 dagarna",
+        "state_attributes": {
+          "top_apps": { "name": "Toppappar" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Slutdatum" }
+        }
+      },
+      "child_info": {
+        "name": "Barninformation",
+        "state_attributes": {
+          "user_id": { "name": "Användar-ID" },
+          "role": { "name": "Roll" },
+          "name": { "name": "Namn" },
+          "given_name": { "name": "Förnamn" },
+          "family_name": { "name": "Efternamn" },
+          "email": { "name": "E-post" },
+          "birthday": { "name": "Födelsedag" },
+          "gender": { "name": "Kön" }
+        }
+      },
+      "sensor_battery_level": {
+        "name": "Batterinivå",
+        "state_attributes": {
+          "last_seen": { "name": "Senast sedd" }
+        }
+      },
+      "active_bonus_time": {
+        "name": "Bonustid slutar",
+        "state_attributes": {
+          "granted_minutes": { "name": "Beviljade minuter" },
+          "started_at": { "name": "Startade kl." }
+        }
+      }
+    },
+    "switch": {
+      "switch_bedtime_schedule": {
+        "name": "Läggdagsschema",
+        "state_attributes": {
+          "bedtime_schedule": { "name": "Läggdagsschema" }
+        }
+      },
+      "switch_school_time_schedule": {
+        "name": "Skoltidschema",
+        "state_attributes": {
+          "school_time_schedule": { "name": "Skoltidschema" }
+        }
+      },
+      "switch_daily_limit_schedule": {
+        "name": "Dagligt gränsschema",
+        "state_attributes": {
+          "daily_limit_schedule": { "name": "Dagligt gränsschema" }
+        }
+      },
+      "switch_daily_limit_today": {
+        "name": "Daglig gräns idag"
+      },
+      "switch_bedtime_today": {
+        "name": "Läggdags idag"
+      },
+      "switch_school_time_today": {
+        "name": "Skoltid idag"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "Tillåt alltid tillåtna appar under vilotid"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "Tillåt alltid tillåtna appar under skoltid"
+      }
+    },
+    "time": {
+      "time_bedtime_start": {
+        "name": "Läggdags idag start"
+      },
+      "time_bedtime_end": {
+        "name": "Läggdags idag stopp"
+      },
+      "time_school_time_start": {
+        "name": "Skoltid idag start"
+      },
+      "time_school_time_end": {
+        "name": "Skoltid idag stopp"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Plats",
+        "state_attributes": {
+          "source_device": { "name": "Rapporterande enhet" },
+          "place_name": { "name": "Aktuell plats" },
+          "location_timestamp": { "name": "Senast uppdaterad" }
+        }
+      }
+    },
+    "number": {
+      "daily_limit_today": {
+        "name": "Daglig gräns idag"
+      }
+    }
+  },
+  "services": {
+    "block_app": {
+      "name": "Blockera app",
+      "description": "Blockera en eller flera specifika appar för ett målbarn eller en målenhet.",
+      "fields": {
+        "device_id": {
+          "name": "Målenhet / Barn",
+          "description": "Home Assistant-enheten att rikta in sig på (eller barnkontots enhet)."
+        },
+        "app_names": {
+          "name": "Appnamn",
+          "description": "En lista med exakta appnamn eller paketnamn att blockera (t.ex. YouTube, com.mojang.minecraftpe)."
+        }
+      }
+    },
+    "unblock_app": {
+      "name": "Avblockera app",
+      "description": "Avblockera en eller flera specifika appar genom att ta bort deras begränsningar helt.",
+      "fields": {
+        "device_id": {
+          "name": "Målenhet / Barn",
+          "description": "Home Assistant-enheten att rikta in sig på."
+        },
+        "app_names": {
+          "name": "Appnamn",
+          "description": "En lista med exakta appnamn eller paketnamn att avblockera."
+        }
+      }
+    },
+    "service_set_app_limits": {
+      "name": "Ställ in appgräns",
+      "description": "Ställ in en gräns för en eller flera specifika appar.",
+      "fields": {
+        "device_id": {
+          "name": "Målenhet / Barn",
+          "description": "Home Assistant-enheten att rikta in sig på."
+        },
+        "app_names": {
+          "name": "Appnamn",
+          "description": "En lista med exakta appnamn eller paketnamn att begränsa."
+        },
+        "minutes": {
+          "name": "Daglig gräns (minuter)",
+          "description": "Daglig gräns i minuter (0 till 1440). Specialvärden: Ange -1 för att helt ta bort en specifik appgränsregel. Ange -2 för att ställa in appen som \"Alltid tillåten\" (obegränsad)."
+        }
+      }
+    },
+    "set_bedtime_schedule": {
+      "name": "Ställ in läggdagsschema",
+      "description": "Uppdatera det permanenta veckovisa läggdagsschemat och uppstigningstiderna för ett eller flera barn.",
+      "fields": {
+        "device_id": {
+          "name": "Målenhet / Barn",
+          "description": "Barnkontots enhet eller fysiska hårdvaruenhet."
+        },
+        "enabled": {
+          "name": "Läggdags aktiverad",
+          "description": "Slå på eller av upprätthållande av läggdags för de angivna dagarna."
+        },
+        "days": {
+          "name": "Aktiva dagar",
+          "description": "Veckodagar att tillämpa detta schema på (1 = måndag, 7 = söndag). Gäller alla 7 dagar om det utelämnas."
+        },
+        "start_time": {
+          "name": "Starttid för läggdags",
+          "description": "Tid då enheten låses för läggdags (t.ex. 21:00)."
+        },
+        "end_time": {
+          "name": "Väckningstid",
+          "description": "Tid då enheten låses upp på morgonen (t.ex. 07:00)."
+        },
+        "apply_today": {
+          "name": "Tillämpa på idag",
+          "description": "Om idag är en av de valda dagarna, tillämpa omedelbart dessa tider som dagens aktiva fönster."
+        }
+      }
+    },
+    "set_daily_limit_schedule": {
+      "name": "Ställ in schema för daglig gräns",
+      "description": "Uppdatera den permanenta dagliga skärmtidsgränsen för specifika veckodagar.",
+      "fields": {
+        "device_id": {
+          "name": "Målbarn / Enhet",
+          "description": "Barnkontots enhet eller fysiska hårdvaruenhet."
+        },
+        "enabled": {
+          "name": "Daglig gräns aktiverad",
+          "description": "Slå på eller av upprätthållande av daglig skärmtid för de angivna dagarna."
+        },
+        "days": {
+          "name": "Aktiva dagar",
+          "description": "Veckodagar att tillämpa denna gräns på (1 = måndag, 7 = söndag). Standard är alla 7 dagar om det utelämnas."
+        },
+        "minutes": {
+          "name": "Tillåtna minuter",
+          "description": "Daglig skärmtidsgräns i minuter. Lämna tomt för att behålla befintliga gränstider vid aktivering eller inaktivering."
+        }
+      }
+    },
+    "set_school_time_schedule": {
+      "name": "Ställ in skoltidschema",
+      "description": "Uppdatera det permanenta veckoschemat för skoltidsläget, inklusive valfri lunchrastperiod.",
+      "fields": {
+        "device_id": {
+          "name": "Målbarn / Enhet",
+          "description": "Barnkontots enhet eller fysiska hårdvaruenhet."
+        },
+        "enabled": {
+          "name": "Aktiverad",
+          "description": "Huruvida skoltid upprätthålls de valda dagarna."
+        },
+        "days": {
+          "name": "Veckodagar",
+          "description": "Dagar för att upprätthålla skoltider (1=måndag, 7=söndag). Standard måndag till fredag."
+        },
+        "start_time": {
+          "name": "Skolstarttid",
+          "description": "Tid då skolbegränsningar börjar (t.ex. 08:30)."
+        },
+        "end_time": {
+          "name": "Skolstopptid",
+          "description": "Tid då skolbegränsningar slutar (t.ex. 15:00)."
+        },
+        "break_start": {
+          "name": "Start för lunch / rast",
+          "description": "Starttid för en tillåten rastperiod (måste vara inom skoltiderna)."
+        },
+        "break_end": {
+          "name": "Stopp för lunch / rast",
+          "description": "Sluttid för en tillåten rastperiod (måste vara inom skoltiderna)."
+        },
+        "apply_today": {
+          "name": "Tillämpa på idag",
+          "description": "Om idag är en av de valda dagarna, tillämpa omedelbart dessa tider på dagens aktiva fönster."
+        }
+      }
+    },
+    "manage_bonus_time": {
+      "name": "Hantera bonustid",
+      "description": "Ställ in, justera eller avbryt bonusskärmtid för en specifik enhet.",
+      "fields": {
+        "device_id": {
+          "name": "Målenhet",
+          "description": "Den fysiska enheten som ska hanteras."
+        },
+        "action_type": {
+          "name": "Åtgärd",
+          "description": "Välj hur du vill hantera bonustiden."
+        },
+        "minutes": {
+          "name": "Minuter (ignoreras vid avbryt)",
+          "description": "Antal minuter att tillämpa. Använd negativa tal för att dra av tid vid justering."
+        }
+      }
+    }
+  }
+}

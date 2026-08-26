@@ -2,11 +2,11 @@ import logging
 from datetime import time
 from typing import Any
 
-#
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DOMAIN,
@@ -18,6 +18,7 @@ from .const import (
     SERVICE_SET_DAILY_LIMIT_SCHEDULE,
     SERVICE_SET_SCHOOL_TIME_SCHEDULE,
     SERVICE_UNBLOCK_APP,
+    SERVICE_DISMISS_NOTIFICATION,
 )
 from .coordinator import FamilyLinkDataUpdateCoordinator
 from .exceptions import FamilyLinkException
@@ -31,20 +32,21 @@ from .utils.tools import _verify_admin_service
 _LOGGER = logging.getLogger(LOGGER_NAME)
 
 
-# async def handle_dismiss_notification(call):
-#         notif_id = call.data.get("notification_id")
-#         coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
+async def handle_dismiss_notification(call):
+    notif_id = call.data.get("notification_id")
+    device_id = call.data["device_id"]
+    coordinator = _get_coordinator_for_target(call.hass, device_id=device_id)
 
-#         # Add to the local blocklist
-#         coordinator.dismissed_ids.add(notif_id)
+    # Add to the local blocklist
+    coordinator.dismissed_ids.add(notif_id)
 
-#         # Save to disk so it survives HA restarts
-#         await coordinator.store.async_save({
-#             "dismissed_ids": list(coordinator.dismissed_ids)
-#         })
+    # Save to disk so it survives HA restarts
+    await coordinator.store.async_save(
+        {"dismissed_ids": list(coordinator.dismissed_ids)}
+    )
 
-#         # Force the UI to update immediately
-#         coordinator.async_set_updated_data(coordinator.data)
+    # Force the UI to update immediately
+    coordinator.async_set_updated_data(coordinator.data)
 
 
 async def handle_unblock_app(call: ServiceCall) -> None:
@@ -177,7 +179,7 @@ async def handle_block_app(call: ServiceCall) -> None:
 async def handle_set_bedtime_schedule(call: ServiceCall) -> None:
     """Handle set_bedtime_schedule service call."""
     raw_devices = call.data["device_id"]
-    enabled = call.data["enabled"]
+    enabled = call.data.get("enabled", True)
     days = call.data.get("days")
     start = call.data.get("start_time")
     end = call.data.get("end_time")
@@ -225,7 +227,7 @@ async def handle_set_bedtime_schedule(call: ServiceCall) -> None:
 async def handle_set_daily_limit_schedule(call: ServiceCall) -> None:
     """Handle set_daily_limit_schedule service call."""
     raw_devices = call.data["device_id"]
-    enabled = call.data["enabled"]
+    enabled = call.data.get("enabled", True)
     days = call.data.get("days")
     minutes = call.data.get("minutes")
 
@@ -271,23 +273,77 @@ async def handle_manage_bonus_time(call: ServiceCall) -> None:
 
     targets = await async_resolve_device_ids(call.hass, coordinator, raw_devices)
 
-    if action == "set":
-        # The manager blocks negative values for absolute sets
-        if minutes < 0:
-            raise ServiceValidationError(
-                "Cannot 'set' a negative bonus time. Use 'adjust' to subtract, or 'cancel'."
+    if action == "set" and minutes < 0:
+        raise ServiceValidationError(
+            "Cannot 'set' a negative bonus time. Use 'adjust' to subtract, or 'cancel'."
+        )
+
+    previous_states = {}
+    current_time_ms = int(dt_util.utcnow().timestamp() * 1000)
+
+    for target in targets:
+        child = coordinator.data.family.children.get(target.account_id)
+        if not child or target.device_id not in child.devices:
+            continue
+
+        device = child.devices[target.device_id]
+        previous_states[target.device_id] = getattr(device, "active_bonus", None)
+        current_bonus = getattr(device, "active_bonus", None)
+
+        if action == "cancel":
+            device.active_bonus = None
+        elif action == "set":
+            device.active_bonus = OptimisticBonus(
+                timestamp_ms=current_time_ms, bonus_seconds=minutes * 60, is_active=True
             )
-        await coordinator.client.daily_limits.async_set_time_bonus(
-            targets=targets, total_bonus_minutes=minutes
-        )
+        elif action == "adjust":
+            existing_seconds = 0
+            if current_bonus and current_bonus.is_active:
+                elapsed_sec = (current_time_ms - current_bonus.timestamp_ms) / 1000.0
+                existing_seconds = max(0, current_bonus.bonus_seconds - elapsed_sec)
 
-    elif action == "adjust":
-        await coordinator.client.daily_limits.async_adjust_time_bonus(
-            targets=targets, additional_minutes=minutes
-        )
+            new_total_seconds = max(0, existing_seconds + (minutes * 60))
+            if new_total_seconds == 0:
+                device.active_bonus = None
+            else:
+                device.active_bonus = OptimisticBonus(
+                    timestamp_ms=current_time_ms,
+                    bonus_seconds=int(new_total_seconds),
+                    is_active=True,
+                )
+    coordinator.async_set_updated_data(coordinator.data)
 
-    elif action == "cancel":
-        await coordinator.client.daily_limits.async_cancel_time_bonus(targets=targets)
+    success = True
+    try:
+        if action == "set":
+            success = await coordinator.client.daily_limits.async_set_time_bonus(
+                targets=targets, total_bonus_minutes=minutes
+            )
+
+        elif action == "adjust":
+            success = await coordinator.client.daily_limits.async_adjust_time_bonus(
+                targets=targets, additional_minutes=minutes
+            )
+
+        elif action == "cancel":
+            success = await coordinator.client.daily_limits.async_cancel_time_bonus(
+                targets=targets
+            )
+    except Exception as err:
+        _LOGGER.error("Failed to execute bonus time service call: %s", err)
+        success = False
+
+    if not success:
+        for target in targets:
+            child = coordinator.data.family.children.get(target.account_id)
+            if child and target.device_id in child.devices:
+                child.devices[target.device_id].active_bonus = previous_states.get(
+                    target.device_id
+                )
+        coordinator.async_set_updated_data(coordinator.data)
+        raise HomeAssistantError(
+            "Failed to update bonus time on Google Family Link server."
+        )
 
     await coordinator.async_request_refresh()
 
@@ -295,7 +351,7 @@ async def handle_manage_bonus_time(call: ServiceCall) -> None:
 async def handle_set_school_time_schedule(call: ServiceCall) -> None:
     """Handle set_school_time_schedule service call."""
     raw_devices = call.data["device_id"]
-    enabled = call.data["enabled"]
+    enabled = call.data.get("enabled", True)
     days = call.data.get("days", [1, 2, 3, 4, 5])
     start = call.data.get("start_time")
     end = call.data.get("end_time")
@@ -416,8 +472,19 @@ SCHEMA_MANAGE_BONUS_TIME = vol.Schema(
         ),
     }
 )
+SCHEMA_DISMISS_NOTIFICATION = vol.Schema(
+    {
+        vol.Required("device_id"): vol.Any(cv.string, [cv.string]),
+        vol.Required("notification_id"): vol.Any(cv.string, [cv.string]),
+    }
+)
 
 services = [
+    (
+        SERVICE_DISMISS_NOTIFICATION,
+        handle_dismiss_notification,
+        SCHEMA_DISMISS_NOTIFICATION,
+    ),
     (SERVICE_MANAGE_BONUS_TIME, handle_manage_bonus_time, SCHEMA_MANAGE_BONUS_TIME),
     (SERVICE_BLOCK_APP, handle_block_app, SCHEMA_APP_CONTROL),
     (SERVICE_UNBLOCK_APP, handle_unblock_app, SCHEMA_APP_CONTROL),
@@ -457,3 +524,16 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     for service_name, _, _ in services:
         hass.services.async_remove(DOMAIN, service_name)
     _LOGGER.debug("Family Link services unregistered")
+
+
+class OptimisticBonus:
+    """Temporary representation of an active bonus for optimistic UI updates."""
+
+    def __init__(self, timestamp_ms: int, bonus_seconds: int, is_active: bool):
+        self.timestamp_ms = timestamp_ms
+        self.bonus_seconds = bonus_seconds
+        self.is_active = is_active
+
+    @property
+    def remaining_time(self) -> int:
+        return int(self.bonus_seconds // 60)

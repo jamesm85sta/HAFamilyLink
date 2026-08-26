@@ -2,16 +2,32 @@
   "options": {
     "step": {
       "init": {
-        "title": "הגדרת Family Link",
-        "description": "התאמת הגדרות השילוב. השינויים ייכנסו לתוקף לאחר השמירה.",
+        "title": "לוח בקרה Family Link",
+        "description": "### תפריט הגדרות\nבחר אפשרות למטה כדי להתאים את הגדרות האינטגרציה הכלליות או להתאים אישית פרופילים של ילדים בודדים.",
         "data": {
-          "update_interval": "מרווח עדכון (שניות)",
-          "timeout": "זמן תפוגה של בקשה (שניות)",
-          "enable_location_tracking": "אפשר מעקב מיקום GPS"
+          "config_target": "בחר אפשרות:"
+        }
+      },
+      "general_settings": {
+        "title": "הגדרת Family Link",
+        "description": "התאם את הגדרות האינטגרציה. השינויים ייכנסו לתוקף לאחר השמירה.",
+        "data": {
+          "enable_location_tracking": "הפעל מעקב מיקום GPS",
+          "enable_admin_protections": "אכוף פקדי מנהל בלבד."
         },
         "data_description": {
-          "update_interval": "באיזו תדירות לאסוף נתונים מגוגל (30–3600 שניות)",
-          "enable_location_tracking": "כאשר מופעל, כל סריקת מיקום עשויה לשלוח התראה להתקן הילד"
+          "enable_location_tracking": "כאשר מופעל, כל בדיקת מיקום עשויה לשלוח התראה למכשיר של הילד",
+          "enable_admin_protections": "אכוף שרק מנהלים יוכלו להפעיל ישויות לוחות זמנים ומדיניות. ניתן להשתמש בישויות כדי להציג את המצב בלוחות המחוונים של הילדים מבלי שהם יוכלו לבצע שינויים."
+        }
+      },
+      "child_apps": {
+        "title": "אפשרויות אפליקציה",
+        "description": "### רשימת היתרים לזמן ריכוז עבור **{child_name}**\nבחר אפליקציות שיוותרו בזמן ריכוז.",
+        "data": {
+          "white_list_apps": "רשימת היתרים למצב ריכוז:"
+        },
+        "data_description": {
+          "white_list_apps": "אפליקציות יותרו במצב ריכוז. פעולה זו פועלת באופן עצמאי מבקרות היישומים של גוגל."
         }
       }
     }
@@ -20,81 +36,405 @@
     "step": {
       "user": {
         "title": "Google Family Link",
-        "description": "בחר כיצד להתחבר לשירות Family Link Auth.",
+        "description": "בחר כיצד להתחבר לשירות האימות של Family Link.",
         "menu_options": {
           "auto_detect": "זיהוי אוטומטי (תוסף או קובץ מקומי)",
-          "manual_url": "הגדרת URL ידנית (Docker עצמאי)"
+          "manual_url": "הגדרת כתובת URL ידנית (Docker עצמאי)"
         }
       },
       "manual_url": {
-        "title": "כתובת שרת האימות",
-        "description": "לא זוהה מקור אימות מקומי. אנא הזן את כתובת ה-URL של מכולת האימות של Family Link.\n\nדוגמה: `http://192.168.1.100:8099` או `http://familylink-auth:8099`\n\nאם שרת האימות דורש מפתח API (גרסה 1.7.0 ומעלה), הוסיפו אותו לכתובת: `http://192.168.1.100:8099?api_key=<key>` (המפתח בקובץ `data/api_key` של המיכל).",
+        "title": "כתובת URL של שרת האימות",
+        "description": "לא זוהה מקור אימות מקומי. אנא הזן את כתובת ה-URL של מיכל האימות Family Link שלך.\n\nדוגמה: `http://192.168.1.100:8099` או `http://familylink-auth:8099`\n\nאם שרת האימות דורש מפתח API (מיכל אימות v1.7.0+), הוסף אותו לכתובת ה-URL: `http://192.168.1.100:8099?api_key=<key>` (המפתח נמצא בקובץ `data/api_key` של המיכל).",
         "data": {
-          "auth_url": "כתובת שרת האימות"
+          "auth_url": "כתובת URL של שרת האימות"
         }
       },
       "configure": {
         "title": "הגדרת Family Link",
         "description": "מקור אימות: {auth_source}",
         "data": {
-          "name": "שם השילוב",
+          "name": "שם האינטגרציה",
           "update_interval": "מרווח עדכון (שניות)",
-          "timeout": "זמן תפוגה של בקשה (שניות)",
-          "enable_location_tracking": "אפשר מעקב מיקום GPS"
+          "timeout": "פסק זמן לבקשה (שניות)",
+          "enable_location_tracking": "הפעל מעקב מיקום GPS"
         },
         "data_description": {
-          "enable_location_tracking": "כאשר מופעל, כל סריקת מיקום עשויה לשלוח התראה למכשיר הילד. מושבת כברירת מחדל מטעמי פרטיות."
+          "enable_location_tracking": "כאשר מופעל, כל בדיקת מיקום עשויה לשלוח התראה למכשיר של הילד. מושבת כברירת מחדל לשם פרטיות."
         }
       }
     },
     "error": {
-      "cannot_connect": "לא ניתן להתחבר לשרת האימות. נא לוודא את הכתובת ושהמכולה פועלת.",
-      "invalid_auth": "לא נמצאו עוגיות. נא לבצע אימות תחילה באמצעות תוסף או מכולה Family Link Auth.",
-      "url_required": "נדרשת כתובת אתר",
-      "no_cookies": "השרת זמין אך לא נמצאו עוגיות. נא לבצע אימות תחילה דרך ממשק האינטרנט.",
-      "invalid_api_key": "השרת דורש מפתח API. הוסיפו ‎?api_key=<key>‎ לכתובת — המפתח נמצא בקובץ 'api_key' בתיקיית הנתונים של מיכל האימות (למשל ‎./data/api_key‎).",
+      "cannot_connect": "לא ניתן להתחבר לשרת האימות. אנא בדק את כתובת ה-URL וודא שהמיכל פועל.",
+      "invalid_auth": "לא נמצאו קבצי עוגיות (cookies). אנא התאמת תחילה באמצעות התוסף או המיכל של Family Link Auth.",
+      "url_required": "נדרשת כתובת URL",
+      "no_cookies": "השרת נגיש אך לא נמצאו עוגיות. אנא התאמת תחילה דרך ממשק האינטרנט.",
+      "invalid_api_key": "השרת דורש מפתח API. הוסף ?api_key=<key> לכתובת ה-URL — המפתח נמצא בקובץ 'api_key' בספריית הנתונים של מיכל האימות (לדוגמה ./data/api_key).",
       "unknown": "אירעה שגיאה בלתי צפויה"
     },
     "abort": {
-      "already_configured": "השילוב כבר מוגדר",
+      "already_configured": "האינטגרציה כבר מוגדרת",
       "invalid_config": "תצורה לא תקינה"
     }
   },
   "entity": {
+    "binary_sensor": {
+      "bedtime_active": {
+        "name": "זמן שינה פעיל",
+        "state": {
+          "on": "פעיל",
+          "off": "לא פעיל"
+        }
+      },
+      "schooltime_active": {
+        "name": "שעות לימודים פעילות",
+        "state": {
+          "on": "פעיל",
+          "off": "לא פעיל"
+        }
+      },
+      "daily_limit_reached": {
+        "name": "הושג מגבלה יומית",
+        "state": {
+          "on": "הושג",
+          "off": "לא הושג"
+        }
+      }
+    },
+    "button": {
+      "ring_button": {
+        "name": "צלצל"
+      },
+      "refresh_location_button": {
+        "name": "אלץ רענון מיקום"
+      }
+    },
     "sensor": {
-      "daily_screen_time": {
-        "name": "זמן מסך יומי"
+      "notification_sensor": {
+        "name": "התראות",
+        "state_attributes": {
+          "active_requests": { "name": "התראות פעילות" }
+        }
       },
-      "screen_time_formatted": {
-        "name": "זמן מסך (מעוצב)"
+      "time_remaining_sensor": {
+        "name": "זמן מסך שנותר",
+        "state_attributes": {
+          "total_allowed_minutes": { "name": "סך כל הדקות המותרות" },
+          "used_minutes": { "name": "דקות בשימוש" },
+          "daily_limit_enabled": { "name": "מגבלה יומית מופעלת" },
+          "percentage_used": { "name": "אחוז בשימוש" }
+        }
       },
-      "installed_apps": {
-        "name": "יישומים מותקנים"
+      "next_restriction": {
+        "name": "ההגבלה הבאה",
+        "state_attributes": {
+          "target_timestamp": { "name": "זמן האירוע הבא" },
+          "restriction_type": { "name": "ההגבלה הבאה" }
+        }
       },
-      "blocked_apps": {
-        "name": "יישומים חסומים"
+      "screen_time_today": {
+        "name": "זמן מסך (היום)",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
       },
-      "apps_with_time_limits": {
-        "name": "יישומים עם הגבלות זמן"
+      "screen_time_7_day": {
+        "name": "זמן מסך (7 ימים)",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
       },
-      "device_count": {
-        "name": "מספר התקנים"
+      "screen_time_30_day": {
+        "name": "זמן מסך (30 ימים)",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
+      },
+      "app_sensor": {
+        "name": "אפליקציות מותקנות:",
+        "state_attributes": {
+          "number_apps": { "name": "מספר האפליקציות" },
+          "number_blocked_apps": { "name": "מספר האפליקציות החסומות" },
+          "number_time_limited_apps": {
+            "name": "מספר האפליקציות מוגבלות הזמן"
+          },
+          "number_always_allow_apps": { "name": "מספר האפליקציות המותרות תמיד" }
+        }
+      },
+      "dev_screen_time_today": {
+        "name": "זמן מסך היום",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
+      },
+      "dev_screen_time_7_day": {
+        "name": "זמן מסך 7 הימים האחרונים",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
+      },
+      "dev_screen_time_30_day": {
+        "name": "זמן מסך 30 הימים האחרונים",
+        "state_attributes": {
+          "top_apps": { "name": "אפליקציות מובילות" },
+          "start_date": { "name": "תאריך התחלה" },
+          "end_date": { "name": "תאריך סיום" }
+        }
       },
       "child_info": {
-        "name": "מידע על הילד"
+        "name": "פרטי ילד",
+        "state_attributes": {
+          "user_id": { "name": "מזהה משתמש" },
+          "role": { "name": "תפקיד" },
+          "name": { "name": "שם" },
+          "given_name": { "name": "שם פרטי" },
+          "family_name": { "name": "שם משפחה" },
+          "email": { "name": "אימייל" },
+          "birthday": { "name": "יום הולדת" },
+          "gender": { "name": "מגדר" }
+        }
       },
-      "top_app": {
-        "name": "היישום המוביל {rank}"
+      "sensor_battery_level": {
+        "name": "רמת סוללה",
+        "state_attributes": {
+          "last_seen": { "name": "נראה לאחרונה" }
+        }
+      },
+      "active_bonus_time": {
+        "name": "זמן בונוס מסתיים",
+        "state_attributes": {
+          "granted_minutes": { "name": "דקות שהוענקו" },
+          "started_at": { "name": "התחיל בשעה" }
+        }
       }
     },
     "switch": {
-      "device_lock": {
-        "name": "נעילת ההתקן"
+      "switch_bedtime_schedule": {
+        "name": "לוח זמנים לזמן שינה",
+        "state_attributes": {
+          "bedtime_schedule": { "name": "לוח זמנים לזמן שינה" }
+        }
+      },
+      "switch_school_time_schedule": {
+        "name": "לוח זמנים לשעות לימודים",
+        "state_attributes": {
+          "school_time_schedule": { "name": "לוח זמנים לשעות לימודים" }
+        }
+      },
+      "switch_daily_limit_schedule": {
+        "name": "לוח זמנים למגבלה יומית",
+        "state_attributes": {
+          "daily_limit_schedule": { "name": "לוח זמנים למגבלה יומית" }
+        }
+      },
+      "switch_daily_limit_today": {
+        "name": "מגבלה יומית היום"
+      },
+      "switch_bedtime_today": {
+        "name": "זמן שינה היום"
+      },
+      "switch_school_time_today": {
+        "name": "שעות לימודים היום"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "התרת אפליקציות המותרות-תמיד בזמן השבתה"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "התרת אפליקציות המותרות-תמיד בשעות הלימודים"
+      }
+    },
+    "time": {
+      "time_bedtime_start": {
+        "name": "התחלת זמן שינה היום"
+      },
+      "time_bedtime_end": {
+        "name": "סיום זמן שינה היום"
+      },
+      "time_school_time_start": {
+        "name": "התחלת שעות לימודים היום"
+      },
+      "time_school_time_end": {
+        "name": "סיום שעות לימודים היום"
       }
     },
     "device_tracker": {
       "location": {
-        "name": "מיקום"
+        "name": "מיקום",
+        "state_attributes": {
+          "source_device": { "name": "מכשיר מדווח" },
+          "place_name": { "name": "מיקום נוכחי" },
+          "location_timestamp": { "name": "עודכן לאחרונה" }
+        }
+      }
+    },
+    "number": {
+      "daily_limit_today": {
+        "name": "מגבלה יומית היום"
+      }
+    }
+  },
+  "services": {
+    "block_app": {
+      "name": "חסום אפליקציה",
+      "description": "חסום אפליקציה אחת ספציפית או יותר עבור ילד או מכשיר יעד.",
+      "fields": {
+        "device_id": {
+          "name": "מכשיר / ילד יעד",
+          "description": "מכשיר Home Assistant ליעד (או מכשיר חשבון ילד)."
+        },
+        "app_names": {
+          "name": "שמות אפליקציות",
+          "description": "רשימה של שמות אפליקציות מדויקים או שמות חבילות לחסימה (לדוגמה, YouTube, com.mojang.minecraftpe)."
+        }
+      }
+    },
+    "unblock_app": {
+      "name": "בטל חסימת אפליקציה",
+      "description": "בטל חסימה של אפליקציה אחת או יותר על ידי הסרה מלאה של ההגבלות עליהן.",
+      "fields": {
+        "device_id": {
+          "name": "מכשיר / ילד יעד",
+          "description": "מכשיר Home Assistant ליעד."
+        },
+        "app_names": {
+          "name": "שמות אפליקציות",
+          "description": "רשימה של שמות אפליקציות מדויקים או שמות חבילות לביטול חסימה."
+        }
+      }
+    },
+    "service_set_app_limits": {
+      "name": "הגדר מגבלת אפליקציה",
+      "description": "הגדר מגבלה לאפליקציה אחת או יותר.",
+      "fields": {
+        "device_id": {
+          "name": "מכשיר / ילד יעד",
+          "description": "מכשיר Home Assistant ליעד."
+        },
+        "app_names": {
+          "name": "שמות אפליקציות",
+          "description": "רשימה של שמות אפליקציות מדויקים או שמות חבילות להגבלה."
+        },
+        "minutes": {
+          "name": "מגבלה יומית (דקות)",
+          "description": "מגבלה יומית בדקות (0 עד 1440). ערכים מיוחדים: הזן -1 כדי להסיר לחלוטין כלל מגבלת אפליקציה ספציפי. הזן -2 כדי להגדיר את האפליקציה כ-\"מותרת תמיד\" (ללא הגבלה)."
+        }
+      }
+    },
+    "set_bedtime_schedule": {
+      "name": "הגדר לוח זמנים לזמן שינה",
+      "description": "עדכן את לוח הזמנים השבועי הקבוע לזמן שינה ואת זמני ההתעוררות עבור ילד אחד או יותר.",
+      "fields": {
+        "device_id": {
+          "name": "מכשיר / ילד יעד",
+          "description": "מכשיר חשבון הילד או מכשיר החומרה הפיזי."
+        },
+        "enabled": {
+          "name": "זמן שינה מופעל",
+          "description": "הפעל או כבה את אכיפת זמן השינה עבור הימים שצוינו."
+        },
+        "days": {
+          "name": "ימים פעילים",
+          "description": "ימי בשבוע להחלת לוח זמנים זה (1 = שני, 7 = ראשון). חל על כל 7 הימים אם לא צוין."
+        },
+        "start_time": {
+          "name": "שעת התחלת זמן שינה",
+          "description": "השעה שבה המכשיר ננעל לזמן שינה (לדוגמה 21:00)."
+        },
+        "end_time": {
+          "name": "שעת התעוררות",
+          "description": "השעה שבה המכשיר נפתח בבוקר (לדוגמה 07:00)."
+        },
+        "apply_today": {
+          "name": "החל על היום",
+          "description": "אם היום הוא אחד מהימים שנבחרו, החל מיד זמנים אלו כחלון הפעיל של היום."
+        }
+      }
+    },
+    "set_daily_limit_schedule": {
+      "name": "הגדר לוח זמנים למגבלה יומית",
+      "description": "עדכן את מגבלת זמן המסך היומית הקבועה לימים ספציפיים בשבוע.",
+      "fields": {
+        "device_id": {
+          "name": "ילד / מכשיר יעד",
+          "description": "מכשיר חשבון הילד או מכשיר החומרה הפיזי."
+        },
+        "enabled": {
+          "name": "מגבלה יומית מופעלת",
+          "description": "הפעל או כבה את אכיפת זמן המסך היומי עבור הימים שצוינו."
+        },
+        "days": {
+          "name": "ימים פעילים",
+          "description": "ימי בשבוע להחלת מגבלה זו (1 = שני, 7 = ראשון). ברירת מחדל היא כל 7 הימים אם לא צוין."
+        },
+        "minutes": {
+          "name": "דקות מותרות",
+          "description": "מגבלת זמן מסך יומית בדקות. השאר ריק כדי לשמור על זמני המגבלה הקיימים בעת הפעלה או השבתה."
+        }
+      }
+    },
+    "set_school_time_schedule": {
+      "name": "הגדר לוח זמנים לשעות לימודים",
+      "description": "עדכן את לוח הזמנים השבועי הקבוע למצב שעות לימודים, כולל אופציונלית תקופת הפסקת צהריים.",
+      "fields": {
+        "device_id": {
+          "name": "ילד / מכשיר יעד",
+          "description": "מכשיר חשבון הילד או מכשיר החומרה הפיזי."
+        },
+        "enabled": {
+          "name": "מופעל",
+          "description": "האם שעות הלימודים נאכפות בימים הנבחרים."
+        },
+        "days": {
+          "name": "ימי בשבוע",
+          "description": "ימים לאכיפת שעות הלימודים (1=שני, 7=ראשון). ברירת מחדל היא שני עד שישי."
+        },
+        "start_time": {
+          "name": "שעת התחלת לימודים",
+          "description": "השעה שבה מתחילות הגבלות בית הספר (לדוגמה 08:30)."
+        },
+        "end_time": {
+          "name": "שעת סיום לימודים",
+          "description": "השעה שבה מסתיימות הגבלות בית הספר (לדוגמה 15:00)."
+        },
+        "break_start": {
+          "name": "התחלת הפסקת צהריים",
+          "description": "שעת התחלה לתקופת הפסקה מותרת (חייבת להיות בתוך שעות הלימודים)."
+        },
+        "break_end": {
+          "name": "סיום הפסקת צהריים",
+          "description": "שעת סיום לתקופת הפסקה מותרת (חייבת להיות בתוך שעות הלימודים)."
+        },
+        "apply_today": {
+          "name": "החל על היום",
+          "description": "אם היום הוא אחד מהימים שנבחרו, החל מיד זמנים אלו על החלון הפעיל של היום."
+        }
+      }
+    },
+    "manage_bonus_time": {
+      "name": "ניהול זמן בונוס",
+      "description": "הגדר, התאם או בטל זמן מסך בונוס עבור מכשיר ספציפי.",
+      "fields": {
+        "device_id": {
+          "name": "מכשיר יעד",
+          "description": "המכשיר הפיזי לניהול."
+        },
+        "action_type": {
+          "name": "פעולה",
+          "description": "בחר כיצד ברצונך לנהל את זמן הבונוס."
+        },
+        "minutes": {
+          "name": "דקות (מתעלמים מזה בביטול)",
+          "description": "מספר הדקות להחלה. השתמש במספרים שליליים כדי להפחית זמן בעת התאמה."
+        }
       }
     }
   }

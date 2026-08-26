@@ -35,11 +35,12 @@ LOGGER_NAME: Final = f"custom_components.{DOMAIN}"
 
 # Service names
 # App control services
-SERVICE_MANAGE_BONUS_TIME: Final = "service_manage_bonus_time"
-SERVICE_SET_BEDTIME_SCHEDULE: Final = "service_set_bedtime_schedule"
-SERVICE_SET_DAILY_LIMIT_SCHEDULE: Final = "service_set_daily_limit_schedule"
-SERVICE_SET_SCHOOL_TIME_SCHEDULE: Final = "service_set_school_time_schedule"
+SERVICE_MANAGE_BONUS_TIME: Final = "manage_bonus_time"
+SERVICE_SET_BEDTIME_SCHEDULE: Final = "set_bedtime_schedule"
+SERVICE_SET_DAILY_LIMIT_SCHEDULE: Final = "set_daily_limit_schedule"
+SERVICE_SET_SCHOOL_TIME_SCHEDULE: Final = "set_school_time_schedule"
 SERVICE_SET_APP_LIMIT: Final = "service_set_app_limits"
+SERVICE_DISMISS_NOTIFICATION: Final = "service_dismiss_notification"
 # Device control
 DEVICE_LOCK_ACTION: Final = "lock"
 DEVICE_UNLOCK_ACTION: Final = "unlock"

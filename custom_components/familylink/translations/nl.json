@@ -1,0 +1,441 @@
+{
+  "options": {
+    "step": {
+      "init": {
+        "title": "Family Link Bedieningspaneel",
+        "description": "### Configuratiemenu\nSelecteer hieronder een optie om de algemene integratie-instellingen aan te passen of individuele kinderprofielen te beheren.",
+        "data": {
+          "config_target": "Selecteer een optie:"
+        }
+      },
+      "general_settings": {
+        "title": "Family Link configureren",
+        "description": "Pas de integratie-instellingen aan. Wijzigingen worden van kracht na het opslaan.",
+        "data": {
+          "enable_location_tracking": "GPS-locatietracking inschakelen",
+          "enable_admin_protections": "Handhaaf alleen-beheerder bedieningselementen."
+        },
+        "data_description": {
+          "enable_location_tracking": "Wanneer ingeschakeld, kan elke locatiepeiling een melding naar het apparaat van het kind sturen",
+          "enable_admin_protections": "Zorg ervoor dat alleen beheerders schema- en beleidsentiteiten kunnen bedienen. Entiteiten kunnen worden gebruikt om de status weer te geven op kinder-dashboards zonder dat zij wijzigingen kunnen aanbrengen."
+        }
+      },
+      "child_apps": {
+        "title": "App-opties",
+        "description": "### Focustijd-whitelist voor **{child_name}**\nSelecteer apps die tijdens de focustijd zijn toegestaan.",
+        "data": {
+          "white_list_apps": "Focusmodus Whitelist:"
+        },
+        "data_description": {
+          "white_list_apps": "Apps worden toegestaan in de focusmodus. Dit werkt onafhankelijk van de applicatiebesturingen van Google."
+        }
+      }
+    }
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Google Family Link",
+        "description": "Kies hoe u verbinding wilt maken met de Family Link Auth-service.",
+        "menu_options": {
+          "auto_detect": "Automatische detectie (add-on of lokaal bestand)",
+          "manual_url": "Handmatige URL-configuratie (Docker standalone)"
+        }
+      },
+      "manual_url": {
+        "title": "Authentificatieserver-URL",
+        "description": "Er is geen lokale authentificatiebron gedetecteerd. Voer de URL van uw Family Link Auth-container in.\n\nVoorbeeld: `http://192.168.1.100:8099` of `http://familylink-auth:8099`\n\nAls de auth-server een API-sleutel vereist (auth-container v1.7.0+), voeg deze dan toe aan de URL: `http://192.168.1.100:8099?api_key=<sleutel>` (de sleutel staat in het `data/api_key`-bestand van de container).",
+        "data": {
+          "auth_url": "Authentificatieserver-URL"
+        }
+      },
+      "configure": {
+        "title": "Family Link configureren",
+        "description": "Authentificatiebron: {auth_source}",
+        "data": {
+          "name": "Integratienaam",
+          "update_interval": "Bijwerkingsinterval (seconden)",
+          "timeout": "Verzoek-timeout (seconden)",
+          "enable_location_tracking": "GPS-locatietracking inschakelen"
+        },
+        "data_description": {
+          "enable_location_tracking": "Wanneer ingeschakeld, kan elke locatiepeiling een melding naar het apparaat van het kind sturen. Standaard uitgeschakeld vanwege privacy."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kan geen verbinding maken met de authentificatieserver. Controleer de URL en zorg ervoor dat de container actief is.",
+      "invalid_auth": "Geen cookies gevonden. Authenticeer eerst met behulp van de Family Link Auth add-on of container.",
+      "url_required": "URL is verplicht",
+      "no_cookies": "Server is bereikbaar maar er zijn geen cookies gevonden. Authenticeer eerst via de webinterface.",
+      "invalid_api_key": "De server vereist een API-sleutel. Voeg ?api_key=<sleutel> toe aan de URL — de sleutel staat in het 'api_key'-bestand van de gegevensmap van de auth-container (bijv. ./data/api_key).",
+      "unknown": "Er is een onverwachte fout opgetreden"
+    },
+    "abort": {
+      "already_configured": "Integratie is al geconfigureerd",
+      "invalid_config": "Ongeldige configuratie"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bedtime_active": {
+        "name": "Bedtijd actief",
+        "state": {
+          "on": "Actief",
+          "off": "Niet actief"
+        }
+      },
+      "schooltime_active": {
+        "name": "Schooltijd actief",
+        "state": {
+          "on": "Actief",
+          "off": "Niet actief"
+        }
+      },
+      "daily_limit_reached": {
+        "name": "Dagelijkse limiet bereikt",
+        "state": {
+          "on": "Bereikt",
+          "off": "Niet bereikt"
+        }
+      }
+    },
+    "button": {
+      "ring_button": {
+        "name": "Laten luiden"
+      },
+      "refresh_location_button": {
+        "name": "Locatie-update afdwingen"
+      }
+    },
+    "sensor": {
+      "notification_sensor": {
+        "name": "Meldingen",
+        "state_attributes": {
+          "active_requests": { "name": "Actieve meldingen" }
+        }
+      },
+      "time_remaining_sensor": {
+        "name": "Resterende schermtijd",
+        "state_attributes": {
+          "total_allowed_minutes": { "name": "Totaal toegestane minuten" },
+          "used_minutes": { "name": "Gebruikte minuten" },
+          "daily_limit_enabled": { "name": "Dagelijkse limiet ingeschakeld" },
+          "percentage_used": { "name": "Percentage gebruikt" }
+        }
+      },
+      "next_restriction": {
+        "name": "Volgende beperking",
+        "state_attributes": {
+          "target_timestamp": { "name": "Tijdstip volgende gebeurtenis" },
+          "restriction_type": { "name": "Volgende beperking" }
+        }
+      },
+      "screen_time_today": {
+        "name": "Schermtijd (Vandaag)",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "screen_time_7_day": {
+        "name": "Schermtijd (7 Dagen)",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "screen_time_30_day": {
+        "name": "Schermtijd (30 Dagen)",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "app_sensor": {
+        "name": "Geïnstalleerde apps:",
+        "state_attributes": {
+          "number_apps": { "name": "Aantal apps" },
+          "number_blocked_apps": { "name": "Aantal geblokkeerde apps" },
+          "number_time_limited_apps": { "name": "Aantal apps met tijdslimiet" },
+          "number_always_allow_apps": {
+            "name": "Aantal altijd toegestane apps"
+          }
+        }
+      },
+      "dev_screen_time_today": {
+        "name": "Schermtijd vandaag",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "dev_screen_time_7_day": {
+        "name": "Schermtijd laatste 7 dagen",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "dev_screen_time_30_day": {
+        "name": "Schermtijd laatste 30 dagen",
+        "state_attributes": {
+          "top_apps": { "name": "Top-apps" },
+          "start_date": { "name": "Startdatum" },
+          "end_date": { "name": "Einddatum" }
+        }
+      },
+      "child_info": {
+        "name": "Kinderinformatie",
+        "state_attributes": {
+          "user_id": { "name": "Gebruikers-ID" },
+          "role": { "name": "Rol" },
+          "name": { "name": "Naam" },
+          "given_name": { "name": "Voornaam" },
+          "family_name": { "name": "Achternaam" },
+          "email": { "name": "E-mail" },
+          "birthday": { "name": "Geboortedatum" },
+          "gender": { "name": "Geslacht" }
+        }
+      },
+      "sensor_battery_level": {
+        "name": "Batterijniveau",
+        "state_attributes": {
+          "last_seen": { "name": "Laatst gezien" }
+        }
+      },
+      "active_bonus_time": {
+        "name": "Bonusentijd eindigt",
+        "state_attributes": {
+          "granted_minutes": { "name": "Verleende minuten" },
+          "started_at": { "name": "Gestart om" }
+        }
+      }
+    },
+    "switch": {
+      "switch_bedtime_schedule": {
+        "name": "Bedtijdschema",
+        "state_attributes": {
+          "bedtime_schedule": { "name": "Bedtijdschema" }
+        }
+      },
+      "switch_school_time_schedule": {
+        "name": "Schooltijdschema",
+        "state_attributes": {
+          "school_time_schedule": { "name": "Schooltijdschema" }
+        }
+      },
+      "switch_daily_limit_schedule": {
+        "name": "Dagelijkse limietschema",
+        "state_attributes": {
+          "daily_limit_schedule": { "name": "Dagelijkse limietschema" }
+        }
+      },
+      "switch_daily_limit_today": {
+        "name": "Dagelijkse limiet vandaag"
+      },
+      "switch_bedtime_today": {
+        "name": "Bedtijd vandaag"
+      },
+      "switch_school_time_today": {
+        "name": "Schooltijd vandaag"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "Altijd-toegestane apps toestaan tijdens rusttijd"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "Altijd-toegestane apps toestaan tijdens schooltijd"
+      }
+    },
+    "time": {
+      "time_bedtime_start": {
+        "name": "Bedtijd vandaag start"
+      },
+      "time_bedtime_end": {
+        "name": "Bedtijd vandaag stop"
+      },
+      "time_school_time_start": {
+        "name": "Schooltijd vandaag start"
+      },
+      "time_school_time_end": {
+        "name": "Schooltijd vandaag stop"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Locatie",
+        "state_attributes": {
+          "source_device": { "name": "Rapporterend apparaat" },
+          "place_name": { "name": "Huidige plaats" },
+          "location_timestamp": { "name": "Laatst bijgewerkt" }
+        }
+      }
+    },
+    "number": {
+      "daily_limit_today": {
+        "name": "Dagelijkse limiet vandaag"
+      }
+    }
+  },
+  "services": {
+    "block_app": {
+      "name": "App blokkeren",
+      "description": "Blokkeer een of meer specifieke apps voor een doelkind of -apparaat.",
+      "fields": {
+        "device_id": {
+          "name": "Doelapparaat / Kind",
+          "description": "Het te targeten Home Assistant-apparaat (of kinderaccountapparaat)."
+        },
+        "app_names": {
+          "name": "App-namen",
+          "description": "Een lijst met exacte app-namen of pakketnamen om te blokkeren (bijv. YouTube, com.mojang.minecraftpe)."
+        }
+      }
+    },
+    "unblock_app": {
+      "name": "App deblokkeren",
+      "description": "Deblokkeer een of meer specifieke apps door hun beperkingen volledig te verwijderen.",
+      "fields": {
+        "device_id": {
+          "name": "Doelapparaat / Kind",
+          "description": "Het te targeten Home Assistant-apparaat."
+        },
+        "app_names": {
+          "name": "App-namen",
+          "description": "Een lijst met exacte app-namen of pakketnamen om te deblokkeren."
+        }
+      }
+    },
+    "service_set_app_limits": {
+      "name": "App-limiet instellen",
+      "description": "Stel een limiet in voor een of meer specifieke apps.",
+      "fields": {
+        "device_id": {
+          "name": "Doelapparaat / Kind",
+          "description": "Het te targeten Home Assistant-apparaat."
+        },
+        "app_names": {
+          "name": "App-namen",
+          "description": "Een lijst met exacte app-namen of pakketnamen om te beperken."
+        },
+        "minutes": {
+          "name": "Dagelijkse limiet (minuten)",
+          "description": "Dagelijkse limiet in minuten (0 tot 1440). Speciale waarden: Voer -1 in om een specifieke app-limietregel volledig te verwijderen. Voer -2 in om de app in te stellen op \"Altijd toestaan\" (onbeperkt)."
+        }
+      }
+    },
+    "set_bedtime_schedule": {
+      "name": "Bedtijdschema instellen",
+      "description": "Werk het permanente wekelijkse bedtijdschema en de wektijden bij voor een of meer kinderen.",
+      "fields": {
+        "device_id": {
+          "name": "Doelapparaat / Kind",
+          "description": "Het kinderaccountapparaat of fysieke hardware-apparaat."
+        },
+        "enabled": {
+          "name": "Bedtijd ingeschakeld",
+          "description": "Schakel bedtijdbewaking in of uit voor de opgegeven dagen."
+        },
+        "days": {
+          "name": "Actieve dagen",
+          "description": "Dagen van de week om dit schema toe te passen (1 = maandag, 7 = zondag). Geldt voor alle 7 dagen indien weggelaten."
+        },
+        "start_time": {
+          "name": "Bedtijd starttijd",
+          "description": "Tijd waarop het apparaat vergrendelt voor de bedtijd (bijv. 21:00)."
+        },
+        "end_time": {
+          "name": "Wektijd",
+          "description": "Tijd waarop het apparaat 's ochtends ontgrendelt (bijv. 07:00)."
+        },
+        "apply_today": {
+          "name": "Toepassen op vandaag",
+          "description": "Als vandaag een van de geselecteerde dagen is, pas deze tijden dan direct toe als het actieve venster van vandaag."
+        }
+      }
+    },
+    "set_daily_limit_schedule": {
+      "name": "Dagelijks limietschema instellen",
+      "description": "Werk de permanente dagelijkse schermtijdlimiet bij voor specifieke dagen van de week.",
+      "fields": {
+        "device_id": {
+          "name": "Doelkind / Apparaat",
+          "description": "Het kinderaccountapparaat of fysieke hardware-apparaat."
+        },
+        "enabled": {
+          "name": "Dagelijkse limiet ingeschakeld",
+          "description": "Schakel dagelijkse schermtijdbewaking in of uit voor de opgegeven dagen."
+        },
+        "days": {
+          "name": "Actieve dagen",
+          "description": "Dagen van de week om deze limiet toe te passen (1 = maandag, 7 = zondag). Standaard alle 7 dagen indien weggelaten."
+        },
+        "minutes": {
+          "name": "Toegestane minuten",
+          "description": "Dagelijkse schermtijdlimiet in minuten. Laat leeg om bestaande limiettijden te behouden bij het in- of uitschakelen."
+        }
+      }
+    },
+    "set_school_time_schedule": {
+      "name": "Schooltijdschema instellen",
+      "description": "Werk het permanente wekelijkse schema voor de schooltijdmodus bij, inclusief optioneel een lunchpauzeperiode.",
+      "fields": {
+        "device_id": {
+          "name": "Doelkind / Apparaat",
+          "description": "Het kinderaccountapparaat of fysieke hardware-apparaat."
+        },
+        "enabled": {
+          "name": "Ingeschakeld",
+          "description": "Of schooltijd wordt gehandhaafd op de geselecteerde dagen."
+        },
+        "days": {
+          "name": "Dagen van de week",
+          "description": "Dagen om schooluren te handhaven (1=maandag, 7=zondag). Standaard maandag t/m vrijdag."
+        },
+        "start_time": {
+          "name": "School starttijd",
+          "description": "Tijd waarop schoolbeperkingen beginnen (bijv. 08:30)."
+        },
+        "end_time": {
+          "name": "School stoptijd",
+          "description": "Tijd waarop schoolbeperkingen eindigen (bijv. 15:00)."
+        },
+        "break_start": {
+          "name": "Lunch / Pauze start",
+          "description": "Starttijd voor een toegestane pauzeperiode (moet binnen schooltijden vallen)."
+        },
+        "break_end": {
+          "name": "Lunch / Pauze stop",
+          "description": "Eindtijd voor een toegestane pauzeperiode (moet binnen schooltijden vallen)."
+        },
+        "apply_today": {
+          "name": "Toepassen op vandaag",
+          "description": "Als vandaag een van de geselecteerde dagen is, pas deze tijden dan direct toe op het actieve venster van vandaag."
+        }
+      }
+    },
+    "manage_bonus_time": {
+      "name": "Bonustijd beheren",
+      "description": "Stel bonusschermtijd in voor een specifiek apparaat, pas deze aan of annuleer deze.",
+      "fields": {
+        "device_id": {
+          "name": "Doelapparaat",
+          "description": "Het te beheren fysieke apparaat."
+        },
+        "action_type": {
+          "name": "Actie",
+          "description": "Kies hoe u de bonustijd wilt beheren."
+        },
+        "minutes": {
+          "name": "Minuten (genegeerd bij annuleren)",
+          "description": "Aantal toe te passen minuten. Gebruik negatieve getallen om tijd af te trekken bij het aanpassen."
+        }
+      }
+    }
+  }
+}

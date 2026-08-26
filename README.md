@@ -20,19 +20,24 @@ This integration uses unofficial, reverse-engineered Google Family Link API endp
 
 ### 🎉 Version 2.0: The Stability & UI Update
 
-V2.0 is a massive, ground-up rewrite of the integration's core engine, designed to make it much more resilient to Google's frequent API changes.
+V2.0 is a massive, ground-up rewrite of the integration's core engine, designed to make it much more resilient to Google's frequent API changes. More stricrly manage api calls to reduce interaction with servers and reduce the liklihood of triggering a timeout.
 
 * **Interactive UI Controls:** We've replaced static buttons with native Home Assistant `Time` inputs and `Number` sliders. You can now dial in exact bedtime overrides or slide to adjust daily limits directly from your dashboard.
-* **Rock-Solid Stability:** The engine now intelligently "shape-hunts" for data, meaning when Google updates their servers or shifts data around, the integration won't randomly break.
+* **Increased Stability:** The engine now intelligently "shape-hunts" for data, meaning when Google updates their servers or shifts data around, the integration won't randomly break.
 * **No More Hidden IDs:** You no longer need to hunt down 21-digit Google Account IDs for your automations. Services now accept standard Home Assistant entity IDs and resolve the targets automatically!
 * **Optimistic UI:** Sliders and switches now update instantly on your dashboard while the command is sent to Google in the background.
+* *More user-friendly** Various improvement to make the integration more user friendly.
+* **Bug fixes:** numerous bug fixes related to home assistant modifications, python 3 changes and changes to googles api UUIDs.
+* **Capabilities:** Increased support for chromebooks. Entities are now produced depending on the devices capabilities - NB: I have tested the device types I have access to and implemented general support but different devices *might* have different unsupported capabilites start an issue f you think this is the case.
 
 #### ⚠️ Breaking Changes for Upgraders (v1.x to v2.0)
 If you are upgrading from an older version, please note the following changes to your existing dashboards and automations:
 * **"Top Apps" Consolidated:** To drastically reduce entity bloat, the 10 individual `sensor.<child>_top_app_X` entities have been removed. Your Top 10 apps are now neatly organized inside the attributes of the `sensor.<device>_dev_screen_time_*` entities.
-* **Bonus Buttons Removed:** The static `+15min`, `+30min`, etc., buttons have been removed. Please update your dashboard buttons to call the unified `familylink.manage_bonus_time` service instead.
-* **Service Targets Changed:** YAML automations no longer accept raw Google Account/Device IDs. You must update your automations to target standard Home Assistant `entity_id`s (e.g., `switch.child_phone_lock`).
-* **App Names:** App blocking now uses human-readable short names (e.g., "YouTube") instea
+* **Bonus Buttons Removed:** The static `+15min`, `+30min`, etc., buttons have been removed. Please update your dashboard buttons to call the unified `familylink.manage_bonus_time` service instead. Buttons can still be implemented - see example dashboard.
+* **Services and Service Targets Changed:** YAML automations no longer accept raw Google Account/Device IDs. You must update your automations to target standard Home Assistant `entity_id`s (e.g., `switch.child_phone_lock`).
+* **App Names:** App blocking now uses human-readable short names (e.g., "YouTube") instead of package names.
+
+** If you are upgrading and have complex automations or a custom dashboard it is possible to achieve all previous functionality plus much more in V2.0 BUT it may require some time to make the needed changes **
 
 ## ✨ Features
 
@@ -175,10 +180,6 @@ See the detailed [Installation Guide](INSTALL.md) for step-by-step instructions.
    - Manage bonuses
    - Create automations
 
-## ⚙️ Configuration
-
-This integration is configured entirely through the Home Assistant UI (Config Flow). **YAML configuration is not supported.**
-
 ### Setup via UI
 
 1. Go to **Settings → Devices & Services → Add Integration**
@@ -211,45 +212,9 @@ This integration is configured entirely through the Home Assistant UI (Config Fl
 3. Complete Google login
 4. Integration automatically picks up new cookies
 
-## 📊 Example Automations
+## 📊 [Example Automations](SERVICES.md)
 
-### Bedtime Lock
 
-```yaml
-automation:
-  - alias: "Lock phone at bedtime"
-    trigger:
-      - platform: time
-        at: "21:00:00"
-    condition:
-      - condition: time
-        weekday:
-          - mon
-          - tue
-          - wed
-          - thu
-          - fri
-    action:
-      - service: switch.turn_off
-        target:
-          entity_id: switch.child_phone_lock
-```
-
-### Add Bonustime on homework completion
-```yaml
-automation:
-  - alias: "Bonus time for homework"
-    trigger:
-      - platform: state
-        entity_id: input_boolean.homework_done
-        to: "on"
-    action:
-      - service: familylink.manage_bonus_time
-        data:
-          action_type: "adjust"
-          minutes: 30
-        target:
-          entity_id: switch.child_phone_lock
 ```
 ## 📈 Version History
 - **v2.0.0** (2026-08) - Major Architecture & UI Rewrite
@@ -274,6 +239,11 @@ automation:
 
 - **v0.8.0** (2025-01) - Release Candidate
   - Time bonus management (add/cancel bonuses)
+```
+## The Future
+1. Initial release and wider testing.
+2. Now there is a robust foundation the plan is to continue to expand the features with further notification support and additional device controls.
+3. If you are a native speaker, proof reading of the translations would be hugely appreciated! If you speak an unsupported language additional translation files would be hugely appreciated.
 
 ## 🤝 Contributing
 

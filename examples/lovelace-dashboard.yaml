@@ -1,1389 +1,19 @@
-title: Parental Control
-icon: mdi:shield-home
-path: controle
-theme: ios-dark-mode-light-blue-alternative
-type: sections
-max_columns: 3
-sections:
-  - type: grid
-    cards:
-      - type: custom:stack-in-card
-        mode: vertical
+title: Family Link Demo
+views:
+  - title: Parental Control
+    icon: mdi:shield-home
+    path: controle
+    theme: ios-dark-mode-light-blue-alternative
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
         cards:
-          - type: custom:button-card
-            name: Ben's screen time
-            tap_action:
-              action: none
-            styles:
-              card:
-                - height: 40px
-                - box-shadow: none
-                - border: none
-                - padding: 12px 0 0 16px !important
-                - margin: 0 !important
-                - background: transparent
-              name:
-                - font-size: 20px
-                - font-weight: bold
-                - justify-self: start
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 4px;
-                  margin: 8px 16px;
-                  border-radius: 4px;
-                  background: rgba(152, 152, 157, 0.15) !important;
-                  box-shadow: none;
-                  border: none !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:stack-in-card
-            mode: horizontal
-            card_mod:
-              style: |
-                :host { --stack-card-gap: 0 !important; }
-                ha-card {
-                  padding: 0 !important;
-                  background: transparent !important;
-                  border-radius:0
-                }
-            cards:
-              - type: custom:button-card
-                entity: switch.ben_family_link
-                name: Total time
-                icon: |
-                  [[[
-                  if (entity.state === 'on') return 'mdi:clock-outline';
-                  return 'mdi:cancel';
-                  ]]]
-                tap_action:
-                  action: toggle
-                custom_fields:
-                  bg: ""
-                show_state: true
-                state_display: >
-                  [[[ return
-                  states['sensor.ben_family_link_screen_time_today'].state +"
-                  mins" ]]]
-                styles:
-                  card:
-                    - height: 90px
-                    - border: none
-                    - border-right: 1px solid rgba(152, 152, 157, 0.2)
-                    - border-radius: 0
-                    - padding: 10px 0 !important
-                    - background: transparent
-                  custom_fields:
-                    bg:
-                      - position: absolute
-                      - inset: 0 !important
-                      - z-index: 0 !important
-                      - pointer-events: none
-                      - background: |
-                          [[[
-                            if (entity && entity.state === 'on') return 'rgba(110,180,100,0.15)';
-                            return 'rgba(180,110,100,0.15)';
-                          ]]]
-                  icon:
-                    - width: 32px
-                    - color: >
-                        [[[if (entity && entity.state === 'on') return
-                        'rgb(100,180,100)';return 'rgba(180,100,100)']]]
-                    - z-index: 1
-                  name:
-                    - font-size: 13px
-                    - font-weight: 500
-                    - opacity: 0.7
-                    - z-index: 1
-                  state:
-                    - font-size: 16px
-                    - font-weight: bold
-                    - z-index: 1
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px !important;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:stack-in-card
-            mode: horizontal
-            card_mod:
-              style: |
-                :host { --stack-card-gap: 0 !important; }
-                ha-card {
-                  padding: 0 !important;
-                  background: transparent !important;
-                  border-radius: 0;
-                  margin: 0 !important;
-                }
-            cards:
-              - type: custom:button-card
-                entity: switch.ben_family_link_daily_limit_schedule
-                name: Daily Limit
-                icon: mdi:timer-sand
-                tap_action:
-                  action: toggle
-                custom_fields:
-                  bg: ""
-                styles:
-                  card:
-                    - position: relative
-                    - overflow: hidden
-                    - height: 70px
-                    - border: none
-                    - border-right: 1px solid rgba(152, 152, 157, 0.2)
-                    - border-radius: 0 !important
-                    - padding: 10px 0
-                    - background: transparent
-                    - margin: 0 !important
-                  custom_fields:
-                    bg:
-                      - position: absolute
-                      - inset: 0 !important
-                      - z-index: 0 !important
-                      - pointer-events: none
-                      - background: |
-                          [[[
-                            if (entity && entity.state === 'on') return 'rgba(110,180,100,0.15)';
-                            return 'transparent';
-                          ]]]
-                  icon:
-                    - width: 28px
-                    - z-index: 1 !important
-                    - color: >
-                        [[[ return entity.state === 'on' ? '#FF9800' :
-                        'var(--primary-text-color)'; ]]]
-                    - opacity: |
-                        [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
-                  name:
-                    - font-size: 13px
-                    - font-weight: 500 !important
-                    - z-index: 1 !important
-              - type: custom:button-card
-                entity: switch.ben_family_link_bedtime_schedule
-                name: Bedtime
-                icon: mdi:weather-night
-                tap_action:
-                  action: toggle
-                custom_fields:
-                  bg: ""
-                styles:
-                  card:
-                    - position: relative
-                    - overflow: hidden
-                    - height: 70px
-                    - border: none
-                    - border-right: 1px solid rgba(152, 152, 157, 0.2)
-                    - border-radius: 0 !important
-                    - padding: 10px 0
-                    - background: transparent
-                    - margin: 0 !important
-                  custom_fields:
-                    bg:
-                      - position: absolute
-                      - inset: 0
-                      - z-index: 0
-                      - pointer-events: none
-                      - background: >
-                          [[[ return entity.state === 'on' ?
-                          'rgba(110,180,100,0.15)' : 'transparent'; ]]]
-                  icon:
-                    - width: 28px
-                    - z-index: 1
-                    - color: >
-                        [[[ return entity.state === 'on' ? '#FF9800' :
-                        'var(--primary-text-color)'; ]]]
-                    - opacity: |
-                        [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
-                  name:
-                    - font-size: 13px
-                    - font-weight: 500
-                    - z-index: 1
-              - type: custom:button-card
-                entity: switch.ben_family_link_school_time_schedule
-                name: School Time
-                icon: mdi:school
-                tap_action:
-                  action: toggle
-                custom_fields:
-                  bg: ""
-                styles:
-                  card:
-                    - position: relative
-                    - overflow: hidden
-                    - height: 70px
-                    - border: none
-                    - border-radius: 0 !important
-                    - padding: 10px 0
-                    - background: transparent
-                    - margin: 0 !important
-                  custom_fields:
-                    bg:
-                      - position: absolute
-                      - inset: 0
-                      - z-index: 0
-                      - pointer-events: none
-                      - transition: background 120ms ease
-                      - background: >
-                          [[[ return entity.state === 'on' ?
-                          'rgba(110,180,100,0.15)' : 'transparent'; ]]]
-                  icon:
-                    - width: 28px
-                    - z-index: 1
-                    - color: >
-                        [[[ return entity.state === 'on' ? '#FF9800' :
-                        'var(--primary-text-color)'; ]]]
-                    - opacity: |
-                        [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
-                  name:
-                    - font-size: 13px
-                    - font-weight: 500
-                    - z-index: 1
-        card_mod:
-          style: |
-            ha-card {
-              background: rgba(30, 30, 35, 0.5) !important;
-              backdrop-filter: blur(16px);
-              -webkit-backdrop-filter: blur(16px);
-              border-radius: 16px !important;
-            }
-      - type: conditional
-        conditions:
-          - condition: numeric_state
-            above: 0
-            entity: sensor.ben_family_link_notifications
-        card:
-          type: custom:stack-in-card
-          mode: vertical
-          cards:
-            - type: custom:button-card
-              entity: sensor.ben_family_link_notifications
-              name: |
-                [[[ return `Notifications (${entity.state})` ]]]
-              tap_action:
-                action: none
-              show_icon: false
-              styles:
-                card:
-                  - height: 40px
-                  - box-shadow: none
-                  - border: none
-                  - padding: 12px 0 0 16px !important
-                  - margin: 0
-                  - background: transparent
-                name:
-                  - font-size: 18px
-                  - font-weight: bold
-                  - justify-self: start
-            - type: custom:mod-card
-              card_mod:
-                style: |
-                  ha-card {
-                    height: 4px;
-                    margin: 8px 16px;
-                    border-radius: 4px;
-                    background: rgba(152, 152, 157, 0.15) !important;
-                    box-shadow: none;
-                    border: none !important;
-                  }
-              card:
-                type: custom:mushroom-title-card
-                title: ""
-            - type: custom:auto-entities
-              card_param: cards
-              card:
-                type: custom:stack-in-card
-                mode: vertical
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 16px 16px 16px;
-                    }
-              filter:
-                template: |
-                  [
-                    {% set reqs = state_attr('sensor.ben_family_link_notifications', 'active_requests') or [] %}
-                    {% for req in reqs[:3] %}
-                      {
-                        "type": "custom:stack-in-card",
-                        "mode": "horizontal",
-                        "card_mod": {
-                          "style": "ha-card { background: rgba(0, 0, 0, 0.15) !important; border-radius: 12px; margin-bottom: 8px; box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1); }"
-                        },
-                        "cards": [
-                          {
-                            "type": "custom:mushroom-template-card",
-                            "primary": {{ req.title | default('') | tojson }},
-                            "secondary": {{ req.subtitle | default('') | tojson }},
-                            "icon": {{ ("mdi:web" if req.subtitle and "Website" in req.subtitle else "mdi:bell-outline") | tojson }},
-                            "icon_color": "disabled",
-                            "card_mod": {
-                              "style": ":host { flex: 1 !important; min-width: 0; } ha-card { background: transparent !important; box-shadow: none !important; border: none !important; }"
-                            }
-                            {% if req.icon_url %}
-                            , "picture": {{ req.icon_url | tojson }}
-                            {% endif %}
-                          },
-                              {
-                                  "type": "custom:mushroom-chips-card",
-                                  "alignment": "end",
-                                  "card_mod": {
-                                  "style": ":host { flex: 0 0 auto !important; align-self: center; } ha-card { background: transparent !important; box-shadow: none !important; border: none !important; padding-right: 12px; } .chip-container { justify-content: flex-end !important; }"
-                            },
-                                  "chips": [
-                                    {
-                                      "type": "action",
-                                      "icon": "mdi:check-all",
-                                      "icon_color": "grey",
-                                      "tap_action": {
-                                        "action": "call-service",
-                                        "service": "familylink.dismiss_request",
-                                        "data": {
-                                          "request_id": {{ req.id | tojson }}
-                                        }
-                                      }
-                                    }
-                                  ]
-                                }
-                        ]
-                      }{{ "," if not loop.last else "" }}
-                    {% endfor %}
-                    {% if reqs | length > 3 %}
-                            , {
-                              "type": "custom:mushroom-template-card",
-                              "primary": "+ {{ reqs | length - 3 }} more requests",
-                              "icon": "mdi:dots-horizontal",
-                              "icon_color": "disabled",
-                              "card_mod": {
-                                "style": "ha-card { background: transparent !important; box-shadow: none !important; border: none !important; --primary-text-color: rgba(255,255,255,0.5); }"
-                              }
-                            }
-                          {% endif %}
-                  ]
-          card_mod:
-            style: |
-              ha-card {
-                background: rgba(30, 30, 35, 0.5) !important;
-                backdrop-filter: blur(16px);
-                border-radius: 16px !important;
-              }
-      - type: custom:stack-in-card
-        mode: vertical
-        cards:
-          - type: custom:button-card
-            name: App Usage & Reports
-            tap_action:
-              action: none
-            styles:
-              card:
-                - height: 40px
-                - box-shadow: none
-                - border: none
-                - padding: 12px 0 0 16px !important
-                - margin: 0
-                - background: transparent
-              name:
-                - font-size: 18px
-                - font-weight: bold
-                - justify-self: start
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 4px;
-                  margin: 8px 16px;
-                  border-radius: 4px;
-                  background: rgba(152, 152, 157, 0.15) !important;
-                  box-shadow: none;
-                  border: none !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:simple-swipe-card
-            parameters:
-              spaceBetween: 12
-              pagination:
-                type: bullets
-                clickable: true
-            cards:
-              - type: markdown
-                title: Today's Top Apps
-                content: >-
-                  **Total:** {{
-                  states('sensor.ben_family_link_screen_time_today') }} min
-
-                  ---  {% set apps =
-                  state_attr('sensor.ben_family_link_screen_time_today',
-                  'top_apps') %}  {% if apps %}
-                    {% for app, time in apps.items() %}
-                    **{{ loop.index }}.** {{ app }} - *{{ time }}*
-                    {% endfor %}
-                  {% else %}
-                    No app data recorded for today yet.
-                  {% endif %}
-                card_mod:
-                  style: |
-                    ha-card {
-                      background-color: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 16px 16px 16px;
-                      font-size: 14px;
-                    }
-              - type: markdown
-                title: Last 7 Days
-                content: >-
-                  **Total:** {{
-                  states('sensor.ben_family_link_screen_time_7_days') }} min
-
-                  ---  {% set apps =
-                  state_attr('sensor.ben_family_link_screen_time_7_days',
-                  'top_apps') %}  {% if apps %}
-                    {% for app, time in apps.items() %}
-                    **{{ loop.index }}.** {{ app }} - *{{ time }}*
-                    {% endfor %}
-                  {% else %}
-                    No app data recorded for the last 7 days.
-                  {% endif %}
-                card_mod:
-                  style: |
-                    ha-card {
-                      background-color: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 16px 16px 16px;
-                      font-size: 14px;
-                    }
-              - type: markdown
-                title: Last 30 Days
-                content: >-
-                  **Total:** {{
-                  states('sensor.ben_family_link_screen_time_30_days') }} min
-
-                  ---  {% set apps =
-                  state_attr('sensor.ben_family_link_screen_time_30_days',
-                  'top_apps') %}  {% if apps %}
-                    {% for app, time in apps.items() %}
-                    **{{ loop.index }}.** {{ app }} - *{{ time }}*
-                    {% endfor %}
-                  {% else %}
-                    No app data recorded for the last 30 days.
-                  {% endif %}
-                card_mod:
-                  style: |
-                    ha-card {
-                      background-color: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 16px 16px 16px;
-                      font-size: 14px;
-                    }
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  padding: 0;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:stack-in-card
-            mode: horizontal
-            card_mod:
-              style: |
-                :host { --stack-card-gap: 0 !important; }
-                ha-card {
-                  padding: 0 !important;
-                  background: transparent !important;
-                }
-            cards:
-              - type: custom:button-card
-                entity: sensor.ben_family_link_apps_installed
-                name: Apps
-                icon: mdi:apps
-                show_state: true
-                state_display: |
-                  [[[ return (entity.state|| 0) + ' apps'; ]]]
-                tap_action:
-                  action: none
-                styles:
-                  card:
-                    - height: 90px
-                    - border: none
-                    - border-right: 1px solid rgba(152, 152, 157, 0.2)
-                    - border-radius: 0
-                    - padding: 10px 0
-                    - background: transparent
-                  icon:
-                    - width: 25px
-                    - color: var(--primary-color)
-                    - z-index: 1
-                  name:
-                    - font-size: 12px
-                    - font-weight: 500
-                    - opacity: 0.7
-                    - z-index: 1
-                  state:
-                    - font-size: 14px
-                    - font-weight: bold
-                    - z-index: 1
-              - type: custom:button-card
-                entity: sensor.ben_family_link_apps_installed
-                name: Blocked
-                icon: mdi:block-helper
-                show_state: true
-                state_display: >
-                  [[[ return (entity.attributes.number_blocked_apps || 0) + '
-                  apps'; ]]]
-                tap_action:
-                  action: none
-                card_mod:
-                  style: |
-                    :host ha-card { border-right: none !important; }
-                styles:
-                  card:
-                    - height: 90px
-                    - border: none
-                    - border-radius: 0
-                    - padding: 10px 0
-                    - background: transparent
-                  icon:
-                    - width: 25px
-                    - color: "#F44336"
-                    - z-index: 1
-                  name:
-                    - font-size: 12px
-                    - font-weight: 500
-                    - opacity: 0.7
-                    - z-index: 1
-                  state:
-                    - font-size: 14px
-                    - font-weight: bold
-                    - z-index: 1
-              - type: custom:button-card
-                entity: sensor.ben_family_link_apps_installed
-                name: Time Limited
-                icon: mdi:timer-sand
-                show_state: true
-                state_display: >
-                  [[[ return (entity.attributes.number_time_limited_apps || 0) +
-                  ' apps'; ]]]
-                tap_action:
-                  action: none
-                card_mod:
-                  style: |
-                    :host ha-card { border-right: none !important; }
-                styles:
-                  card:
-                    - height: 90px
-                    - border: none
-                    - border-radius: 0
-                    - padding: 10px 0
-                    - background: transparent
-                  icon:
-                    - width: 25px
-                    - color: "#ebb734"
-                    - z-index: 1
-                  name:
-                    - font-size: 12px
-                    - font-weight: 500
-                    - opacity: 0.7
-                    - z-index: 1
-                  state:
-                    - font-size: 14px
-                    - font-weight: bold
-                    - z-index: 1
-              - type: custom:button-card
-                entity: sensor.ben_family_link_apps_installed
-                name: Always allowed
-                icon: mdi:check-decagram-outline
-                show_state: true
-                state_display: >
-                  [[[ return (entity.attributes.  number_always_allow_apps || 0)
-                  + ' apps'; ]]]
-                tap_action:
-                  action: none
-                card_mod:
-                  style: |
-                    :host ha-card { border-right: none !important; }
-                styles:
-                  card:
-                    - height: 90px
-                    - border: none
-                    - border-radius: 0
-                    - padding: 10px 0
-                    - background: transparent
-                  icon:
-                    - width: 25px
-                    - color: "#1dab3e"
-                    - z-index: 1
-                  name:
-                    - font-size: 12px
-                    - font-weight: 500
-                    - opacity: 0.7
-                    - z-index: 1
-                  state:
-                    - font-size: 14px
-                    - font-weight: bold
-                    - z-index: 1
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  padding: 0;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
           - type: custom:stack-in-card
             mode: vertical
-            card_mod:
-              style: |
-                ha-card {
-                  background: transparent !important;
-                  border: none !important;
-                  box-shadow: none !important;
-                }
-            cards:
-              - type: custom:mushroom-select-card
-                entity: select.ben_family_link_target_app
-                name: Manage Specific App
-                icon: mdi:application-edit
-                layout: horizontal
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 8px 16px 0px 16px;
-                    }
-              - type: conditional
-                conditions:
-                  - condition: null
-                    entity: select.ben_family_link_target_app
-                    state_not: unknown
-                card:
-                  type: custom:mushroom-template-card
-                  entity: select.ben_family_link_target_app
-                  picture: >
-                    {{ state_attr('select.ben_family_link_target_app',
-                    'icon_url') }}
-                  primary: |
-                    {{ states('select.ben_family_link_target_app') }}
-                  secondary: >
-                    {% if state_attr('select.ben_family_link_target_app',
-                    'is_blocked') == True %}
-                      🚫 Currently Blocked
-                    {% elif state_attr('select.ben_family_link_target_app',
-                    'is_always_allowed') == True %}
-                      ✅ Always Allowed
-                    {% elif state_attr('select.ben_family_link_target_app',
-                    'has_daily_limit') == True %}
-                      ⏳ Limited to {{ state_attr('select.ben_family_link_target_app', 'daily_limit') }} mins
-                    {% else %}
-                      🟢 Unrestricted (Follows Global Limits)
-                    {% endif %}
-                  card_mod:
-                    style: |
-                      ha-card {
-                        background: rgba(0, 0, 0, 0.15) !important;
-                        border-radius: 12px;
-                        margin: 8px 16px;
-                        box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
-                      }
-              - type: custom:stack-in-card
-                mode: horizontal
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 12px;
-                    }
-                cards:
-                  - type: custom:button-card
-                    entity: select.ben_family_link_target_app
-                    name: >
-                      [[[ return entity.attributes.is_blocked ? 'Unblock' :
-                      'Block'; ]]]
-                    icon: >
-                      [[[ return entity.attributes.is_blocked ?
-                      'mdi:check-circle' : 'mdi:block-helper'; ]]]
-                    tap_action:
-                      action: call-service
-                      service: >
-                        [[[ return entity.attributes.is_blocked ?
-                        'familylink.unblock_app' : 'familylink.block_app'; ]]]
-                      data:
-                        device_id: switch.ben_family_link
-                        app_names:
-                          - "[[[ return entity.state; ]]]"
-                    styles:
-                      card:
-                        - height: 60px
-                        - background: >
-                            [[[ return entity.attributes.is_blocked ? 'rgba(76,
-                            175, 80, 0.15)' : 'rgba(244, 67, 54, 0.15)'; ]]]
-                        - border-radius: 12px
-                        - margin: 4px
-                        - border: none
-                      icon:
-                        - color: >
-                            [[[ return entity.attributes.is_blocked ? '#4CAF50'
-                            : '#F44336'; ]]]
-                        - width: 24px
-                      name:
-                        - font-size: 13px
-                        - font-weight: bold
-                  - type: custom:button-card
-                    entity: select.ben_family_link_target_app
-                    name: >
-                      [[[ return entity.attributes.is_always_allowed ? 'Normal'
-                      : 'Always Allow'; ]]]
-                    icon: >
-                      [[[ return entity.attributes.is_always_allowed ?
-                      'mdi:check-decagram' : 'mdi:check-decagram-outline'; ]]]
-                    tap_action:
-                      action: call-service
-                      service: familylink.service_set_app_limits
-                      data:
-                        device_id: switch.ben_family_link
-                        minutes: >
-                          [[[ return entity.attributes.is_always_allowed ? -1 :
-                          -2; ]]]
-                        app_names:
-                          - "[[[ return entity.state; ]]]"
-                    styles:
-                      card:
-                        - height: 60px
-                        - background: >
-                            [[[ return entity.attributes.is_always_allowed ?
-                            'rgba(33, 150, 243, 0.2)' : 'rgba(255, 255, 255,
-                            0.05)'; ]]]
-                        - border-radius: 12px
-                        - margin: 4px
-                        - border: none
-                      icon:
-                        - color: >
-                            [[[ return entity.attributes.is_always_allowed ?
-                            '#2196F3' : 'var(--primary-text-color)'; ]]]
-                        - width: 24px
-                      name:
-                        - font-size: 13px
-                        - font-weight: bold
-              - type: custom:stack-in-card
-                mode: horizontal
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                      padding: 0 12px 12px 12px;
-                    }
-                cards:
-                  - type: custom:button-card
-                    entity: select.ben_family_link_target_app
-                    name: 30m Limit
-                    icon: mdi:timer-sand
-                    tap_action:
-                      action: call-service
-                      service: familylink.service_set_app_limits
-                      data:
-                        device_id: switch.ben_family_link
-                        minutes: 30
-                        app_names:
-                          - "[[[ return entity.state; ]]]"
-                    styles:
-                      card:
-                        - height: 60px
-                        - background: rgba(255, 255, 255, 0.05)
-                        - border-radius: 12px
-                        - margin: 4px
-                        - border: none
-                      icon:
-                        - color: "#FF9800"
-                        - width: 24px
-                      name:
-                        - font-size: 13px
-                        - font-weight: bold
-                  - type: custom:button-card
-                    entity: select.ben_family_link_target_app
-                    name: 1h Limit
-                    icon: mdi:timer-sand
-                    tap_action:
-                      action: call-service
-                      service: familylink.service_set_app_limits
-                      data:
-                        device_id: switch.ben_family_link
-                        minutes: 60
-                        app_names:
-                          - "[[[ return entity.state; ]]]"
-                    styles:
-                      card:
-                        - height: 60px
-                        - background: rgba(255, 255, 255, 0.05)
-                        - border-radius: 12px
-                        - margin: 4px
-                        - border: none
-                      icon:
-                        - color: "#FF9800"
-                        - width: 24px
-                      name:
-                        - font-size: 13px
-                        - font-weight: bold
-                  - type: custom:button-card
-                    entity: select.ben_family_link_target_app
-                    name: Clear Limit
-                    icon: mdi:timer-off
-                    tap_action:
-                      action: call-service
-                      service: familylink.service_set_app_limits
-                      data:
-                        device_id: switch.ben_family_link
-                        minutes: -1
-                        app_names:
-                          - "[[[ return entity.state; ]]]"
-                    styles:
-                      card:
-                        - height: 60px
-                        - background: rgba(255, 255, 255, 0.05)
-                        - border-radius: 12px
-                        - margin: 4px
-                        - border: none
-                      icon:
-                        - color: var(--primary-text-color)
-                        - width: 24px
-                      name:
-                        - font-size: 13px
-                        - font-weight: bold
-        card_mod:
-          style: |
-            ha-card {
-              background: rgba(30, 30, 35, 0.5) !important;
-              backdrop-filter: blur(16px);
-              border-radius: 16px !important;
-            }
-  - type: grid
-    cards:
-      - type: custom:stack-in-card
-        mode: vertical
-        cards:
-          - type: custom:button-card
-            name: Ben's Phone
-            tap_action:
-              action: none
-            styles:
-              card:
-                - height: 40px
-                - box-shadow: none
-                - border: none
-                - padding: 12px 0 0 16px !important
-                - margin: 0 !important
-                - background: transparent
-              name:
-                - font-size: 18px
-                - font-weight: bold
-                - justify-self: start
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 4px;
-                  margin: 8px 16px;
-                  border-radius: 4px;
-                  background: rgba(152, 152, 157, 0.15) !important;
-                  box-shadow: none;
-                  border: none !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:button-card
-            entity: switch.bens_phone
-            show_state: false
-            show_label: false
-            show_name: false
-            show_icon: true
-            tap_action:
-              action: toggle
-            state:
-              - value: "on"
-                icon: mdi:cellphone
-                styles:
-                  icon:
-                    - color: "#4CAF50"
-              - value: "off"
-                icon: mdi:cellphone-lock
-                styles:
-                  icon:
-                    - color: "#F44336"
-            variables:
-              screen_data: |
-                [[[
-                  let device_sensor = states['sensor.bens_phone_screen_time_remaining'];
-                  let active_bonus = states['sensor.bens_phone_bonus_time_ends'];
-                  let used = device_sensor.state || 0;
-                  let limit = device_sensor.attributes.total_allowed_minutes || 0;
-                  let percent = device_sensor.attributes.percentage_used|| 0;
-                  let bonus = active_bonus.state && active_bonus.state !== 'unknown' ? parseFloat(active_bonus.state) : 0;
-                  return {
-                    limit: limit,
-                    used: used,
-                    percent: percent,
-                    bonus: bonus
-                  };
-                ]]]
-            styles:
-              grid:
-                - grid-template-areas: '"i n batt stat" "bar bar bar bar"'
-                - grid-template-columns: 40px auto auto 1fr
-                - grid-template-rows: 1fr auto
-                - grid-gap: 8px
-              card:
-                - padding: 8px 16px
-                - background: transparent
-                - border: none
-                - box-shadow: none
-              icon:
-                - grid-area: i
-                - width: 30px
-                - justify-self: start
-              name:
-                - grid-area: false
-                - justify-self: start
-                - align-self: center
-                - font-weight: bold
-                - font-size: 14px
-              custom_fields:
-                stat:
-                  - grid-area: stat
-                  - align-self: center
-                  - justify-self: end
-                  - font-size: 14px
-                  - font-weight: 500
-                  - opacity: 0.8
-                bar:
-                  - grid-area: bar
-                batt:
-                  - grid-area: batt
-                  - align-self: center
-                  - justify-self: start
-                  - padding-left: 4px
-                  - display: flex
-                  - align-items: center
-                  - height: 100%
-            custom_fields:
-              stat: |
-                [[[
-                  let total = variables.screen_data.limit;
-                  let used = total - variables.screen_data.used;
-                  let bonus = variables.screen_data.bonus;
-                  let base = `${used}m / ${total}m`;
-                  if (bonus > 0) {
-                    return base + ` <span style="color: #4CAF50;">(+${bonus}m)</span>`;
-                  }
-                  return base;
-                ]]]
-              bar: |
-                [[[
-                  let pct = variables.screen_data.percent;
-                  let color = "var(--primary-color)";
-                  if (pct >= 90) color = "#db4437";
-                  else if (pct >= 75) color = "#f4b400";
-
-                  return `
-                    <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
-                      <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
-                    </div>
-                  `;
-                ]]]
-              batt: |
-                [[[
-                const stateObj = states['sensor.bens_phone_battery_level'];
-                const lvl = parseInt(stateObj?.state);
-                if (isNaN(lvl)) return '';
-                let icon = stateObj.attributes.icon;
-                  if (!icon) {
-                    let rounded = Math.round(lvl / 10) * 10;
-                    icon = rounded >= 100 ? 'mdi:battery' : (rounded <= 0 ? 'mdi:battery-outline' : `mdi:battery-${rounded}`);
-                  }
-                  let color = lvl <= 20 ? '#F44336' : (lvl <= 40 ? '#F4B400' : 'rgba(255,255,255,0.55)');
-                  return `<span style="display:inline-flex;align-items:center;gap:3px;color:${color};font-size:12px;font-weight:600;line-height:14px;white-space:nowrap;"><ha-icon icon="${icon}" style="--mdc-icon-size:14px;width:14px;height:14px;color:${color};"></ha-icon>${lvl}%</span>`;
-                ]]]
-          - type: custom:button-card
-            entity: sensor.bens_phone_next_restriction
-            show_name: false
-            icon: None
-            show_state: true
-            state_display: |
-              [[[ return entity.attributes.next_restriction_str + ' min'; ]]]
-            styles:
-              card:
-                - height: 18px
-                - border: none
-                - border-radius: 0
-                - padding: 2px 0 !important
-                - background: transparent
-              state:
-                - font-size: 14px
-                - font-weight: normal
-                - z-index: 1
-          - type: custom:bubble-card
-            card_type: button
-            button_type: name
-            name: Manage Bonus Time
-            icon: mdi:timer-plus
-            show_icon: true
-            show_name: true
-            card_layout: large
-            styles: |
-              .bubble-button-card-container {
-                border-radius: 12px !important;
-                background: rgba(0, 0, 0, 0.15) !important;
-              }
-              .bubble-button-background {
-                  background: none !important;
-                }
-            card_mod:
-              style: |
-                ha-card {
-                  background: transparent !important;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            sub_button:
-              main:
-                - buttons_layout: inline
-                  group:
-                    - icon: mdi:fast-forward-15
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.bens_phone
-                          action_type: adjust
-                          minutes: 15
-                    - icon: mdi:fast-forward-30
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.bens_phone
-                          action_type: adjust
-                          minutes: 30
-                    - icon: mdi:fast-forward-60
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.bens_phone
-                          action_type: adjust
-                          minutes: 60
-                    - icon: mdi:cancel
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.bens_phone
-                          action_type: cancel
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  padding: 0;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:simple-swipe-card
-            auto_hide_pagination: 0
-            auto_height: false
-            cards:
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Today (Hourly)
-                  show_states: false
-                graph_span: 1d
-                span:
-                  start: day
-                yaxis:
-                  - min: 0
-                    max: 60
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  tooltip:
-                    enabled: true
-                  plotOptions:
-                    bar:
-                      columnWidth: 65%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: false
-                series:
-                  - entity: sensor.bens_phone_screen_time_today
-                    name: Min/Hour
-                    type: column
-                    group_by:
-                      duration: 1h
-                      func: diff
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 15
-                        color: "#a3e635"
-                      - value: 30
-                        color: "#facc15"
-                      - value: 45
-                        color: "#fb923c"
-                      - value: 55
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Yesterday
-                  show_states: false
-                graph_span: 1d
-                span:
-                  start: day
-                  offset: -1d
-                yaxis:
-                  - min: 0
-                    max: 60
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  tooltip:
-                    enabled: true
-                  plotOptions:
-                    bar:
-                      columnWidth: 65%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: false
-                series:
-                  - entity: sensor.bens_phone_screen_time_today
-                    name: Min/Hour
-                    type: column
-                    group_by:
-                      duration: 1h
-                      func: diff
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 15
-                        color: "#a3e635"
-                      - value: 30
-                        color: "#facc15"
-                      - value: 45
-                        color: "#fb923c"
-                      - value: 55
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Last 7 Days Overview
-                  show_states: false
-                graph_span: 7d
-                span:
-                  end: day
-                yaxis:
-                  - min: 0
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  xaxis:
-                    type: datetime
-                    labels:
-                      format: ddd
-                  plotOptions:
-                    bar:
-                      columnWidth: 50%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: true
-                    style:
-                      fontSize: 10px
-                      colors:
-                        - var(--primary-text-color)
-                  tooltip:
-                    x:
-                      format: EEEE, dd MMM yyyy
-                series:
-                  - entity: sensor.bens_phone_screen_time_last_7_days
-                    name: Total Mins
-                    type: column
-                    data_generator: >
-                      if (!entity.attributes ||
-                      !entity.attributes.daily_history) return []; return
-                      entity.attributes.daily_history.map((entry) => {
-                        return [new Date(entry.date).getTime(), entry.minutes];
-                      });
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 60
-                        color: "#facc15"
-                      - value: 120
-                        color: "#fb923c"
-                      - value: 180
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Last 30 Days
-                  show_states: false
-                graph_span: 30d
-                span:
-                  end: day
-                yaxis:
-                  - min: 0
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  xaxis:
-                    type: datetime
-                    labels:
-                      rotate: -45
-                      hideOverlappingLabels: true
-                      format: dd MMM
-                  plotOptions:
-                    bar:
-                      borderRadius: 2
-                  dataLabels:
-                    enabled: false
-                  tooltip:
-                    x:
-                      format: dd MMM yyyy
-                series:
-                  - entity: sensor.bens_phone_screen_time_last_30_days
-                    name: Total Mins
-                    type: column
-                    data_generator: >
-                      if (!entity.attributes ||
-                      !entity.attributes.daily_history) return []; return
-                      entity.attributes.daily_history.map((entry) => {
-                        return [new Date(entry.date).getTime(), entry.minutes];
-                      });
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 60
-                        color: "#facc15"
-                      - value: 120
-                        color: "#fb923c"
-                      - value: 180
-                        color: "#ef4444"
-            keep:
-              outer_padding: false
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  padding: 0;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:stack-in-card
-            mode: vertical
-            card_mod:
-              style: |
-                ha-card {
-                  background: transparent !important;
-                  border: none !important
-                  border-radius: 16px !important;
-                  margin-top: 16px;
-                }
             cards:
               - type: custom:button-card
-                name: Today's Schedule
+                name: Ben's screen time
                 tap_action:
                   action: none
                 styles:
@@ -1395,7 +25,7 @@ sections:
                     - margin: 0 !important
                     - background: transparent
                   name:
-                    - font-size: 15px
+                    - font-size: 20px
                     - font-weight: bold
                     - justify-self: start
               - type: custom:mod-card
@@ -1413,772 +43,2169 @@ sections:
                   type: custom:mushroom-title-card
                   title: ""
               - type: custom:stack-in-card
-                mode: vertical
+                mode: horizontal
+                card_mod:
+                  style: |
+                    :host { --stack-card-gap: 0 !important; }
+                    ha-card {
+                      padding: 0 !important;
+                      background: transparent !important;
+                      border-radius:0
+                    }
+                cards:
+                  - type: custom:button-card
+                    entity: switch.name_family_link
+                    name: Total time
+                    icon: |
+                      [[[
+                      if (entity.state === 'on') return 'mdi:clock-outline';
+                      return 'mdi:cancel';
+                      ]]]
+                    tap_action:
+                      action: toggle
+                    custom_fields:
+                      bg: ""
+                    show_state: true
+                    state_display: >
+                      [[[ return
+                      states['sensor.name_family_link_screen_time_today'].state
+                      +" mins" ]]]
+                    styles:
+                      card:
+                        - height: 90px
+                        - border: none
+                        - border-right: 1px solid rgba(152, 152, 157, 0.2)
+                        - border-radius: 0
+                        - padding: 10px 0 !important
+                        - background: transparent
+                      custom_fields:
+                        bg:
+                          - position: absolute
+                          - inset: 0 !important
+                          - z-index: 0 !important
+                          - pointer-events: none
+                          - background: |
+                              [[[
+                                if (entity && entity.state === 'on') return 'rgba(110,180,100,0.15)';
+                                return 'rgba(180,110,100,0.15)';
+                              ]]]
+                      icon:
+                        - width: 32px
+                        - color: >
+                            [[[if (entity && entity.state === 'on') return
+                            'rgb(100,180,100)';return 'rgba(180,100,100)']]]
+                        - z-index: 1
+                      name:
+                        - font-size: 13px
+                        - font-weight: 500
+                        - opacity: 0.7
+                        - z-index: 1
+                      state:
+                        - font-size: 16px
+                        - font-weight: bold
+                        - z-index: 1
+              - type: custom:mod-card
                 card_mod:
                   style: |
                     ha-card {
-                      background: rgba(0, 0, 0, 0.15) !important;
-                      border-radius: 12px;
-                      margin: 8px 16px;
-                      box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
-                      padding: 8px;
+                      height: 1px !important;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:stack-in-card
+                mode: horizontal
+                card_mod:
+                  style: |
+                    :host { --stack-card-gap: 0 !important; }
+                    ha-card {
+                      padding: 0 !important;
+                      background: transparent !important;
+                      border-radius: 0;
+                      margin: 0 !important;
                     }
                 cards:
-                  - type: custom:mushroom-template-card
-                    entity: switch.bens_phone_daily_limit_today
-                    primary: Daily Limit Today
-                    secondary: |
-                      {% if is_state(entity, 'unavailable') %}
-                        Schedule Off
-                      {% elif is_state(entity, 'on') %}
-                        Active
-                      {% else %}
-                        Off
-                      {% endif %}
+                  - type: custom:button-card
+                    entity: switch.name_family_link_daily_limit_schedule
+                    name: Daily Limit
                     icon: mdi:timer-sand
-                    icon_color: |
-                      {{ 'blue' if is_state(entity, 'on') else 'disabled' }}
                     tap_action:
                       action: toggle
-                    card_mod:
-                      style: >
-                        ha-card { background: transparent !important;
-                        box-shadow: none !important; border: none !important; }
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: switch.bens_phone_daily_limit_today
-                        state: "on"
-                    card:
-                      type: tile
-                      entity: number.bens_phone_today_s_limit
-                      name: Limit (Minutes)
-                      card_mod:
-                        style: >
-                          ha-card { background: transparent !important;
-                          box-shadow: none !important; border: none !important;
-                          margin-top: -8px;}
-              - type: custom:stack-in-card
-                mode: vertical
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: rgba(0, 0, 0, 0.15) !important;
-                      border-radius: 12px;
-                      margin: 8px 16px;
-                      box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
-                      padding: 8px;
-                    }
-                cards:
-                  - type: custom:mushroom-template-card
-                    entity: switch.bens_phone_bedtime_today
-                    primary: Bedtime Today
-                    secondary: |
-                      {% if is_state(entity, 'unavailable') %}
-                        Schedule Off
-                      {% elif is_state(entity, 'on') %}
-                        Active
-                      {% else %}
-                        Off
-                      {% endif %}
+                    custom_fields:
+                      bg: ""
+                    styles:
+                      card:
+                        - position: relative
+                        - overflow: hidden
+                        - height: 70px
+                        - border: none
+                        - border-right: 1px solid rgba(152, 152, 157, 0.2)
+                        - border-radius: 0 !important
+                        - padding: 10px 0
+                        - background: transparent
+                        - margin: 0 !important
+                      custom_fields:
+                        bg:
+                          - position: absolute
+                          - inset: 0 !important
+                          - z-index: 0 !important
+                          - pointer-events: none
+                          - background: |
+                              [[[
+                                if (entity && entity.state === 'on') return 'rgba(110,180,100,0.15)';
+                                return 'transparent';
+                              ]]]
+                      icon:
+                        - width: 28px
+                        - z-index: 1 !important
+                        - color: >
+                            [[[ return entity.state === 'on' ? '#FF9800' :
+                            'var(--primary-text-color)'; ]]]
+                        - opacity: |
+                            [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
+                      name:
+                        - font-size: 13px
+                        - font-weight: 500 !important
+                        - z-index: 1 !important
+                  - type: custom:button-card
+                    entity: switch.name_family_link_bedtime_schedule
+                    name: Bedtime
                     icon: mdi:weather-night
-                    icon_color: |
-                      {{ 'indigo' if is_state(entity, 'on') else 'disabled' }}
                     tap_action:
                       action: toggle
-                    card_mod:
-                      style: >
-                        ha-card { background: transparent !important;
-                        box-shadow: none !important; border: none !important; }
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: switch.bens_phone_bedtime_today
-                        state: "on"
-                    card:
-                      type: custom:stack-in-card
-                      mode: horizontal
-                      card_mod:
-                        style: >
-                          ha-card { background: transparent !important;
-                          box-shadow: none !important; border: none !important;
-                          margin-top: -8px;}
-                      cards:
-                        - type: tile
-                          entity: time.bens_phone_bedtime_today_start
-                          name: Start
-                          card_mod:
-                            style: >
-                              ha-card { background: transparent !important;
-                              box-shadow: none !important; border: none
-                              !important; }
-                        - type: tile
-                          entity: time.bens_phone_bedtime_today_stop
-                          name: End
-                          card_mod:
-                            style: >
-                              ha-card { background: transparent !important;
-                              box-shadow: none !important; border: none
-                              !important; }
-              - type: custom:stack-in-card
-                mode: vertical
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: rgba(0, 0, 0, 0.15) !important;
-                      border-radius: 12px;
-                      margin: 8px 16px;
-                      box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
-                      padding: 8px;
-                    }
-                cards:
-                  - type: custom:mushroom-template-card
-                    entity: switch.bens_phone_school_time_today
-                    primary: School Time Today
-                    secondary: |
-                      {% if is_state(entity, 'unavailable') %}
-                        Schedule Off
-                      {% elif is_state(entity, 'on') %}
-                        Active
-                      {% else %}
-                        Off
-                      {% endif %}
+                    custom_fields:
+                      bg: ""
+                    styles:
+                      card:
+                        - position: relative
+                        - overflow: hidden
+                        - height: 70px
+                        - border: none
+                        - border-right: 1px solid rgba(152, 152, 157, 0.2)
+                        - border-radius: 0 !important
+                        - padding: 10px 0
+                        - background: transparent
+                        - margin: 0 !important
+                      custom_fields:
+                        bg:
+                          - position: absolute
+                          - inset: 0
+                          - z-index: 0
+                          - pointer-events: none
+                          - background: >
+                              [[[ return entity.state === 'on' ?
+                              'rgba(110,180,100,0.15)' : 'transparent'; ]]]
+                      icon:
+                        - width: 28px
+                        - z-index: 1
+                        - color: >
+                            [[[ return entity.state === 'on' ? '#FF9800' :
+                            'var(--primary-text-color)'; ]]]
+                        - opacity: |
+                            [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
+                      name:
+                        - font-size: 13px
+                        - font-weight: 500
+                        - z-index: 1
+                  - type: custom:button-card
+                    entity: switch.name_family_link_school_time_schedule
+                    name: School Time
                     icon: mdi:school
-                    icon_color: |
-                      {{ 'amber' if is_state(entity, 'on') else 'disabled' }}
                     tap_action:
                       action: toggle
-                    card_mod:
-                      style: >
-                        ha-card { background: transparent !important;
-                        box-shadow: none !important; border: none !important; }
-                  - type: conditional
-                    conditions:
-                      - condition: state
-                        entity: switch.bens_phone_school_time_today
-                        state: "on"
+                    custom_fields:
+                      bg: ""
+                    styles:
+                      card:
+                        - position: relative
+                        - overflow: hidden
+                        - height: 70px
+                        - border: none
+                        - border-radius: 0 !important
+                        - padding: 10px 0
+                        - background: transparent
+                        - margin: 0 !important
+                      custom_fields:
+                        bg:
+                          - position: absolute
+                          - inset: 0
+                          - z-index: 0
+                          - pointer-events: none
+                          - transition: background 120ms ease
+                          - background: >
+                              [[[ return entity.state === 'on' ?
+                              'rgba(110,180,100,0.15)' : 'transparent'; ]]]
+                      icon:
+                        - width: 28px
+                        - z-index: 1
+                        - color: >
+                            [[[ return entity.state === 'on' ? '#FF9800' :
+                            'var(--primary-text-color)'; ]]]
+                        - opacity: |
+                            [[[ return entity.state === 'on' ? '1' : '0.5'; ]]]
+                      name:
+                        - font-size: 13px
+                        - font-weight: 500
+                        - z-index: 1
+            card_mod:
+              style: |
+                ha-card {
+                  background: rgba(30, 30, 35, 0.5) !important;
+                  backdrop-filter: blur(16px);
+                  -webkit-backdrop-filter: blur(16px);
+                  border-radius: 16px !important;
+                }
+          - type: conditional
+            conditions:
+              - condition: numeric_state
+                above: 0
+                entity: sensor.name_family_link_notifications
+            card:
+              type: custom:stack-in-card
+              mode: vertical
+              cards:
+                - type: custom:button-card
+                  entity: sensor.name_family_link_notifications
+                  name: |
+                    [[[ return `Notifications (${entity.state})` ]]]
+                  tap_action:
+                    action: none
+                  show_icon: false
+                  styles:
                     card:
-                      type: custom:stack-in-card
-                      mode: horizontal
-                      card_mod:
-                        style: >
-                          ha-card { background: transparent !important;
-                          box-shadow: none !important; border: none !important;
-                          margin-top: -8px;}
-                      cards:
-                        - type: tile
-                          entity: time.bens_phone_school_time_today_start
-                          name: Start
-                          card_mod:
-                            style: >
-                              ha-card { background: transparent !important;
-                              box-shadow: none !important; border: none
-                              !important; }
-                        - type: tile
-                          entity: time.bens_phone_school_time_today_stop
-                          name: End
-                          card_mod:
-                            style: >
-                              ha-card { background: transparent !important;
-                              box-shadow: none !important; border: none
-                              !important; }
+                      - height: 40px
+                      - box-shadow: none
+                      - border: none
+                      - padding: 12px 0 0 16px !important
+                      - margin: 0
+                      - background: transparent
+                    name:
+                      - font-size: 18px
+                      - font-weight: bold
+                      - justify-self: start
+                - type: custom:mod-card
+                  card_mod:
+                    style: |
+                      ha-card {
+                        height: 4px;
+                        margin: 8px 16px;
+                        border-radius: 4px;
+                        background: rgba(152, 152, 157, 0.15) !important;
+                        box-shadow: none;
+                        border: none !important;
+                      }
+                  card:
+                    type: custom:mushroom-title-card
+                    title: ""
+                - type: custom:auto-entities
+                  card_param: cards
+                  card:
+                    type: custom:stack-in-card
+                    mode: vertical
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 16px 16px 16px;
+                        }
+                  filter:
+                    template: |
+                      [
+                        {% set reqs = state_attr('sensor.name_family_link_notifications', 'active_requests') or [] %}
+                        {% for req in reqs[:3] %}
+                          {
+                            "type": "custom:stack-in-card",
+                            "mode": "horizontal",
+                            "card_mod": {
+                              "style": "ha-card { background: rgba(0, 0, 0, 0.15) !important; border-radius: 12px; margin-bottom: 8px; box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1); }"
+                            },
+                            "cards": [
+                              {
+                                "type": "custom:mushroom-template-card",
+                                "primary": {{ req.title | default('') | tojson }},
+                                "secondary": {{ req.subtitle | default('') | tojson }},
+                                "icon": {{ ("mdi:web" if req.subtitle and "Website" in req.subtitle else "mdi:bell-outline") | tojson }},
+                                "icon_color": "disabled",
+                                "card_mod": {
+                                  "style": ":host { flex: 1 !important; min-width: 0; } ha-card { background: transparent !important; box-shadow: none !important; border: none !important; }"
+                                }
+                                {% if req.icon_url %}
+                                , "picture": {{ req.icon_url | tojson }}
+                                {% endif %}
+                              },
+                                  {
+                                      "type": "custom:mushroom-chips-card",
+                                      "alignment": "end",
+                                      "card_mod": {
+                                      "style": ":host { flex: 0 0 auto !important; align-self: center; } ha-card { background: transparent !important; box-shadow: none !important; border: none !important; padding-right: 12px; } .chip-container { justify-content: flex-end !important; }"
+                                },
+                                      "chips": [
+                                        {
+                                          "type": "action",
+                                          "icon": "mdi:check-all",
+                                          "icon_color": "grey",
+                                          "tap_action": {
+                                            "action": "call-service",
+                                            "service": "familylink.service_dismiss_notification",
+                                            "data": {
+                                              "device_id": "switch.name_family_link",
+                                              "notification_id": {{ req.id | tojson }}
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                            ]
+                          }{{ "," if not loop.last else "" }}
+                        {% endfor %}
+                        {% if reqs | length > 3 %}
+                                , {
+                                  "type": "custom:mushroom-template-card",
+                                  "primary": "+ {{ reqs | length - 3 }} more requests",
+                                  "icon": "mdi:dots-horizontal",
+                                  "icon_color": "disabled",
+                                  "card_mod": {
+                                    "style": "ha-card { background: transparent !important; box-shadow: none !important; border: none !important; --primary-text-color: rgba(255,255,255,0.5); }"
+                                  }
+                                }
+                              {% endif %}
+                      ]
+              card_mod:
+                style: |
+                  ha-card {
+                    background: rgba(30, 30, 35, 0.5) !important;
+                    backdrop-filter: blur(16px);
+                    border-radius: 16px !important;
+                  }
+          - type: custom:stack-in-card
+            mode: vertical
+            cards:
+              - type: custom:button-card
+                name: App Usage & Reports
+                tap_action:
+                  action: none
+                styles:
+                  card:
+                    - height: 40px
+                    - box-shadow: none
+                    - border: none
+                    - padding: 12px 0 0 16px !important
+                    - margin: 0
+                    - background: transparent
+                  name:
+                    - font-size: 18px
+                    - font-weight: bold
+                    - justify-self: start
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 4px;
+                      margin: 8px 16px;
+                      border-radius: 4px;
+                      background: rgba(152, 152, 157, 0.15) !important;
+                      box-shadow: none;
+                      border: none !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:simple-swipe-card
+                parameters:
+                  spaceBetween: 12
+                  pagination:
+                    type: bullets
+                    clickable: true
+                cards:
+                  - type: markdown
+                    title: Today's Top Apps
+                    content: >-
+                      **Total:** {{
+                      states('sensor.name_family_link_screen_time_today') }} min
+
+                      ---  {% set apps =
+                      state_attr('sensor.name_family_link_screen_time_today',
+                      'top_apps') %}  {% if apps %}
+                        {% for app, time in apps.items() %}
+                        **{{ loop.index }}.** {{ app }} - *{{ time }}*
+                        {% endfor %}
+                      {% else %}
+                        No app data recorded for today yet.
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background-color: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 16px 16px 16px;
+                          font-size: 14px;
+                        }
+                  - type: markdown
+                    title: Last 7 Days
+                    content: >-
+                      **Total:** {{
+                      states('sensor.name_family_link_screen_time_7_days') }} min
+
+                      ---  {% set apps =
+                      state_attr('sensor.name_family_link_screen_time_7_days',
+                      'top_apps') %}  {% if apps %}
+                        {% for app, time in apps.items() %}
+                        **{{ loop.index }}.** {{ app }} - *{{ time }}*
+                        {% endfor %}
+                      {% else %}
+                        No app data recorded for the last 7 days.
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background-color: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 16px 16px 16px;
+                          font-size: 14px;
+                        }
+                  - type: markdown
+                    title: Last 30 Days
+                    content: >-
+                      **Total:** {{
+                      states('sensor.name_family_link_screen_time_30_days') }}
+                      min
+
+                      ---  {% set apps =
+                      state_attr('sensor.name_family_link_screen_time_30_days',
+                      'top_apps') %}  {% if apps %}
+                        {% for app, time in apps.items() %}
+                        **{{ loop.index }}.** {{ app }} - *{{ time }}*
+                        {% endfor %}
+                      {% else %}
+                        No app data recorded for the last 30 days.
+                      {% endif %}
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background-color: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 16px 16px 16px;
+                          font-size: 14px;
+                        }
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 1px;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      padding: 0;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:stack-in-card
+                mode: horizontal
+                card_mod:
+                  style: |
+                    :host { --stack-card-gap: 0 !important; }
+                    ha-card {
+                      padding: 0 !important;
+                      background: transparent !important;
+                    }
+                cards:
+                  - type: custom:button-card
+                    entity: sensor.name_family_link_apps_installed
+                    name: Apps
+                    icon: mdi:apps
+                    show_state: true
+                    state_display: |
+                      [[[ return (entity.state|| 0) + ' apps'; ]]]
+                    tap_action:
+                      action: none
+                    styles:
+                      card:
+                        - height: 90px
+                        - border: none
+                        - border-right: 1px solid rgba(152, 152, 157, 0.2)
+                        - border-radius: 0
+                        - padding: 10px 0
+                        - background: transparent
+                      icon:
+                        - width: 25px
+                        - color: var(--primary-color)
+                        - z-index: 1
+                      name:
+                        - font-size: 12px
+                        - font-weight: 500
+                        - opacity: 0.7
+                        - z-index: 1
+                      state:
+                        - font-size: 14px
+                        - font-weight: bold
+                        - z-index: 1
+                  - type: custom:button-card
+                    entity: sensor.name_family_link_apps_installed
+                    name: Blocked
+                    icon: mdi:block-helper
+                    show_state: true
+                    state_display: >
+                      [[[ return (entity.attributes.number_blocked_apps || 0) +
+                      ' apps'; ]]]
+                    tap_action:
+                      action: none
+                    card_mod:
+                      style: |
+                        :host ha-card { border-right: none !important; }
+                    styles:
+                      card:
+                        - height: 90px
+                        - border: none
+                        - border-radius: 0
+                        - padding: 10px 0
+                        - background: transparent
+                      icon:
+                        - width: 25px
+                        - color: "#F44336"
+                        - z-index: 1
+                      name:
+                        - font-size: 12px
+                        - font-weight: 500
+                        - opacity: 0.7
+                        - z-index: 1
+                      state:
+                        - font-size: 14px
+                        - font-weight: bold
+                        - z-index: 1
+                  - type: custom:button-card
+                    entity: sensor.name_family_link_apps_installed
+                    name: Time Limited
+                    icon: mdi:timer-sand
+                    show_state: true
+                    state_display: >
+                      [[[ return (entity.attributes.number_time_limited_apps ||
+                      0) + ' apps'; ]]]
+                    tap_action:
+                      action: none
+                    card_mod:
+                      style: |
+                        :host ha-card { border-right: none !important; }
+                    styles:
+                      card:
+                        - height: 90px
+                        - border: none
+                        - border-radius: 0
+                        - padding: 10px 0
+                        - background: transparent
+                      icon:
+                        - width: 25px
+                        - color: "#ebb734"
+                        - z-index: 1
+                      name:
+                        - font-size: 12px
+                        - font-weight: 500
+                        - opacity: 0.7
+                        - z-index: 1
+                      state:
+                        - font-size: 14px
+                        - font-weight: bold
+                        - z-index: 1
+                  - type: custom:button-card
+                    entity: sensor.name_family_link_apps_installed
+                    name: Always allowed
+                    icon: mdi:check-decagram-outline
+                    show_state: true
+                    state_display: >
+                      [[[ return (entity.attributes.  number_always_allow_apps
+                      || 0) + ' apps'; ]]]
+                    tap_action:
+                      action: none
+                    card_mod:
+                      style: |
+                        :host ha-card { border-right: none !important; }
+                    styles:
+                      card:
+                        - height: 90px
+                        - border: none
+                        - border-radius: 0
+                        - padding: 10px 0
+                        - background: transparent
+                      icon:
+                        - width: 25px
+                        - color: "#1dab3e"
+                        - z-index: 1
+                      name:
+                        - font-size: 12px
+                        - font-weight: 500
+                        - opacity: 0.7
+                        - z-index: 1
+                      state:
+                        - font-size: 14px
+                        - font-weight: bold
+                        - z-index: 1
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 1px;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      padding: 0;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
               - type: custom:stack-in-card
                 mode: vertical
                 card_mod:
                   style: |
                     ha-card {
-                      background: rgba(0, 0, 0, 0.15) !important;
-                      border-radius: 12px;
-                      margin: 8px 16px 16px 16px;
-                      box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
-                      padding: 4px;
+                      background: transparent !important;
+                      border: none !important;
+                      box-shadow: none !important;
                     }
                 cards:
-                  - type: custom:mushroom-template-card
-                    primary: Find Phone
-                    icon: mdi:volume-high
-                    icon_color: amber
-                    entity: button.bens_phone_ring
-                    tap_action:
-                      action: call-service
-                      service: button.press
-                      target:
-                        entity_id: button.bens_phone_ring
+                  - type: custom:mushroom-select-card
+                    entity: select.name_family_link_target_app
+                    name: Manage Specific App
+                    icon: mdi:application-edit
+                    layout: horizontal
                     card_mod:
-                      style: >
-                        ha-card { background: transparent !important;
-                        box-shadow: none !important; border: none !important; }
-        card_mod:
-          style: |
-            ha-card {
-              background: rgba(30, 30, 35, 0.5) !important;
-              backdrop-filter: blur(16px);
-              border-radius: 16px !important;
-            }
-  - type: grid
-    cards:
-      - type: custom:stack-in-card
-        mode: vertical
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 8px 16px 0px 16px;
+                        }
+                  - type: conditional
+                    conditions:
+                      - condition: null
+                        entity: select.name_family_link_target_app
+                        state_not: unknown
+                    card:
+                      type: custom:mushroom-template-card
+                      entity: select.name_family_link_target_app
+                      picture: >
+                        {{ state_attr('select.name_family_link_target_app',
+                        'icon_url') }}
+                      primary: |
+                        {{ states('select.name_family_link_target_app') }}
+                      secondary: >
+                        {% if state_attr('select.name_family_link_target_app',
+                        'is_blocked') == True %}
+                          🚫 Currently Blocked
+                        {% elif state_attr('select.name_family_link_target_app',
+                        'is_always_allowed') == True %}
+                          ✅ Always Allowed
+                        {% elif state_attr('select.name_family_link_target_app',
+                        'has_daily_limit') == True %}
+                          ⏳ Limited to {{ state_attr('select.name_family_link_target_app', 'daily_limit') }} mins
+                        {% else %}
+                          🟢 Unrestricted (Follows Global Limits)
+                        {% endif %}
+                      card_mod:
+                        style: |
+                          ha-card {
+                            background: rgba(0, 0, 0, 0.15) !important;
+                            border-radius: 12px;
+                            margin: 8px 16px;
+                            box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
+                          }
+                  - type: custom:stack-in-card
+                    mode: horizontal
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 12px;
+                        }
+                    cards:
+                      - type: custom:button-card
+                        entity: select.name_family_link_target_app
+                        name: >
+                          [[[ return entity.attributes.is_blocked ? 'Unblock' :
+                          'Block'; ]]]
+                        icon: >
+                          [[[ return entity.attributes.is_blocked ?
+                          'mdi:check-circle' : 'mdi:block-helper'; ]]]
+                        tap_action:
+                          action: call-service
+                          service: >
+                            [[[ return entity.attributes.is_blocked ?
+                            'familylink.unblock_app' : 'familylink.block_app';
+                            ]]]
+                          data:
+                            device_id: switch.name_family_link
+                            app_names:
+                              - "[[[ return entity.state; ]]]"
+                        styles:
+                          card:
+                            - height: 60px
+                            - background: >
+                                [[[ return entity.attributes.is_blocked ?
+                                'rgba(76, 175, 80, 0.15)' : 'rgba(244, 67, 54,
+                                0.15)'; ]]]
+                            - border-radius: 12px
+                            - margin: 4px
+                            - border: none
+                          icon:
+                            - color: >
+                                [[[ return entity.attributes.is_blocked ?
+                                '#4CAF50' : '#F44336'; ]]]
+                            - width: 24px
+                          name:
+                            - font-size: 13px
+                            - font-weight: bold
+                      - type: custom:button-card
+                        entity: select.name_family_link_target_app
+                        name: >
+                          [[[ return entity.attributes.is_always_allowed ?
+                          'Normal' : 'Always Allow'; ]]]
+                        icon: >
+                          [[[ return entity.attributes.is_always_allowed ?
+                          'mdi:check-decagram' : 'mdi:check-decagram-outline';
+                          ]]]
+                        tap_action:
+                          action: call-service
+                          service: familylink.service_set_app_limits
+                          data:
+                            device_id: switch.name_family_link
+                            minutes: >
+                              [[[ return entity.attributes.is_always_allowed ?
+                              -1 : -2; ]]]
+                            app_names:
+                              - "[[[ return entity.state; ]]]"
+                        styles:
+                          card:
+                            - height: 60px
+                            - background: >
+                                [[[ return entity.attributes.is_always_allowed ?
+                                'rgba(33, 150, 243, 0.2)' : 'rgba(255, 255, 255,
+                                0.05)'; ]]]
+                            - border-radius: 12px
+                            - margin: 4px
+                            - border: none
+                          icon:
+                            - color: >
+                                [[[ return entity.attributes.is_always_allowed ?
+                                '#2196F3' : 'var(--primary-text-color)'; ]]]
+                            - width: 24px
+                          name:
+                            - font-size: 13px
+                            - font-weight: bold
+                  - type: custom:stack-in-card
+                    mode: horizontal
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                          padding: 0 12px 12px 12px;
+                        }
+                    cards:
+                      - type: custom:button-card
+                        entity: select.name_family_link_target_app
+                        name: 30m Limit
+                        icon: mdi:timer-sand
+                        tap_action:
+                          action: call-service
+                          service: familylink.service_set_app_limits
+                          data:
+                            device_id: switch.name_family_link
+                            minutes: 30
+                            app_names:
+                              - "[[[ return entity.state; ]]]"
+                        styles:
+                          card:
+                            - height: 60px
+                            - background: rgba(255, 255, 255, 0.05)
+                            - border-radius: 12px
+                            - margin: 4px
+                            - border: none
+                          icon:
+                            - color: "#FF9800"
+                            - width: 24px
+                          name:
+                            - font-size: 13px
+                            - font-weight: bold
+                      - type: custom:button-card
+                        entity: select.name_family_link_target_app
+                        name: 1h Limit
+                        icon: mdi:timer-sand
+                        tap_action:
+                          action: call-service
+                          service: familylink.service_set_app_limits
+                          data:
+                            device_id: switch.name_family_link
+                            minutes: 60
+                            app_names:
+                              - "[[[ return entity.state; ]]]"
+                        styles:
+                          card:
+                            - height: 60px
+                            - background: rgba(255, 255, 255, 0.05)
+                            - border-radius: 12px
+                            - margin: 4px
+                            - border: none
+                          icon:
+                            - color: "#FF9800"
+                            - width: 24px
+                          name:
+                            - font-size: 13px
+                            - font-weight: bold
+                      - type: custom:button-card
+                        entity: select.name_family_link_target_app
+                        name: Clear Limit
+                        icon: mdi:timer-off
+                        tap_action:
+                          action: call-service
+                          service: familylink.service_set_app_limits
+                          data:
+                            device_id: switch.name_family_link
+                            minutes: -1
+                            app_names:
+                              - "[[[ return entity.state; ]]]"
+                        styles:
+                          card:
+                            - height: 60px
+                            - background: rgba(255, 255, 255, 0.05)
+                            - border-radius: 12px
+                            - margin: 4px
+                            - border: none
+                          icon:
+                            - color: var(--primary-text-color)
+                            - width: 24px
+                          name:
+                            - font-size: 13px
+                            - font-weight: bold
+            card_mod:
+              style: |
+                ha-card {
+                  background: rgba(30, 30, 35, 0.5) !important;
+                  backdrop-filter: blur(16px);
+                  border-radius: 16px !important;
+                }
+      - type: grid
         cards:
-          - type: custom:button-card
-            name: Ben's Chromebook
-            tap_action:
-              action: none
-            styles:
-              card:
-                - height: 40px
-                - box-shadow: none
-                - border: none
-                - padding: 12px 0 0 16px !important
-                - background: transparent
-              name:
-                - font-size: 18px
-                - font-weight: bold
-                - justify-self: start
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 4px;
-                  margin: 8px 16px;
-                  border-radius: 4px;
-                  background: rgba(152, 152, 157, 0.15) !important;
-                  box-shadow: none;
-                  border: none !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:button-card
-            entity: switch.ben_s_chromebook
-            show_state: false
-            show_label: false
-            show_name: false
-            show_icon: true
-            tap_action:
-              action: toggle
-            state:
-              - value: "on"
-                icon: mdi:laptop
-                styles:
-                  icon:
-                    - color: "#4CAF50"
-              - value: "off"
-                icon: mdi:laptop-off
-                styles:
-                  icon:
-                    - color: "#F44336"
-            variables:
-              screen_data: |
-                [[[
-                  let device_sensor = states['sensor.ben_s_chromebook_screen_time_remaining'];
-                  let active_bonus = states['sensor.ben_s_chromebook_bonus_time_ends'];
-                  let used = device_sensor.state || 0;
-                  let limit = device_sensor.attributes.total_allowed_minutes || 0;
-                  let percent = device_sensor.attributes.percentage_used || 0;
-                  let bonus = active_bonus.state && active_bonus.state !== 'unknown' ? parseFloat(active_bonus.state) : 0;
-                  return {
-                    limit: limit,
-                    used: used,
-                    percent: percent,
-                    bonus: bonus
-                  };
-                ]]]
-            styles:
-              grid:
-                - grid-template-areas: '"i n n stat" "bar bar bar bar"'
-                - grid-template-columns: 40px auto auto 1fr
-                - grid-template-rows: 1fr auto
-                - grid-gap: 8px
-              card:
-                - padding: 8px 16px
-                - background: transparent
-                - border: none
-                - box-shadow: none
-              icon:
-                - grid-area: i
-                - width: 30px
-                - justify-self: start
-              name:
-                - grid-area: false
-                - justify-self: start
-                - align-self: center
-                - font-weight: bold
-                - font-size: 14px
-              custom_fields:
-                stat:
-                  - grid-area: stat
-                  - align-self: center
-                  - justify-self: end
-                  - font-size: 14px
-                  - font-weight: 500
-                  - opacity: 0.8
-                bar:
-                  - grid-area: bar
-            custom_fields:
-              stat: |
-                [[[
-                  let total = variables.screen_data.limit;
-                  let used = total - variables.screen_data.used;
-                  let bonus = variables.screen_data.bonus;
-                  let base = `${used}m / ${total}m`;
-                  if (bonus > 0) {
-                    return base + ` <span style="color: #4CAF50;">(+${bonus}m)</span>`;
-                  }
-                  return base;
-                ]]]
-              bar: |
-                [[[
-                  let pct = variables.screen_data.percent;
-                  let color = "var(--primary-color)";
-                  if (pct >= 90) color = "#db4437";
-                  else if (pct >= 75) color = "#f4b400";
-
-                  return `
-                    <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
-                      <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
-                    </div>
-                  `;
-                ]]]
-          - type: custom:button-card
-            entity: sensor.ben_s_chromebook_next_restriction
-            show_name: false
-            icon: None
-            show_state: true
-            state_display: |
-              [[[ return entity.attributes.next_restriction_str + ' min'; ]]]
-            styles:
-              card:
-                - height: 18px
-                - border: none
-                - border-radius: 0
-                - padding: 2px 0 !important
-                - background: transparent
-              state:
-                - font-size: 14px
-                - font-weight: normal
-                - z-index: 1
-          - type: custom:bubble-card
-            card_type: button
-            button_type: name
-            name: Manage Bonus Time
-            icon: mdi:timer-plus
-            show_icon: true
-            show_name: true
-            card_layout: large
-            styles: |
-              .bubble-button-card-container {
-                border-radius: 12px !important;
-                background-color: rgba(0, 0, 0, 0.15) !important;
-              }
-            card_mod:
-              style: |
-                ha-card {
-                  background: transparent !important;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            sub_button:
-              main:
-                - buttons_layout: inline
-                  group:
-                    - icon: mdi:fast-forward-15
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.ben_s_chromebook
-                          action_type: adjust
-                          minutes: 15
-                    - icon: mdi:fast-forward-30
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.ben_s_chromebook
-                          action_type: adjust
-                          minutes: 30
-                    - icon: mdi:fast-forward-60
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.ben_s_chromebook
-                          action_type: adjust
-                          minutes: 60
-                    - icon: mdi:cancel
-                      show_background: true
-                      tap_action:
-                        action: call-service
-                        service: familylink.manage_bonus_time
-                        data:
-                          device_id: switch.ben_s_chromebook
-                          action_type: cancel
-          - type: custom:mod-card
-            card_mod:
-              style: |
-                ha-card {
-                  height: 1px;
-                  background: rgba(152, 152, 157, 0.2) !important;
-                  box-shadow: none;
-                  padding: 0;
-                  border: none !important;
-                  margin: 8px 16px !important;
-                }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: custom:simple-swipe-card
-            auto_hide_pagination: 0
-            auto_height: false
+          - type: custom:stack-in-card
+            mode: vertical
             cards:
-              - type: custom:apexcharts-card
+              - type: custom:button-card
+                name: Ben's Phone
+                tap_action:
+                  action: none
+                styles:
+                  card:
+                    - height: 40px
+                    - box-shadow: none
+                    - border: none
+                    - padding: 12px 0 0 16px !important
+                    - margin: 0 !important
+                    - background: transparent
+                  name:
+                    - font-size: 18px
+                    - font-weight: bold
+                    - justify-self: start
+              - type: custom:mod-card
                 card_mod:
                   style: |
                     ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
+                      height: 4px;
+                      margin: 8px 16px;
+                      border-radius: 4px;
+                      background: rgba(152, 152, 157, 0.15) !important;
+                      box-shadow: none;
                       border: none !important;
                     }
-                header:
-                  show: true
-                  title: Today (Hourly)
-                  show_states: false
-                graph_span: 1d
-                span:
-                  start: day
-                yaxis:
-                  - min: 0
-                    max: 60
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  tooltip:
-                    enabled: true
-                  plotOptions:
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:button-card
+                entity: switch.names_phone
+                show_state: false
+                show_label: false
+                show_name: false
+                show_icon: true
+                tap_action:
+                  action: toggle
+                state:
+                  - value: "on"
+                    icon: mdi:cellphone
+                    styles:
+                      icon:
+                        - color: "#4CAF50"
+                  - value: "off"
+                    icon: mdi:cellphone-lock
+                    styles:
+                      icon:
+                        - color: "#F44336"
+                variables:
+                  screen_data: |
+                    [[[
+                      let device_sensor = states['sensor.names_phone_screen_time_remaining'];
+                      let active_bonus = states['sensor.names_phone_bonus_time_ends'];
+                      let bonus_mins = active_bonus.attributes.remaining_mins;
+                      let used = device_sensor.state || 0;
+                      let limit = device_sensor.attributes.total_allowed_minutes || 0;
+                      let percent = device_sensor.attributes.percentage_used|| 0;
+                      let bonus = active_bonus.state && active_bonus.state !== 'unknown' ? bonus_mins : 0;
+                      return {
+                        limit: limit,
+                        used: used,
+                        percent: percent,
+                        bonus: bonus
+                      };
+                    ]]]
+                styles:
+                  grid:
+                    - grid-template-areas: '"i n batt stat" "bar bar bar bar"'
+                    - grid-template-columns: 40px auto auto 1fr
+                    - grid-template-rows: 1fr auto
+                    - grid-gap: 8px
+                  card:
+                    - padding: 8px 16px
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                  icon:
+                    - grid-area: i
+                    - width: 30px
+                    - justify-self: start
+                  name:
+                    - grid-area: false
+                    - justify-self: start
+                    - align-self: center
+                    - font-weight: bold
+                    - font-size: 14px
+                  custom_fields:
+                    stat:
+                      - grid-area: stat
+                      - align-self: center
+                      - justify-self: end
+                      - font-size: 14px
+                      - font-weight: 500
+                      - opacity: 0.8
                     bar:
-                      columnWidth: 65%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: false
-                series:
-                  - entity: sensor.ben_s_chromebook_screen_time_today
-                    name: Min/Hour
-                    type: column
-                    group_by:
-                      duration: 1h
-                      func: diff
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 15
-                        color: "#a3e635"
-                      - value: 30
-                        color: "#facc15"
-                      - value: 45
-                        color: "#fb923c"
-                      - value: 55
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Yesterday
-                  show_states: false
-                graph_span: 1d
-                span:
-                  start: day
-                  offset: -1d
-                yaxis:
-                  - min: 0
-                    max: 60
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  tooltip:
-                    enabled: true
-                  plotOptions:
-                    bar:
-                      columnWidth: 65%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: false
-                series:
-                  - entity: sensor.ben_s_chromebook_screen_time_today
-                    name: Min/Hour
-                    type: column
-                    group_by:
-                      duration: 1h
-                      func: diff
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 15
-                        color: "#a3e635"
-                      - value: 30
-                        color: "#facc15"
-                      - value: 45
-                        color: "#fb923c"
-                      - value: 55
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Last 7 Days Overview
-                  show_states: false
-                graph_span: 7d
-                span:
-                  end: day
-                yaxis:
-                  - min: 0
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  xaxis:
-                    type: datetime
-                    labels:
-                      format: ddd
-                  plotOptions:
-                    bar:
-                      columnWidth: 50%
-                      borderRadius: 4
-                  dataLabels:
-                    enabled: true
-                    style:
-                      fontSize: 10px
-                      colors:
-                        - var(--primary-text-color)
-                  tooltip:
-                    x:
-                      format: EEEE, dd MMM yyyy
-                series:
-                  - entity: sensor.ben_s_chromebook_screen_time_last_7_days
-                    name: Total Mins
-                    type: column
-                    data_generator: >
-                      if (!entity.attributes ||
-                      !entity.attributes.daily_history) return []; return
-                      entity.attributes.daily_history.map((entry) => {
-                        return [new Date(entry.date).getTime(), entry.minutes];
-                      });
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 60
-                        color: "#facc15"
-                      - value: 120
-                        color: "#fb923c"
-                      - value: 180
-                        color: "#ef4444"
-              - type: custom:apexcharts-card
-                card_mod:
-                  style: |
-                    ha-card {
-                      background: transparent !important;
-                      box-shadow: none !important;
-                      border: none !important;
-                    }
-                header:
-                  show: true
-                  title: Last 30 Days
-                  show_states: false
-                graph_span: 30d
-                span:
-                  end: day
-                yaxis:
-                  - min: 0
-                    decimals: 0
-                apex_config:
-                  chart:
-                    type: bar
-                    height: 220
-                    toolbar:
-                      show: false
-                  xaxis:
-                    type: datetime
-                    labels:
-                      rotate: -45
-                      hideOverlappingLabels: true
-                      format: dd MMM
-                  plotOptions:
-                    bar:
-                      borderRadius: 2
-                  dataLabels:
-                    enabled: false
-                  tooltip:
-                    x:
-                      format: dd MMM yyyy
-                series:
-                  - entity: sensor.ben_s_chromebook_screen_time_last_30_days
-                    name: Total Mins
-                    type: column
-                    data_generator: >
-                      if (!entity.attributes ||
-                      !entity.attributes.daily_history) return []; return
-                      entity.attributes.daily_history.map((entry) => {
-                        return [new Date(entry.date).getTime(), entry.minutes];
-                      });
-                    color_threshold:
-                      - value: 0
-                        color: "#4ade80"
-                      - value: 60
-                        color: "#facc15"
-                      - value: 120
-                        color: "#fb923c"
-                      - value: 180
-                        color: "#ef4444"
-            keep:
-              outer_padding: false
-        stack_in_card_styles: |-
-          ha-card{
-          margin: 0 !important
-                }
-        card_mod:
-          style: |
-            ha-card {
-              background: rgba(30, 30, 35, 0.5) !important;
-              backdrop-filter: blur(16px);
-              border-radius: 16px !important;
-            }
-      - type: custom:stack-in-card
-        mode: vertical
-        cards:
-          - type: custom:button-card
-            entity: device_tracker.ben_family_link_location
-            show_name: false
-            show_icon: false
-            show_state: false
-            tap_action:
-              action: call-service
-              service: button.press
-              target:
-                entity_id: button.ben_family_link_force_location_refresh
-            custom_fields:
-              sync: >-
-                [[[ return `<ha-icon class="fl-sync" icon="mdi:sync"
-                onmousedown="this.classList.add('spin');
-                setTimeout(()=>this.classList.remove('spin'),4000);"
-                style="width:20px;height:20px;color:#ffffff;transition:color
-                .2s;cursor:pointer;"></ha-icon>`; ]]]
-              title: |-
-                [[[
-                  let last_updated = 'Unknown';
-                  let device = 'Unknown';
+                      - grid-area: bar
+                    batt:
+                      - grid-area: batt
+                      - align-self: center
+                      - justify-self: start
+                      - padding-left: 4px
+                      - display: flex
+                      - align-items: center
+                      - height: 100%
+                custom_fields:
+                  stat: |
+                    [[[
+                      let total = variables.screen_data.limit;
+                      let used = total - variables.screen_data.used;
+                      let bonus = variables.screen_data.bonus;
+                      let base = `${used}m / ${total}m`;
+                      if (bonus > 0) {
+                        return base + ` <span style="color: #4CAF50;">(+${bonus}m)</span>`;
+                      }
+                      return base;
+                    ]]]
+                  bar: |
+                    [[[
+                      let pct = variables.screen_data.percent;
+                      let color = "var(--primary-color)";
+                      if (pct >= 90) color = "#db4437";
+                      else if (pct >= 75) color = "#f4b400";
 
-                  if (entity && entity.attributes) {
-                    device = entity.attributes.source_device || 'Unknown';
-
-                    if (entity.attributes.location_timestamp) {
-                      let date = new Date(entity.attributes.location_timestamp);
-                      let now = new Date();
-                      let diffMins = Math.floor((now - date) / 60000);
-
-                      if (diffMins < 1) last_updated = 'Just now';
-                      else if (diffMins < 60) last_updated = diffMins + 'm ago';
-                      else if (diffMins < 1440) last_updated = Math.floor(diffMins / 60) + 'h ' + (diffMins % 60) + 'm ago';
-                      else last_updated = date.toLocaleDateString();
-                    }
+                      return `
+                        <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
+                          <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
+                        </div>
+                      `;
+                    ]]]
+                  batt: |
+                    [[[
+                    const stateObj = states['sensor.names_phone_battery_level'];
+                    const lvl = parseInt(stateObj?.state);
+                    if (isNaN(lvl)) return '';
+                    let icon = stateObj.attributes.icon;
+                      if (!icon) {
+                        let rounded = Math.round(lvl / 10) * 10;
+                        icon = rounded >= 100 ? 'mdi:battery' : (rounded <= 0 ? 'mdi:battery-outline' : `mdi:battery-${rounded}`);
+                      }
+                      let color = lvl <= 20 ? '#F44336' : (lvl <= 40 ? '#F4B400' : 'rgba(255,255,255,0.55)');
+                      return `<span style="display:inline-flex;align-items:center;gap:3px;color:${color};font-size:12px;font-weight:600;line-height:14px;white-space:nowrap;"><ha-icon icon="${icon}" style="--mdc-icon-size:14px;width:14px;height:14px;color:${color};"></ha-icon>${lvl}%</span>`;
+                    ]]]
+              - type: custom:button-card
+                entity: sensor.names_phone_next_restriction
+                show_name: false
+                icon: None
+                show_state: true
+                state_display: >
+                  [[[ return entity.attributes.next_restriction_str + ' min';
+                  ]]]
+                styles:
+                  card:
+                    - height: 18px
+                    - border: none
+                    - border-radius: 0
+                    - padding: 2px 0 !important
+                    - background: transparent
+                  state:
+                    - font-size: 14px
+                    - font-weight: normal
+                    - z-index: 1
+              - type: custom:bubble-card
+                card_type: button
+                button_type: name
+                name: Manage Bonus Time
+                icon: mdi:timer-plus
+                show_icon: true
+                show_name: true
+                card_layout: large
+                styles: |
+                  .bubble-button-card-container {
+                    border-radius: 12px !important;
+                    background: rgba(0, 0, 0, 0.15) !important;
                   }
-
-                  // THE FIX: Added align-items: flex-start and text-align: left
-                  return `
-                    <div style="display: flex; flex-direction: column; align-items: flex-start; text-align: left; justify-content: center;">
-                      <span style="font-size:18px; font-weight:bold; color:var(--primary-text-color); line-height: 1.2;">Location</span>
-                      <div style="display: flex; align-items: center; gap: 4px; font-size:11px; font-weight:500; color:rgba(255,255,255,0.4); margin-top: 4px;">
-                        <ha-icon icon="mdi:clock-outline" style="--mdc-icon-size:12px;"></ha-icon>
-                        <span>${last_updated}</span>
-                        <span style="margin: 0 2px;">•</span>
-                        <ha-icon icon="mdi:cellphone-marker" style="--mdc-icon-size:12px;"></ha-icon>
-                        <span>${device}</span>
-                      </div>
-                    </div>
-                  `;
-                ]]]
-            extra_styles: >
-              @keyframes fl-spin { from { transform: rotate(0deg);} to {
-              transform: rotate(360deg);} } #card { cursor: pointer; }
-              ha-icon.fl-sync.spin { animation: fl-spin 0.9s linear infinite;
-              color: var(--primary-color) !important; } #card:hover
-              ha-icon.fl-sync { color: var(--primary-color) !important; }
-            styles:
-              grid:
-                - grid-template-areas: '"title sync"'
-                - grid-template-columns: 1fr auto
-                - align-items: center
-              card:
-                - height: 52px
-                - box-shadow: none
-                - border: none
-                - padding: 12px 16px 0 16px
-                - margin: 0
-                - background: transparent
-              custom_fields:
-                title:
-                  - grid-area: title
-                  - justify-self: start
-                  - align-self: center
-                  - text-align: left
-                sync:
-                  - grid-area: sync
-                  - justify-self: end
-                  - align-self: center
-          - type: custom:mod-card
+                  .bubble-button-background {
+                      background: none !important;
+                    }
+                card_mod:
+                  style: |
+                    ha-card {
+                      background: transparent !important;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                sub_button:
+                  main:
+                    - buttons_layout: inline
+                      group:
+                        - icon: mdi:fast-forward-15
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.names_phone
+                              action_type: adjust
+                              minutes: 15
+                        - icon: mdi:fast-forward-30
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.names_phone
+                              action_type: adjust
+                              minutes: 30
+                        - icon: mdi:fast-forward-60
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.names_phone
+                              action_type: adjust
+                              minutes: 60
+                        - icon: mdi:cancel
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.names_phone
+                              action_type: cancel
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 1px;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      padding: 0;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:simple-swipe-card
+                auto_hide_pagination: 0
+                auto_height: false
+                cards:
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Today (Hourly)
+                      show_states: false
+                    graph_span: 1d
+                    span:
+                      start: day
+                    yaxis:
+                      - min: 0
+                        max: 60
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      tooltip:
+                        enabled: true
+                      plotOptions:
+                        bar:
+                          columnWidth: 65%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: false
+                    series:
+                      - entity: sensor.names_phone_screen_time_today
+                        name: Min/Hour
+                        type: column
+                        group_by:
+                          duration: 1h
+                          func: diff
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 15
+                            color: "#a3e635"
+                          - value: 30
+                            color: "#facc15"
+                          - value: 45
+                            color: "#fb923c"
+                          - value: 55
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Yesterday
+                      show_states: false
+                    graph_span: 1d
+                    span:
+                      start: day
+                      offset: -1d
+                    yaxis:
+                      - min: 0
+                        max: 60
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      tooltip:
+                        enabled: true
+                      plotOptions:
+                        bar:
+                          columnWidth: 65%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: false
+                    series:
+                      - entity: sensor.names_phone_screen_time_today
+                        name: Min/Hour
+                        type: column
+                        group_by:
+                          duration: 1h
+                          func: diff
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 15
+                            color: "#a3e635"
+                          - value: 30
+                            color: "#facc15"
+                          - value: 45
+                            color: "#fb923c"
+                          - value: 55
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Last 7 Days Overview
+                      show_states: false
+                    graph_span: 7d
+                    span:
+                      end: day
+                    yaxis:
+                      - min: 0
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      xaxis:
+                        type: datetime
+                        labels:
+                          format: ddd
+                      plotOptions:
+                        bar:
+                          columnWidth: 50%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: true
+                        style:
+                          fontSize: 10px
+                          colors:
+                            - var(--primary-text-color)
+                      tooltip:
+                        x:
+                          format: EEEE, dd MMM yyyy
+                    series:
+                      - entity: sensor.names_phone_screen_time_last_7_days
+                        name: Total Mins
+                        type: column
+                        data_generator: >
+                          if (!entity.attributes ||
+                          !entity.attributes.daily_history) return []; return
+                          entity.attributes.daily_history.map((entry) => {
+                            return [new Date(entry.date).getTime(), entry.minutes];
+                          });
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 60
+                            color: "#facc15"
+                          - value: 120
+                            color: "#fb923c"
+                          - value: 180
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Last 30 Days
+                      show_states: false
+                    graph_span: 30d
+                    span:
+                      end: day
+                    yaxis:
+                      - min: 0
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      xaxis:
+                        type: datetime
+                        labels:
+                          rotate: -45
+                          hideOverlappingLabels: true
+                          format: dd MMM
+                      plotOptions:
+                        bar:
+                          borderRadius: 2
+                      dataLabels:
+                        enabled: false
+                      tooltip:
+                        x:
+                          format: dd MMM yyyy
+                    series:
+                      - entity: sensor.names_phone_screen_time_last_30_days
+                        name: Total Mins
+                        type: column
+                        data_generator: >
+                          if (!entity.attributes ||
+                          !entity.attributes.daily_history) return []; return
+                          entity.attributes.daily_history.map((entry) => {
+                            return [new Date(entry.date).getTime(), entry.minutes];
+                          });
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 60
+                            color: "#facc15"
+                          - value: 120
+                            color: "#fb923c"
+                          - value: 180
+                            color: "#ef4444"
+                keep:
+                  outer_padding: false
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 1px;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      padding: 0;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:stack-in-card
+                mode: vertical
+                card_mod:
+                  style: |
+                    ha-card {
+                      background: transparent !important;
+                      border: none !important
+                      border-radius: 16px !important;
+                      margin-top: 16px;
+                    }
+                cards:
+                  - type: custom:button-card
+                    name: Today's Schedule
+                    tap_action:
+                      action: none
+                    styles:
+                      card:
+                        - height: 40px
+                        - box-shadow: none
+                        - border: none
+                        - padding: 12px 0 0 16px !important
+                        - margin: 0 !important
+                        - background: transparent
+                      name:
+                        - font-size: 15px
+                        - font-weight: bold
+                        - justify-self: start
+                  - type: custom:mod-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          height: 4px;
+                          margin: 8px 16px;
+                          border-radius: 4px;
+                          background: rgba(152, 152, 157, 0.15) !important;
+                          box-shadow: none;
+                          border: none !important;
+                        }
+                    card:
+                      type: custom:mushroom-title-card
+                      title: ""
+                  - type: custom:stack-in-card
+                    mode: vertical
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: rgba(0, 0, 0, 0.15) !important;
+                          border-radius: 12px;
+                          margin: 8px 16px;
+                          box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
+                          padding: 8px;
+                        }
+                    cards:
+                      - type: custom:mushroom-template-card
+                        entity: switch.names_phone_daily_limit_today
+                        primary: Daily Limit Today
+                        secondary: |
+                          {% if is_state(entity, 'unavailable') %}
+                            Schedule Off
+                          {% elif is_state(entity, 'on') %}
+                            Active
+                          {% else %}
+                            Off
+                          {% endif %}
+                        icon: mdi:timer-sand
+                        icon_color: |
+                          {{ 'blue' if is_state(entity, 'on') else 'disabled' }}
+                        tap_action:
+                          action: toggle
+                        card_mod:
+                          style: >
+                            ha-card { background: transparent !important;
+                            box-shadow: none !important; border: none
+                            !important; }
+                      - type: conditional
+                        conditions:
+                          - condition: state
+                            entity: switch.names_phone_daily_limit_today
+                            state: "on"
+                        card:
+                          type: tile
+                          entity: number.names_phone_today_s_limit
+                          name: Limit (Minutes)
+                          card_mod:
+                            style: >
+                              ha-card { background: transparent !important;
+                              box-shadow: none !important; border: none
+                              !important; margin-top: -8px;}
+                  - type: custom:stack-in-card
+                    mode: vertical
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: rgba(0, 0, 0, 0.15) !important;
+                          border-radius: 12px;
+                          margin: 8px 16px;
+                          box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
+                          padding: 8px;
+                        }
+                    cards:
+                      - type: custom:mushroom-template-card
+                        entity: switch.names_phone_bedtime_today
+                        primary: Bedtime Today
+                        secondary: |
+                          {% if is_state(entity, 'unavailable') %}
+                            Schedule Off
+                          {% elif is_state(entity, 'on') %}
+                            Active
+                          {% else %}
+                            Off
+                          {% endif %}
+                        icon: mdi:weather-night
+                        icon_color: >
+                          {{ 'indigo' if is_state(entity, 'on') else 'disabled'
+                          }}
+                        tap_action:
+                          action: toggle
+                        card_mod:
+                          style: >
+                            ha-card { background: transparent !important;
+                            box-shadow: none !important; border: none
+                            !important; }
+                      - type: conditional
+                        conditions:
+                          - condition: state
+                            entity: switch.names_phone_bedtime_today
+                            state: "on"
+                        card:
+                          type: custom:stack-in-card
+                          mode: horizontal
+                          card_mod:
+                            style: >
+                              ha-card { background: transparent !important;
+                              box-shadow: none !important; border: none
+                              !important; margin-top: -8px;}
+                          cards:
+                            - type: tile
+                              entity: time.names_phone_bedtime_today_start
+                              name: Start
+                              card_mod:
+                                style: >
+                                  ha-card { background: transparent !important;
+                                  box-shadow: none !important; border: none
+                                  !important; }
+                            - type: tile
+                              entity: time.names_phone_bedtime_today_stop
+                              name: End
+                              card_mod:
+                                style: >
+                                  ha-card { background: transparent !important;
+                                  box-shadow: none !important; border: none
+                                  !important; }
+                  - type: custom:stack-in-card
+                    mode: vertical
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: rgba(0, 0, 0, 0.15) !important;
+                          border-radius: 12px;
+                          margin: 8px 16px;
+                          box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
+                          padding: 8px;
+                        }
+                    cards:
+                      - type: custom:mushroom-template-card
+                        entity: switch.names_phone_school_time_today
+                        primary: School Time Today
+                        secondary: |
+                          {% if is_state(entity, 'unavailable') %}
+                            Schedule Off
+                          {% elif is_state(entity, 'on') %}
+                            Active
+                          {% else %}
+                            Off
+                          {% endif %}
+                        icon: mdi:school
+                        icon_color: >
+                          {{ 'amber' if is_state(entity, 'on') else 'disabled'
+                          }}
+                        tap_action:
+                          action: toggle
+                        card_mod:
+                          style: >
+                            ha-card { background: transparent !important;
+                            box-shadow: none !important; border: none
+                            !important; }
+                      - type: conditional
+                        conditions:
+                          - condition: state
+                            entity: switch.names_phone_school_time_today
+                            state: "on"
+                        card:
+                          type: custom:stack-in-card
+                          mode: horizontal
+                          card_mod:
+                            style: >
+                              ha-card { background: transparent !important;
+                              box-shadow: none !important; border: none
+                              !important; margin-top: -8px;}
+                          cards:
+                            - type: tile
+                              entity: time.names_phone_school_time_today_start
+                              name: Start
+                              card_mod:
+                                style: >
+                                  ha-card { background: transparent !important;
+                                  box-shadow: none !important; border: none
+                                  !important; }
+                            - type: tile
+                              entity: time.names_phone_school_time_today_stop
+                              name: End
+                              card_mod:
+                                style: >
+                                  ha-card { background: transparent !important;
+                                  box-shadow: none !important; border: none
+                                  !important; }
+                  - type: custom:stack-in-card
+                    mode: vertical
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: rgba(0, 0, 0, 0.15) !important;
+                          border-radius: 12px;
+                          margin: 8px 16px 16px 16px;
+                          box-shadow: inset 0px 0px 10px rgba(0,0,0,0.1);
+                          padding: 4px;
+                        }
+                    cards:
+                      - type: custom:mushroom-template-card
+                        primary: Find Phone
+                        icon: mdi:volume-high
+                        icon_color: amber
+                        entity: button.names_phone_ring
+                        tap_action:
+                          action: call-service
+                          service: button.press
+                          target:
+                            entity_id: button.names_phone_ring
+                        card_mod:
+                          style: >
+                            ha-card { background: transparent !important;
+                            box-shadow: none !important; border: none
+                            !important; }
             card_mod:
               style: |
                 ha-card {
-                  height: 4px;
-                  margin: 8px 16px;
-                  border-radius: 4px;
-                  background: rgba(152, 152, 157, 0.15) !important;
-                  box-shadow: none;
-                  border: none !important;
+                  background: rgba(30, 30, 35, 0.5) !important;
+                  backdrop-filter: blur(16px);
+                  border-radius: 16px !important;
                 }
-            card:
-              type: custom:mushroom-title-card
-              title: ""
-          - type: map
-            entities:
-              - entity: device_tracker.ben_family_link_location
-                name: Ben
-                color: deep-purple
-            auto_fit: false
-            fit_zones: false
-            cluster: true
-            theme_mode: auto
-        card_mod:
-          style: |
-            ha-card {
-              background: rgba(30, 30, 35, 0.5) !important;
-              backdrop-filter: blur(16px);
-              border-radius: 16px !important;
-              overflow: hidden;
-            }
-cards: []
+      - type: grid
+        cards:
+          - type: custom:stack-in-card
+            mode: vertical
+            cards:
+              - type: custom:button-card
+                name: Ben's Chromebook
+                tap_action:
+                  action: none
+                styles:
+                  card:
+                    - height: 40px
+                    - box-shadow: none
+                    - border: none
+                    - padding: 12px 0 0 16px !important
+                    - background: transparent
+                  name:
+                    - font-size: 18px
+                    - font-weight: bold
+                    - justify-self: start
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 4px;
+                      margin: 8px 16px;
+                      border-radius: 4px;
+                      background: rgba(152, 152, 157, 0.15) !important;
+                      box-shadow: none;
+                      border: none !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:button-card
+                entity: switch.name_s_chromebook
+                show_state: false
+                show_label: false
+                show_name: false
+                show_icon: true
+                tap_action:
+                  action: toggle
+                state:
+                  - value: "on"
+                    icon: mdi:laptop
+                    styles:
+                      icon:
+                        - color: "#4CAF50"
+                  - value: "off"
+                    icon: mdi:laptop-off
+                    styles:
+                      icon:
+                        - color: "#F44336"
+                variables:
+                  screen_data: |
+                    [[[
+                      let device_sensor = states['sensor.name_s_chromebook_screen_time_remaining'];
+                      let active_bonus = states['sensor.name_s_chromebook_bonus_time_ends'];
+                      let used = device_sensor.state || 0;
+                      let limit = device_sensor.attributes.total_allowed_minutes || 0;
+                      let percent = device_sensor.attributes.percentage_used || 0;
+
+                      let bonus = 0;
+                      if (active_bonus && active_bonus.state && active_bonus.state !== 'unknown' && active_bonus.state !== 'unavailable') {
+                        let endTime = new Date(active_bonus.state);
+                        let now = new Date();
+                        let diffMs = endTime - now;
+                        if (diffMs > 0) {
+                          bonus = Math.round(diffMs / 60000);
+                        }
+                      }
+
+                      return {
+                        limit: limit,
+                        used: used,
+                        percent: percent,
+                        bonus: bonus
+                      };
+                    ]]]
+                styles:
+                  grid:
+                    - grid-template-areas: '"i n n stat" "bar bar bar bar"'
+                    - grid-template-columns: 40px auto auto 1fr
+                    - grid-template-rows: 1fr auto
+                    - grid-gap: 8px
+                  card:
+                    - padding: 8px 16px
+                    - background: transparent
+                    - border: none
+                    - box-shadow: none
+                  icon:
+                    - grid-area: i
+                    - width: 30px
+                    - justify-self: start
+                  name:
+                    - grid-area: false
+                    - justify-self: start
+                    - align-self: center
+                    - font-weight: bold
+                    - font-size: 14px
+                  custom_fields:
+                    stat:
+                      - grid-area: stat
+                      - align-self: center
+                      - justify-self: end
+                      - font-size: 14px
+                      - font-weight: 500
+                      - opacity: 0.8
+                    bar:
+                      - grid-area: bar
+                custom_fields:
+                  stat: |
+                    [[[
+                      let total = variables.screen_data.limit;
+                      let used = total - variables.screen_data.used;
+                      let bonus = variables.screen_data.bonus;
+                      let base = `${used}m / ${total}m`;
+                      if (bonus > 0) {
+                        return base + ` <span style="color: #4CAF50;">(+${bonus}m)</span>`;
+                      }
+                      return base;
+                    ]]]
+                  bar: |
+                    [[[
+                      let pct = variables.screen_data.percent;
+                      let color = "var(--primary-color)";
+                      if (pct >= 90) color = "#db4437";
+                      else if (pct >= 75) color = "#f4b400";
+
+                      return `
+                        <div style="background-color: rgba(127,127,127, 0.2); border-radius: 6px; width: 100%; height: 12px; overflow: hidden;">
+                          <div style="background-color: ${color}; width: ${pct}%; height: 100%;"></div>
+                        </div>
+                      `;
+                    ]]]
+              - type: custom:button-card
+                entity: sensor.name_s_chromebook_next_restriction
+                show_name: false
+                icon: None
+                show_state: true
+                state_display: >
+                  [[[ return entity.attributes.next_restriction_str + ' min';
+                  ]]]
+                styles:
+                  card:
+                    - height: 18px
+                    - border: none
+                    - border-radius: 0
+                    - padding: 2px 0 !important
+                    - background: transparent
+                  state:
+                    - font-size: 14px
+                    - font-weight: normal
+                    - z-index: 1
+              - type: custom:bubble-card
+                card_type: button
+                button_type: name
+                name: Manage Bonus Time
+                icon: mdi:timer-plus
+                show_icon: true
+                show_name: true
+                card_layout: large
+                styles: |
+                  .bubble-button-card-container {
+                    border-radius: 12px !important;
+                    background-color: rgba(0, 0, 0, 0.15) !important;
+                  }
+                card_mod:
+                  style: |
+                    ha-card {
+                      background: transparent !important;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                sub_button:
+                  main:
+                    - buttons_layout: inline
+                      group:
+                        - icon: mdi:fast-forward-15
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.name_s_chromebook
+                              action_type: adjust
+                              minutes: 15
+                        - icon: mdi:fast-forward-30
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.name_s_chromebook
+                              action_type: adjust
+                              minutes: 30
+                        - icon: mdi:fast-forward-60
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.name_s_chromebook
+                              action_type: adjust
+                              minutes: 60
+                        - icon: mdi:cancel
+                          show_background: true
+                          tap_action:
+                            action: call-service
+                            service: familylink.manage_bonus_time
+                            data:
+                              device_id: switch.name_s_chromebook
+                              action_type: cancel
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 1px;
+                      background: rgba(152, 152, 157, 0.2) !important;
+                      box-shadow: none;
+                      padding: 0;
+                      border: none !important;
+                      margin: 8px 16px !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: custom:simple-swipe-card
+                auto_hide_pagination: 0
+                auto_height: false
+                cards:
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Today (Hourly)
+                      show_states: false
+                    graph_span: 1d
+                    span:
+                      start: day
+                    yaxis:
+                      - min: 0
+                        max: 60
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      tooltip:
+                        enabled: true
+                      plotOptions:
+                        bar:
+                          columnWidth: 65%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: false
+                    series:
+                      - entity: sensor.name_s_chromebook_screen_time_today
+                        name: Min/Hour
+                        type: column
+                        group_by:
+                          duration: 1h
+                          func: diff
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 15
+                            color: "#a3e635"
+                          - value: 30
+                            color: "#facc15"
+                          - value: 45
+                            color: "#fb923c"
+                          - value: 55
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Yesterday
+                      show_states: false
+                    graph_span: 1d
+                    span:
+                      start: day
+                      offset: -1d
+                    yaxis:
+                      - min: 0
+                        max: 60
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      tooltip:
+                        enabled: true
+                      plotOptions:
+                        bar:
+                          columnWidth: 65%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: false
+                    series:
+                      - entity: sensor.name_s_chromebook_screen_time_today
+                        name: Min/Hour
+                        type: column
+                        group_by:
+                          duration: 1h
+                          func: diff
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 15
+                            color: "#a3e635"
+                          - value: 30
+                            color: "#facc15"
+                          - value: 45
+                            color: "#fb923c"
+                          - value: 55
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Last 7 Days Overview
+                      show_states: false
+                    graph_span: 7d
+                    span:
+                      end: day
+                    yaxis:
+                      - min: 0
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      xaxis:
+                        type: datetime
+                        labels:
+                          format: ddd
+                      plotOptions:
+                        bar:
+                          columnWidth: 50%
+                          borderRadius: 4
+                      dataLabels:
+                        enabled: true
+                        style:
+                          fontSize: 10px
+                          colors:
+                            - var(--primary-text-color)
+                      tooltip:
+                        x:
+                          format: EEEE, dd MMM yyyy
+                    series:
+                      - entity: sensor.name_s_chromebook_screen_time_last_7_days
+                        name: Total Mins
+                        type: column
+                        data_generator: >
+                          if (!entity.attributes ||
+                          !entity.attributes.daily_history) return []; return
+                          entity.attributes.daily_history.map((entry) => {
+                            return [new Date(entry.date).getTime(), entry.minutes];
+                          });
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 60
+                            color: "#facc15"
+                          - value: 120
+                            color: "#fb923c"
+                          - value: 180
+                            color: "#ef4444"
+                  - type: custom:apexcharts-card
+                    card_mod:
+                      style: |
+                        ha-card {
+                          background: transparent !important;
+                          box-shadow: none !important;
+                          border: none !important;
+                        }
+                    header:
+                      show: true
+                      title: Last 30 Days
+                      show_states: false
+                    graph_span: 30d
+                    span:
+                      end: day
+                    yaxis:
+                      - min: 0
+                        decimals: 0
+                    apex_config:
+                      chart:
+                        type: bar
+                        height: 220
+                        toolbar:
+                          show: false
+                      xaxis:
+                        type: datetime
+                        labels:
+                          rotate: -45
+                          hideOverlappingLabels: true
+                          format: dd MMM
+                      plotOptions:
+                        bar:
+                          borderRadius: 2
+                      dataLabels:
+                        enabled: false
+                      tooltip:
+                        x:
+                          format: dd MMM yyyy
+                    series:
+                      - entity: sensor.name_s_chromebook_screen_time_last_30_days
+                        name: Total Mins
+                        type: column
+                        data_generator: >
+                          if (!entity.attributes ||
+                          !entity.attributes.daily_history) return []; return
+                          entity.attributes.daily_history.map((entry) => {
+                            return [new Date(entry.date).getTime(), entry.minutes];
+                          });
+                        color_threshold:
+                          - value: 0
+                            color: "#4ade80"
+                          - value: 60
+                            color: "#facc15"
+                          - value: 120
+                            color: "#fb923c"
+                          - value: 180
+                            color: "#ef4444"
+                keep:
+                  outer_padding: false
+            stack_in_card_styles: |-
+              ha-card{
+              margin: 0 !important
+                    }
+            card_mod:
+              style: |
+                ha-card {
+                  background: rgba(30, 30, 35, 0.5) !important;
+                  backdrop-filter: blur(16px);
+                  border-radius: 16px !important;
+                }
+          - type: custom:stack-in-card
+            mode: vertical
+            cards:
+              - type: custom:button-card
+                entity: device_tracker.name_family_link_location
+                show_name: false
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: call-service
+                  service: button.press
+                  target:
+                    entity_id: button.name_family_link_force_location_refresh
+                custom_fields:
+                  sync: >-
+                    [[[ return `<ha-icon class="fl-sync" icon="mdi:sync"
+                    onmousedown="this.classList.add('spin');
+                    setTimeout(()=>this.classList.remove('spin'),4000);"
+                    style="width:20px;height:20px;color:#ffffff;transition:color
+                    .2s;cursor:pointer;"></ha-icon>`; ]]]
+                  title: |-
+                    [[[
+                      let last_updated = 'Unknown';
+                      let device = 'Unknown';
+
+                      if (entity && entity.attributes) {
+                        device = entity.attributes.source_device || 'Unknown';
+
+                        if (entity.attributes.location_timestamp) {
+                          let date = new Date(entity.attributes.location_timestamp);
+                          let now = new Date();
+                          let diffMins = Math.floor((now - date) / 60000);
+
+                          if (diffMins < 1) last_updated = 'Just now';
+                          else if (diffMins < 60) last_updated = diffMins + 'm ago';
+                          else if (diffMins < 1440) last_updated = Math.floor(diffMins / 60) + 'h ' + (diffMins % 60) + 'm ago';
+                          else last_updated = date.toLocaleDateString();
+                        }
+                      }
+
+                      // THE FIX: Added align-items: flex-start and text-align: left
+                      return `
+                        <div style="display: flex; flex-direction: column; align-items: flex-start; text-align: left; justify-content: center;">
+                          <span style="font-size:18px; font-weight:bold; color:var(--primary-text-color); line-height: 1.2;">Location</span>
+                          <div style="display: flex; align-items: center; gap: 4px; font-size:11px; font-weight:500; color:rgba(255,255,255,0.4); margin-top: 4px;">
+                            <ha-icon icon="mdi:clock-outline" style="--mdc-icon-size:12px;"></ha-icon>
+                            <span>${last_updated}</span>
+                            <span style="margin: 0 2px;">•</span>
+                            <ha-icon icon="mdi:cellphone-marker" style="--mdc-icon-size:12px;"></ha-icon>
+                            <span>${device}</span>
+                          </div>
+                        </div>
+                      `;
+                    ]]]
+                extra_styles: >
+                  @keyframes fl-spin { from { transform: rotate(0deg);} to {
+                  transform: rotate(360deg);} } #card { cursor: pointer; }
+                  ha-icon.fl-sync.spin { animation: fl-spin 0.9s linear
+                  infinite; color: var(--primary-color) !important; }
+                  #card:hover ha-icon.fl-sync { color: var(--primary-color)
+                  !important; }
+                styles:
+                  grid:
+                    - grid-template-areas: '"title sync"'
+                    - grid-template-columns: 1fr auto
+                    - align-items: center
+                  card:
+                    - height: 52px
+                    - box-shadow: none
+                    - border: none
+                    - padding: 12px 16px 0 16px
+                    - margin: 0
+                    - background: transparent
+                  custom_fields:
+                    title:
+                      - grid-area: title
+                      - justify-self: start
+                      - align-self: center
+                      - text-align: left
+                    sync:
+                      - grid-area: sync
+                      - justify-self: end
+                      - align-self: center
+              - type: custom:mod-card
+                card_mod:
+                  style: |
+                    ha-card {
+                      height: 4px;
+                      margin: 8px 16px;
+                      border-radius: 4px;
+                      background: rgba(152, 152, 157, 0.15) !important;
+                      box-shadow: none;
+                      border: none !important;
+                    }
+                card:
+                  type: custom:mushroom-title-card
+                  title: ""
+              - type: map
+                entities:
+                  - entity: device_tracker.name_family_link_location
+                    name: Ben
+                    color: deep-purple
+                auto_fit: false
+                fit_zones: false
+                cluster: true
+                theme_mode: auto
+            card_mod:
+              style: |
+                ha-card {
+                  background: rgba(30, 30, 35, 0.5) !important;
+                  backdrop-filter: blur(16px);
+                  border-radius: 16px !important;
+                  overflow: hidden;
+                }
+    cards: []

@@ -52,7 +52,20 @@ service_set_app_limits:
           step: 1
           mode: box
 
-service_set_bedtime_schedule:
+service_dismiss_notification:
+  fields:
+    device_id:
+      required: true
+      example: "3c9b74d6f851c206bbd9a163bfd42079"
+      selector:
+        device:
+          integration: familylink
+    notification_id:
+      required: true
+      selector:
+        text:
+
+set_bedtime_schedule:
   fields:
     device_id:
       required: true
@@ -102,7 +115,7 @@ service_set_bedtime_schedule:
       selector:
         boolean: {}
 
-service_set_daily_limit_schedule:
+set_daily_limit_schedule:
   fields:
     device_id:
       required: true
@@ -147,7 +160,7 @@ service_set_daily_limit_schedule:
           unit_of_measurement: "min"
           mode: box
 
-service_set_school_time_schedule:
+set_school_time_schedule:
   fields:
     device_id:
       required: true
@@ -207,7 +220,7 @@ service_set_school_time_schedule:
       selector:
         boolean: {}
 
-service_manage_bonus_time:
+manage_bonus_time:
   fields:
     device_id:
       required: true

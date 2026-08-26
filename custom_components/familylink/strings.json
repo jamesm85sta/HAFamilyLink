@@ -361,7 +361,7 @@
         }
       }
     },
-    "service_set_bedtime_schedule": {
+    "set_bedtime_schedule": {
       "name": "Set Bedtime Schedule",
       "description": "Update the permanent weekly bedtime schedule and wake-up times for one or more children.",
       "fields": {
@@ -391,7 +391,7 @@
         }
       }
     },
-    "service_set_daily_limit_schedule": {
+    "set_daily_limit_schedule": {
       "name": "Set Daily Limit Schedule",
       "description": "Update the permanent daily screen time limit for specific days of the week.",
       "fields": {
@@ -413,7 +413,7 @@
         }
       }
     },
-    "service_set_school_time_schedule": {
+    "set_school_time_schedule": {
       "name": "Set School Time Schedule",
       "description": "Update the permanent weekly schedule for school time mode, optionally including a lunch break period.",
       "fields": {
@@ -451,7 +451,7 @@
         }
       }
     },
-    "service_manage_bonus_time": {
+    "manage_bonus_time": {
       "name": "Manage Bonus Time",
       "description": "Set, adjust, or cancel bonus screen time for a specific device.",
       "fields": {

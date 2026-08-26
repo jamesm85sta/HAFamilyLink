@@ -11,11 +11,11 @@ This integration provides powerful native Home Assistant services to control sup
 These services allow you to restrict or grant access to specific applications on your child's device.
 
 ### `familylink.block_app`
-Blocks one or more specific apps by their human-readable name.
+Blocks one or more apps by their human-readable name.
 
 **Parameters:**
 - `device_id` (required): Select any Family Link entity or device belonging to the target child.
-- `app_names` (required): A list of exact app names to block.
+- `app_names` (required): A list of apps names to block. The integration will resolve a clear app name. An error will be shown if the app name given is ambiguous.
 
 **Example:**
 ```yaml
@@ -32,7 +32,7 @@ Unblocks one or more specific apps, completely removing their restrictions.
 
 **Parameters:**
 - `device_id` (required): Select any Family Link entity or device belonging to the target child.
-- `app_names` (required): A list of exact app names to unblock.
+- `app_names` (required): A list of exact app names to unblock. The integration will resolve a clear app name. An error will be shown if the app name given is ambiguous.
 
 **Example:**
 ```yaml
@@ -68,7 +68,7 @@ data:
 
 > **💡 UI Tip:** Global limits (enabling/disabling Bedtime, School Time, and Daily Limits for the week) can now be controlled directly via the standard switch entities created by the integration (e.g., calling `switch.turn_on` on `switch.emma_bedtime`). The services below are explicitly for *modifying the schedules themselves*.
 
-### `familylink.service_set_bedtime_schedule`
+### `familylink.set_bedtime_schedule`
 Update the permanent weekly bedtime schedule and wake-up times.
 
 **Parameters:**
@@ -81,16 +81,17 @@ Update the permanent weekly bedtime schedule and wake-up times.
 
 **Example:**
 ```yaml
-service: familylink.service_set_bedtime_schedule
+service: familylink.set_bedtime_schedule
 data:
   device_id: switch.emma_phone_lock
   enabled: true
   start_time: "21:30"
   end_time: "07:00"
   days: [5, 6] # Friday & Saturday
+  apply_today: true
 ```
 
-### `familylink.service_set_school_time_schedule`
+### `familylink.set_school_time_schedule`
 Update the permanent weekly schedule for school time mode.
 
 **Parameters:**
@@ -102,15 +103,19 @@ Update the permanent weekly schedule for school time mode.
 
 **Example:**
 ```yaml
-service: familylink.service_set_school_time_schedule
+service: familylink.set_school_time_schedule
 data:
-  device_id: switch.emma_phone_lock
+  device_id: 3c9b74d6f851c206bbd9a163bfd42079
   enabled: true
+  days: [1, 2, 3, 4, 5]
   start_time: "08:30"
   end_time: "15:00"
+  break_start: "12:00"
+  break_end: "13:00"
+  apply_today: true
 ```
 
-### `familylink.service_set_daily_limit_schedule`
+### `familylink.set_daily_limit_schedule`
 Update the permanent daily screen time limit quota for specific days.
 
 **Parameters:**
@@ -121,7 +126,7 @@ Update the permanent daily screen time limit quota for specific days.
 
 **Example:**
 ```yaml
-service: familylink.service_set_daily_limit_schedule
+service: familylink.set_daily_limit_schedule
 data:
   device_id: switch.emma_phone_lock
   enabled: true
@@ -129,7 +134,7 @@ data:
   days: [6, 7]
 ```
 
-### `familylink.service_manage_bonus_time`
+### `familylink.manage_bonus_time`
 A unified service to set, adjust, or cancel active bonus screen time for a specific device.
 
 **Parameters:**
@@ -139,18 +144,18 @@ A unified service to set, adjust, or cancel active bonus screen time for a speci
 
 **Example:**
 ```yaml
-service: familylink.service_manage_bonus_time
+service: familylink.manage_bonus_time
 data:
   device_id: switch.emma_phone_lock
   action_type: "adjust"
-  minutes: 30
+  minutes: -10 # reduce the currently running bonus time by 10 minutes
 ```
 
 ---
 
 ## 📍 3. Device Actions (Native Buttons)
 
-Instead of dedicated services, V2.0 utilizes standard Home Assistant button entities to trigger immediate device actions:
+V2.0 utilizes standard Home Assistant button entities to trigger immediate device actions:
 
 **Refresh GPS Location (Force High-Accuracy Poll):**
 ```yaml
@@ -179,10 +184,10 @@ automation:
         entity_id: input_boolean.emma_homework_done
         to: "on"
     action:
-      - service: familylink.service_manage_bonus_time
+      - service: familylink.manage_bonus_time
         data:
           device_id: switch.emma_phone_lock
-          action_type: "adjust"
+          action_type: "set"
           minutes: 30
       - service: notify.mobile_app_parent
         data:
@@ -204,8 +209,6 @@ automation:
             - YouTube
             - TikTok
 ```
-
----
 
 ## 🔍 5. Troubleshooting: Finding Exact App Names
 

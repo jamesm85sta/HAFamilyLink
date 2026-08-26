@@ -72,28 +72,31 @@ class FamilyLinkAccountEntity(FamilyLinkBaseEntity):
         api_coroutine,
         error_message: str,
     ) -> None:
-        if is_admin_func:
-            await _verify_admin(self)
+        try:
+            if is_admin_func:
+                await _verify_admin(self)
 
-        # 1. Apply Optimism
-        self.coordinator.set_pending_child_state(
-            self._child_id, pending_key, optimistic_state
-        )
-        self.coordinator.async_set_updated_data(self.coordinator.data)
-
-        # 2. Execute the API Call
-        success = await api_coroutine
-
-        # 3. Handle Failure (Revert)
-        if not success:
-            _LOGGER.error("%s: %s", error_message, self._child_name)
+            # 1. Apply Optimism
             self.coordinator.set_pending_child_state(
-                self._child_id, pending_key, revert_state
+                self._child_id, pending_key, optimistic_state
             )
             self.coordinator.async_set_updated_data(self.coordinator.data)
 
-        # 4. Sync Everything
-        await self.coordinator.async_request_refresh()
+            # 2. Execute the API Call
+            success = await api_coroutine
+
+            # 3. Handle Failure (Revert)
+            if not success:
+                _LOGGER.error("%s: %s", error_message, self._child_name)
+                self.coordinator.set_pending_child_state(
+                    self._child_id, pending_key, revert_state
+                )
+                self.coordinator.async_set_updated_data(self.coordinator.data)
+
+            # 4. Sync Everything
+            await self.coordinator.async_request_refresh()
+        finally:
+            api_coroutine.close()
 
 
 class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
@@ -152,28 +155,31 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
         api_coroutine,  # The actual API call
         error_message: str,
     ) -> None:
-        if is_admin_func:
-            await _verify_admin(self)
+        try:
+            if is_admin_func:
+                await _verify_admin(self)
 
-        # 1. Apply Optimism
-        self.coordinator.set_pending_device_state(
-            self._device_id, pending_key, optimistic_state
-        )
-        self.coordinator.async_set_updated_data(self.coordinator.data)
-
-        # 2. Execute the API Call
-        success = await api_coroutine
-
-        # 3. Handle Failure (Revert)
-        if not success:
-            _LOGGER.error("%s: %s", error_message, self._device_name)
+            # 1. Apply Optimism
             self.coordinator.set_pending_device_state(
-                self._device_id, pending_key, revert_state
+                self._device_id, pending_key, optimistic_state
             )
             self.coordinator.async_set_updated_data(self.coordinator.data)
 
-        # 4. Sync Everything
-        await self.coordinator.async_request_refresh()
+            # 2. Execute the API Call
+            success = await api_coroutine
+
+            # 3. Handle Failure (Revert)
+            if not success:
+                _LOGGER.error("%s: %s", error_message, self._device_name)
+                self.coordinator.set_pending_device_state(
+                    self._device_id, pending_key, revert_state
+                )
+                self.coordinator.async_set_updated_data(self.coordinator.data)
+
+            # 4. Sync Everything
+            await self.coordinator.async_request_refresh()
+        finally:
+            api_coroutine.close()
 
     def get_today_daily_limit(self) -> int:
         """Shared logic to determine today's target limit."""

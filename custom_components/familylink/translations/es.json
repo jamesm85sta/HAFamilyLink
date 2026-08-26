@@ -1,0 +1,445 @@
+{
+  "options": {
+    "step": {
+      "init": {
+        "title": "Panel de Control Family Link",
+        "description": "### Menú de Configuración\nSeleccione una opción a continuación para ajustar la configuración global de la integración o personalizar perfiles de niños individuales.",
+        "data": {
+          "config_target": "Seleccione una opción:"
+        }
+      },
+      "general_settings": {
+        "title": "Configurar Family Link",
+        "description": "Ajuste la configuración de la integración. Los cambios surtirán efecto después de guardar.",
+        "data": {
+          "enable_location_tracking": "Habilitar el seguimiento de ubicación GPS",
+          "enable_admin_protections": "Aplicar controles exclusivos de administrador."
+        },
+        "data_description": {
+          "enable_location_tracking": "Cuando está habilitado, cada sondeo de ubicación puede enviar una notificación al dispositivo del niño",
+          "enable_admin_protections": "Garantiza que solo los administradores puedan operar las entidades de horarios y políticas. Las entidades se pueden usar para mostrar el estado en los paneles de los niños sin que ellos puedan realizar cambios."
+        }
+      },
+      "child_apps": {
+        "title": "Opciones de Aplicaciones",
+        "description": "### Lista blanca de tiempo de concentración para **{child_name}**\nSeleccione las aplicaciones que se permitirán durante el tiempo de concentración.",
+        "data": {
+          "white_list_apps": "Lista blanca del modo de concentración:"
+        },
+        "data_description": {
+          "white_list_apps": "Las aplicaciones se permitirán en el modo de concentración. Esto funciona independientemente de los controles de aplicaciones de Google."
+        }
+      }
+    }
+  },
+  "config": {
+    "step": {
+      "user": {
+        "title": "Google Family Link",
+        "description": "Elija cómo conectarse al servicio de autenticación de Family Link.",
+        "menu_options": {
+          "auto_detect": "Detección automática (complemento o archivo local)",
+          "manual_url": "Configuración manual de URL (Docker independiente)"
+        }
+      },
+      "manual_url": {
+        "title": "URL del Servidor de Autenticación",
+        "description": "No se detectó ninguna fuente de autenticación local. Ingrese la URL de su contenedor de autenticación de Family Link.\n\nEjemplo: `http://192.168.1.100:8099` o `http://familylink-auth:8099`\n\nSi el servidor de autenticación requiere una clave de API (contenedor de autenticación v1.7.0+), agréguela al final de la URL: `http://192.168.1.100:8099?api_key=<clave>` (la clave está en el archivo `data/api_key` del contenedor).",
+        "data": {
+          "auth_url": "URL del Servidor de Autenticación"
+        }
+      },
+      "configure": {
+        "title": "Configurar Family Link",
+        "description": "Fuente de autenticación: {auth_source}",
+        "data": {
+          "name": "Nombre de la Integración",
+          "update_interval": "Intervalo de Actualización (segundos)",
+          "timeout": "Tiempo de Espera de Solicitud (segundos)",
+          "enable_location_tracking": "Habilitar el seguimiento de ubicación GPS"
+        },
+        "data_description": {
+          "enable_location_tracking": "Cuando está habilitado, cada sondeo de ubicación puede enviar una notificación al dispositivo del niño. Deshabilitado por defecto por privacidad."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No se puede conectar al servidor de autenticación. Verifique la URL y asegúrese de que el contenedor esté en ejecución.",
+      "invalid_auth": "No se encontraron cookies. Autentíquese primero usando el complemento o contenedor de Family Link Auth.",
+      "url_required": "Se requiere una URL",
+      "no_cookies": "Se puede acceder al servidor pero no se encontraron cookies. Autentíquese primero a través de la interfaz web.",
+      "invalid_api_key": "El servidor requiere una clave de API. Agregue ?api_key=<clave> a la URL; la clave está en el archivo 'api_key' del directorio de datos del contenedor de autenticación (ej. ./data/api_key).",
+      "unknown": "Ocurrió un error inesperado"
+    },
+    "abort": {
+      "already_configured": "La integración ya está configurada",
+      "invalid_config": "Configuración no válida"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "bedtime_active": {
+        "name": "Hora de Dormir Activa",
+        "state": {
+          "on": "Activo",
+          "off": "Inactivo"
+        }
+      },
+      "schooltime_active": {
+        "name": "Horario Escolar Activo",
+        "state": {
+          "on": "Activo",
+          "off": "Inactivo"
+        }
+      },
+      "daily_limit_reached": {
+        "name": "Límite Diario Alcanzado",
+        "state": {
+          "on": "Alcanzado",
+          "off": "No Alcanzado"
+        }
+      }
+    },
+    "button": {
+      "ring_button": {
+        "name": "Hacer Sonar"
+      },
+      "refresh_location_button": {
+        "name": "Forzar Actualización de Ubicación"
+      }
+    },
+    "sensor": {
+      "notification_sensor": {
+        "name": "Notificaciones",
+        "state_attributes": {
+          "active_requests": { "name": "Notificaciones Activas" }
+        }
+      },
+      "time_remaining_sensor": {
+        "name": "Tiempo de Pantalla Restante",
+        "state_attributes": {
+          "total_allowed_minutes": { "name": "Minutos Totales Permitidos" },
+          "used_minutes": { "name": "Minutos Utilizados" },
+          "daily_limit_enabled": { "name": "Límite Diario Habilitado" },
+          "percentage_used": { "name": "Porcentaje Utilizado" }
+        }
+      },
+      "next_restriction": {
+        "name": "Siguiente Restricción",
+        "state_attributes": {
+          "target_timestamp": { "name": "Hora del Siguiente Evento" },
+          "restriction_type": { "name": "Siguiente Restricción" }
+        }
+      },
+      "screen_time_today": {
+        "name": "Tiempo de Pantalla (Hoy)",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "screen_time_7_day": {
+        "name": "Tiempo de Pantalla (7 Días)",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "screen_time_30_day": {
+        "name": "Tiempo de Pantalla (30 Días)",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "app_sensor": {
+        "name": "Aplicaciones Instaladas:",
+        "state_attributes": {
+          "number_apps": { "name": "Número de Aplicaciones" },
+          "number_blocked_apps": {
+            "name": "Número de Aplicaciones Bloqueadas"
+          },
+          "number_time_limited_apps": {
+            "name": "Número de Aplicaciones con Límite de Tiempo"
+          },
+          "number_always_allow_apps": {
+            "name": "Número de Aplicaciones Siempre Permitidas"
+          }
+        }
+      },
+      "dev_screen_time_today": {
+        "name": "Tiempo de Pantalla Hoy",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "dev_screen_time_7_day": {
+        "name": "Tiempo de Pantalla Últimos 7 Días",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "dev_screen_time_30_day": {
+        "name": "Tiempo de Pantalla Últimos 30 Días",
+        "state_attributes": {
+          "top_apps": { "name": "Aplicaciones Principales" },
+          "start_date": { "name": "Fecha de Inicio" },
+          "end_date": { "name": "Fecha de Fin" }
+        }
+      },
+      "child_info": {
+        "name": "Información del Niño",
+        "state_attributes": {
+          "user_id": { "name": "ID de Usuario" },
+          "role": { "name": "Rol" },
+          "name": { "name": "Nombre" },
+          "given_name": { "name": "Nombre de Pila" },
+          "family_name": { "name": "Apellido" },
+          "email": { "name": "Correo Electrónico" },
+          "birthday": { "name": "Fecha de Nacimiento" },
+          "gender": { "name": "Género" }
+        }
+      },
+      "sensor_battery_level": {
+        "name": "Nivel de Batería",
+        "state_attributes": {
+          "last_seen": { "name": "Última Conexión" }
+        }
+      },
+      "active_bonus_time": {
+        "name": "Fin del Tiempo de Bonificación",
+        "state_attributes": {
+          "granted_minutes": { "name": "Minutos Concedidos" },
+          "started_at": { "name": "Iniciado a las" }
+        }
+      }
+    },
+    "switch": {
+      "switch_bedtime_schedule": {
+        "name": "Horario de Hora de Dormir",
+        "state_attributes": {
+          "bedtime_schedule": { "name": "Horario de Hora de Dormir" }
+        }
+      },
+      "switch_school_time_schedule": {
+        "name": "Horario Escolar",
+        "state_attributes": {
+          "school_time_schedule": { "name": "Horario Escolar" }
+        }
+      },
+      "switch_daily_limit_schedule": {
+        "name": "Horario de Límite Diario",
+        "state_attributes": {
+          "daily_limit_schedule": { "name": "Horario de Límite Diario" }
+        }
+      },
+      "switch_daily_limit_today": {
+        "name": "Límite Diario Hoy"
+      },
+      "switch_bedtime_today": {
+        "name": "Hora de Dormir Hoy"
+      },
+      "switch_school_time_today": {
+        "name": "Horario Escolar Hoy"
+      },
+      "always_allow_apps_in_down_time": {
+        "name": "Permitir Apps Siempre Permitidas durante el Tiempo de Inactividad"
+      },
+      "always_allow_apps_in_school_time": {
+        "name": "Permitir Apps Siempre Permitidas en Horario Escolar"
+      }
+    },
+    "time": {
+      "time_bedtime_start": {
+        "name": "Inicio de Hora de Dormir Hoy"
+      },
+      "time_bedtime_end": {
+        "name": "Fin de Hora de Dormir Hoy"
+      },
+      "time_school_time_start": {
+        "name": "Inicio de Horario Escolar Hoy"
+      },
+      "time_school_time_end": {
+        "name": "Fin de Horario Escolar Hoy"
+      }
+    },
+    "device_tracker": {
+      "location": {
+        "name": "Ubicación",
+        "state_attributes": {
+          "source_device": { "name": "Dispositivo Informante" },
+          "place_name": { "name": "Lugar Actual" },
+          "location_timestamp": { "name": "Última Actualización" }
+        }
+      }
+    },
+    "number": {
+      "daily_limit_today": {
+        "name": "Límite Diario Hoy"
+      }
+    }
+  },
+  "services": {
+    "block_app": {
+      "name": "Bloquear Aplicación",
+      "description": "Bloquea una o más aplicaciones específicas para un niño o dispositivo objetivo.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo / Niño Objetivo",
+          "description": "El dispositivo de Home Assistant al que se dirige (o dispositivo de cuenta de niño)."
+        },
+        "app_names": {
+          "name": "Nombres de Aplicaciones",
+          "description": "Una lista de nombres de aplicaciones exactos o nombres de paquetes a bloquear (ej., YouTube, com.mojang.minecraftpe)."
+        }
+      }
+    },
+    "unblock_app": {
+      "name": "Desbloquear Aplicación",
+      "description": "Desbloquea una o más aplicaciones específicas eliminando por completo sus restricciones.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo / Niño Objetivo",
+          "description": "El dispositivo de Home Assistant al que se dirige."
+        },
+        "app_names": {
+          "name": "Nombres de Aplicaciones",
+          "description": "Una lista de nombres de aplicaciones exactos o nombres de paquetes a desbloquear."
+        }
+      }
+    },
+    "service_set_app_limits": {
+      "name": "Establecer Límite de Aplicación",
+      "description": "Establece un límite para una o más aplicaciones específicas.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo / Niño Objetivo",
+          "description": "El dispositivo de Home Assistant al que se dirige."
+        },
+        "app_names": {
+          "name": "Nombres de Aplicaciones",
+          "description": "Una lista de nombres de aplicaciones exactos o nombres de paquetes a restringir."
+        },
+        "minutes": {
+          "name": "Límite Diario (Minutos)",
+          "description": "Límite diario en minutos (0 a 1440). Valores especiales: Ingrese -1 para eliminar por completo una regla de límite de aplicación específica. Ingrese -2 para configurar la aplicación como \"Siempre Permitida\" (ilimitada)."
+        }
+      }
+    },
+    "set_bedtime_schedule": {
+      "name": "Establecer Horario de Hora de Dormir",
+      "description": "Actualiza el horario semanal permanente de hora de dormir y los tiempos de despertarse para uno o más niños.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo / Niño Objetivo",
+          "description": "El dispositivo de cuenta de niño o dispositivo de hardware físico."
+        },
+        "enabled": {
+          "name": "Hora de Dormir Habilitada",
+          "description": "Activa o desactiva la aplicación de la hora de dormir para los días especificados."
+        },
+        "days": {
+          "name": "Días Activos",
+          "description": "Días de la semana para aplicar este horario (1 = Lunes, 7 = Domingo). Se aplica a los 7 días si se omite."
+        },
+        "start_time": {
+          "name": "Hora de Inicio de Dormir",
+          "description": "Hora en que el dispositivo se bloquea para dormir (ej. 21:00)."
+        },
+        "end_time": {
+          "name": "Hora de Despertar",
+          "description": "Hora en que el dispositivo se desbloquea por la mañana (ej. 07:00)."
+        },
+        "apply_today": {
+          "name": "Aplicar a Hoy",
+          "description": "Si hoy es uno de los días seleccionados, aplica inmediatamente estos tiempos como la ventana activa de hoy."
+        }
+      }
+    },
+    "set_daily_limit_schedule": {
+      "name": "Establecer Horario de Límite Diario",
+      "description": "Actualiza el límite permanente de tiempo de pantalla diario para días específicos de la semana.",
+      "fields": {
+        "device_id": {
+          "name": "Niño / Dispositivo Objetivo",
+          "description": "El dispositivo de cuenta de niño o dispositivo de hardware físico."
+        },
+        "enabled": {
+          "name": "Límite Diario Habilitado",
+          "description": "Activa o desactiva la aplicación del tiempo de pantalla diario para los días especificados."
+        },
+        "days": {
+          "name": "Días Activos",
+          "description": "Días de la semana para aplicar este límite (1 = Lunes, 7 = Domingo). Por defecto son los 7 días si se omite."
+        },
+        "minutes": {
+          "name": "Minutos Permitidos",
+          "description": "Límite de tiempo de pantalla diario en minutos. Déjelo en blanco para mantener los tiempos límite existentes al habilitar o deshabilitar."
+        }
+      }
+    },
+    "set_school_time_schedule": {
+      "name": "Establecer Horario Escolar",
+      "description": "Actualiza el horario semanal permanente para el modo de horario escolar, incluyendo opcionalmente un período de pausa para el almuerzo.",
+      "fields": {
+        "device_id": {
+          "name": "Niño / Dispositivo Objetivo",
+          "description": "El dispositivo de cuenta de niño o dispositivo de hardware físico."
+        },
+        "enabled": {
+          "name": "Habilitado",
+          "description": "Si se aplica el horario escolar en los días seleccionados."
+        },
+        "days": {
+          "name": "Días de la Semana",
+          "description": "Días para aplicar las horas escolares (1=Lunes, 7=Domingo). Por defecto de Lunes a Viernes."
+        },
+        "start_time": {
+          "name": "Hora de Inicio Escolar",
+          "description": "Hora en que comienzan las restricciones escolares (ej. 08:30)."
+        },
+        "end_time": {
+          "name": "Hora de Fin Escolar",
+          "description": "Hora en que terminan las restricciones escolares (ej. 15:00)."
+        },
+        "break_start": {
+          "name": "Inicio de Almuerzo / Pausa",
+          "description": "Hora de inicio para un período de pausa permitido (debe estar dentro de las horas escolares)."
+        },
+        "break_end": {
+          "name": "Fin de Almuerzo / Pausa",
+          "description": "Hora de finalización para un período de pausa permitido (debe estar dentro de las horas escolares)."
+        },
+        "apply_today": {
+          "name": "Aplicar a Hoy",
+          "description": "Si hoy es uno de los días seleccionados, aplique inmediatamente estos tiempos a la ventana activa de hoy."
+        }
+      }
+    },
+    "manage_bonus_time": {
+      "name": "Gestionar Tiempo de Bonificación",
+      "description": "Establece, ajusta o cancela el tiempo de pantalla de bonificación para un dispositivo específico.",
+      "fields": {
+        "device_id": {
+          "name": "Dispositivo Objetivo",
+          "description": "El dispositivo físico a gestionar."
+        },
+        "action_type": {
+          "name": "Acción",
+          "description": "Elija cómo desea gestionar el tiempo de bonificación."
+        },
+        "minutes": {
+          "name": "Minutos (Ignorado para Cancelar)",
+          "description": "Número de minutos a aplicar. Use números negativos para restar tiempo al ajustar."
+        }
+      }
+    }
+  }
+}
