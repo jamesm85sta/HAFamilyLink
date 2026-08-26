@@ -129,9 +129,18 @@ class FamilyLinkDeviceEntity(FamilyLinkBaseEntity):
 
         # Safely look up the parent device's internal HA registry ID
         device_registry = dr.async_get(self.coordinator.hass)
-        parent_device = device_registry.async_get_device_by_identifier(
-            (DOMAIN, self._child_id), self.coordinator.config_entry
-        )
+        parent_device = None
+
+        if hasattr(device_registry, "async_get_device_by_identifier"):
+            parent_device = device_registry.async_get_device_by_identifier(
+                (DOMAIN, self._child_id), self.coordinator.config_entry
+            )
+        else:
+            # Fallback manual iteration for Home Assistant versions prior to 2026.8
+            for dev in device_registry.devices.values():
+                if (DOMAIN, self._child_id) in dev.identifiers:
+                    parent_device = dev
+                    break
         if parent_device:
             device_info["via_device_id"] = parent_device.id
         return device_info
